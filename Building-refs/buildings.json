@@ -1,0 +1,1181 @@
+[
+  {
+    "id": "2",
+    "map_number": 2,
+    "name": "Forest Hall",
+    "photos": [],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Forest%20Hall%20exterior%20Wellesley",
+    "source_pages": [
+      "https://www.babson.edu/undergraduate/student-life/residential-life/housing/residence-halls/forest-hall/"
+    ],
+    "map_label_uv": [
+      0.94494,
+      0.46569
+    ],
+    "photo_status": "missing"
+  },
+  {
+    "id": "3",
+    "map_number": 3,
+    "name": "Forest Hall Annex",
+    "photos": [],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Forest%20Hall%20Annex%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.96364,
+      0.48465
+    ],
+    "photo_status": "missing"
+  },
+  {
+    "id": "4",
+    "map_number": 4,
+    "name": "Central Services",
+    "photos": [],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Central%20Services%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.95391,
+      0.58052
+    ],
+    "photo_status": "missing"
+  },
+  {
+    "id": "5",
+    "map_number": 5,
+    "name": "Sullivan Building",
+    "photos": [],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Sullivan%20Building%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.90994,
+      0.52821
+    ],
+    "photo_status": "missing"
+  },
+  {
+    "id": "6",
+    "map_number": 6,
+    "name": "Public Safety Building",
+    "photos": [],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Public%20Safety%20Building%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.89876,
+      0.49637
+    ],
+    "photo_status": "missing"
+  },
+  {
+    "id": "7",
+    "map_number": 7,
+    "name": "Trim Dining Hall / Roger’s Pub / Sorenson Visual Arts Center",
+    "photos": [
+      {
+        "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Sorenson_Visual_Arts_Center%2C_Babson_College_-_IMG_0444.JPG?width=1200",
+        "label": "Sorenson Visual Arts Center, Babson College - IMG 0444.JPG",
+        "source": "https://commons.wikimedia.org/wiki/File:Sorenson_Visual_Arts_Center%2C_Babson_College_-_IMG_0444.JPG",
+        "kind": "candidate exterior / context",
+        "status": "catalog title only; inspect image and date before use"
+      }
+    ],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Trim%20Dining%20Hall%20/%20Roger%E2%80%99s%20Pub%20/%20Sorenson%20Visual%20Arts%20Center%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.80846,
+      0.52701
+    ],
+    "photo_status": "candidate only"
+  },
+  {
+    "id": "9",
+    "map_number": 9,
+    "name": "Hollister Building",
+    "photos": [
+      {
+        "url": "https://images.squarespace-cdn.com/content/v1/59650f73be659443d46c1424/1503346067745-UVJR56WPG8G0H0GO6TSP/wsu-entrance2.jpg?format=750w",
+        "label": "canopy approach",
+        "source": "https://www.mds-bos.com/babson-college-hollister-hall",
+        "kind": "exterior",
+        "status": "viewed"
+      },
+      {
+        "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Hollister_Hall%2C_Babson_College_-_IMG_0424.JPG?width=1200",
+        "label": "Hollister Hall, Babson College - IMG 0424.JPG",
+        "source": "https://commons.wikimedia.org/wiki/File:Hollister_Hall%2C_Babson_College_-_IMG_0424.JPG",
+        "kind": "candidate exterior / context",
+        "status": "catalog title only; inspect image and date before use"
+      },
+      {
+        "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Hollister_Hall%2C_Babson_College.jpg?width=1200",
+        "label": "Hollister Hall, Babson College.jpg",
+        "source": "https://commons.wikimedia.org/wiki/File:Hollister_Hall%2C_Babson_College.jpg",
+        "kind": "candidate exterior / context",
+        "status": "catalog title only; inspect image and date before use"
+      }
+    ],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Hollister%20Building%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.73231,
+      0.49301
+    ],
+    "photo_status": "has viewed exterior"
+  },
+  {
+    "id": "10",
+    "map_number": 10,
+    "name": "Canfield Hall",
+    "photos": [
+      {
+        "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Greek_houses%2C_Babson_College_-_IMG_0421.JPG?width=1200",
+        "label": "Greek houses, Babson College - IMG 0421.JPG",
+        "source": "https://commons.wikimedia.org/wiki/File:Greek_houses%2C_Babson_College_-_IMG_0421.JPG",
+        "kind": "candidate exterior / context",
+        "status": "catalog title only; inspect image and date before use"
+      }
+    ],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Canfield%20Hall%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.6703,
+      0.56433
+    ],
+    "photo_status": "candidate only"
+  },
+  {
+    "id": "11",
+    "map_number": 11,
+    "name": "Keith Hall",
+    "photos": [
+      {
+        "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Greek_houses%2C_Babson_College_-_IMG_0421.JPG?width=1200",
+        "label": "Greek houses, Babson College - IMG 0421.JPG",
+        "source": "https://commons.wikimedia.org/wiki/File:Greek_houses%2C_Babson_College_-_IMG_0421.JPG",
+        "kind": "candidate exterior / context",
+        "status": "catalog title only; inspect image and date before use"
+      }
+    ],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Keith%20Hall%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.67758,
+      0.62521
+    ],
+    "photo_status": "candidate only"
+  },
+  {
+    "id": "12",
+    "map_number": 12,
+    "name": "Putney Hall",
+    "photos": [],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Putney%20Hall%20exterior%20Wellesley",
+    "source_pages": [
+      "https://www.youtube.com/watch?v=q1VoNhnMynw"
+    ],
+    "map_label_uv": [
+      0.70721,
+      0.68525
+    ],
+    "photo_status": "missing"
+  },
+  {
+    "id": "13",
+    "map_number": 13,
+    "name": "McCullough Hall",
+    "photos": [],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20McCullough%20Hall%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.65177,
+      0.65644
+    ],
+    "photo_status": "missing"
+  },
+  {
+    "id": "14",
+    "map_number": 14,
+    "name": "Pietz Hall",
+    "photos": [],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Pietz%20Hall%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.62676,
+      0.59494
+    ],
+    "photo_status": "missing"
+  },
+  {
+    "id": "15",
+    "map_number": 15,
+    "name": "Coleman Hall",
+    "photos": [
+      {
+        "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Coleman_Hall%2C_Babson_College_3.jpg?width=1200",
+        "label": "Coleman Hall, Babson College 3.jpg",
+        "source": "https://commons.wikimedia.org/wiki/File:Coleman_Hall%2C_Babson_College_3.jpg",
+        "kind": "candidate exterior / context",
+        "status": "catalog title only; inspect image and date before use"
+      },
+      {
+        "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Coleman_Map_Building%2C_Babson_College_-_IMG_0439.JPG?width=1200",
+        "label": "Coleman Map Building, Babson College - IMG 0439.JPG",
+        "source": "https://commons.wikimedia.org/wiki/File:Coleman_Map_Building%2C_Babson_College_-_IMG_0439.JPG",
+        "kind": "candidate exterior / context",
+        "status": "catalog title only; inspect image and date before use"
+      }
+    ],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Coleman%20Hall%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.58124,
+      0.67524
+    ],
+    "photo_status": "candidate only"
+  },
+  {
+    "id": "16",
+    "map_number": 16,
+    "name": "Kerry Murphy Healey Park",
+    "photos": [
+      {
+        "url": "https://www.babson.edu/media/babson/assets/plan-your-visit/04-Walking-Tour-Kerry-Murphy-Healey-Park-370px.jpg",
+        "label": "globe plaza",
+        "source": "https://www.babson.edu/undergraduate/visit-and-engage/self-guided-walking-tour/",
+        "kind": "exterior",
+        "status": "viewed"
+      }
+    ],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Kerry%20Murphy%20Healey%20Park%20exterior%20Wellesley",
+    "source_pages": [
+      "https://commons.wikimedia.org/wiki/Category:Globe_at_Babson_College"
+    ],
+    "map_label_uv": [
+      0.68655,
+      0.38183
+    ],
+    "photo_status": "has viewed exterior"
+  },
+  {
+    "id": "18",
+    "map_number": 18,
+    "name": "Van Winkle Hall",
+    "photos": [
+      {
+        "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Van_Winkle_Hall%2C_Babson_College_-_IMG_0441.JPG?width=1200",
+        "label": "Van Winkle Hall, Babson College - IMG 0441.JPG",
+        "source": "https://commons.wikimedia.org/wiki/File:Van_Winkle_Hall%2C_Babson_College_-_IMG_0441.JPG",
+        "kind": "candidate exterior / context",
+        "status": "catalog title only; inspect image and date before use"
+      }
+    ],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Van%20Winkle%20Hall%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.52031,
+      0.74586
+    ],
+    "photo_status": "candidate only"
+  },
+  {
+    "id": "19",
+    "map_number": 19,
+    "name": "Longfellow Health Club",
+    "photos": [],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Longfellow%20Health%20Club%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.41033,
+      0.85671
+    ],
+    "photo_status": "missing"
+  },
+  {
+    "id": "21",
+    "map_number": 21,
+    "name": "Babson Hall",
+    "photos": [],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Babson%20Hall%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.52158,
+      0.31553
+    ],
+    "photo_status": "missing"
+  },
+  {
+    "id": "23",
+    "map_number": 23,
+    "name": "Gerber Hall",
+    "photos": [
+      {
+        "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Gerber_Hall_and_Kriebel_Hall%2C_Babson_College_-_IMG_0406.JPG?width=1200",
+        "label": "Gerber Hall and Kriebel Hall, Babson College - IMG 0406.JPG",
+        "source": "https://commons.wikimedia.org/wiki/File:Gerber_Hall_and_Kriebel_Hall%2C_Babson_College_-_IMG_0406.JPG",
+        "kind": "candidate exterior / context",
+        "status": "catalog title only; inspect image and date before use"
+      }
+    ],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Gerber%20Hall%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.57676,
+      0.36906
+    ],
+    "photo_status": "candidate only"
+  },
+  {
+    "id": "24",
+    "map_number": 24,
+    "name": "Kriebel Hall",
+    "photos": [
+      {
+        "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Gerber_Hall_and_Kriebel_Hall%2C_Babson_College_-_IMG_0406.JPG?width=1200",
+        "label": "Gerber Hall and Kriebel Hall, Babson College - IMG 0406.JPG",
+        "source": "https://commons.wikimedia.org/wiki/File:Gerber_Hall_and_Kriebel_Hall%2C_Babson_College_-_IMG_0406.JPG",
+        "kind": "candidate exterior / context",
+        "status": "catalog title only; inspect image and date before use"
+      }
+    ],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Kriebel%20Hall%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.59539,
+      0.40671
+    ],
+    "photo_status": "candidate only"
+  },
+  {
+    "id": "25",
+    "map_number": 25,
+    "name": "Reynolds Campus Center",
+    "photos": [
+      {
+        "url": "https://m-rawnarch.imgix.net/img/hero-images/assets/uploads/8-hero.jpg?auto=compress&fit=crop&h=800&q=50&w=1200",
+        "label": "courtyard facade at dusk",
+        "source": "https://rawnarch.com/projects/babson-reynolds.html",
+        "kind": "exterior",
+        "status": "viewed"
+      },
+      {
+        "url": "https://images.squarespace-cdn.com/content/v1/5be9fa3d55b02c7f2b5091c1/1556647126609-XH3YFWD7G2BTD6DQPWSN/Reynolds-Campus-Center-Alan-Joslin-01.jpg",
+        "label": "street-facing entrance",
+        "source": "https://www.epsteinjoslin.com/reynolds-sorenson-center-babson-college",
+        "kind": "exterior",
+        "status": "viewed"
+      },
+      {
+        "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Reynolds_and_Sorenson%2C_Babson_College.jpg?width=1200",
+        "label": "Reynolds and Sorenson, Babson College.jpg",
+        "source": "https://commons.wikimedia.org/wiki/File:Reynolds_and_Sorenson%2C_Babson_College.jpg",
+        "kind": "candidate exterior / context",
+        "status": "catalog title only; inspect image and date before use"
+      },
+      {
+        "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Reynolds_Campus_Center%2C_Babson_College_-_IMG_0420.JPG?width=1200",
+        "label": "Reynolds Campus Center, Babson College - IMG 0420.JPG",
+        "source": "https://commons.wikimedia.org/wiki/File:Reynolds_Campus_Center%2C_Babson_College_-_IMG_0420.JPG",
+        "kind": "candidate exterior / context",
+        "status": "catalog title only; inspect image and date before use"
+      }
+    ],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Reynolds%20Campus%20Center%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.67324,
+      0.49672
+    ],
+    "photo_status": "has viewed exterior"
+  },
+  {
+    "id": "26",
+    "map_number": 26,
+    "name": "Sorenson Center for the Arts",
+    "photos": [
+      {
+        "url": "https://www.babson.edu/media/babson/assets/plan-your-visit/09-Walking-Tour-Sorenson-Arts-370px.jpg",
+        "label": "arts entrance",
+        "source": "https://www.babson.edu/undergraduate/visit-and-engage/self-guided-walking-tour/",
+        "kind": "exterior",
+        "status": "viewed"
+      },
+      {
+        "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Reynolds_and_Sorenson%2C_Babson_College.jpg?width=1200",
+        "label": "Reynolds and Sorenson, Babson College.jpg",
+        "source": "https://commons.wikimedia.org/wiki/File:Reynolds_and_Sorenson%2C_Babson_College.jpg",
+        "kind": "candidate exterior / context",
+        "status": "catalog title only; inspect image and date before use"
+      }
+    ],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Sorenson%20Center%20for%20the%20Arts%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.64415,
+      0.45788
+    ],
+    "photo_status": "has viewed exterior"
+  },
+  {
+    "id": "27",
+    "map_number": 27,
+    "name": "Glavin Family Chapel",
+    "photos": [
+      {
+        "url": "https://m-rawnarch.imgix.net/img/content-images/assets/uploads/chapext22-one-third.jpg?auto=format%2Ccompress&q=60&w=800",
+        "label": "granite and glass corner",
+        "source": "https://rawnarch.com/projects/babson-glavin.html",
+        "kind": "exterior",
+        "status": "viewed"
+      }
+    ],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Glavin%20Family%20Chapel%20exterior%20Wellesley",
+    "source_pages": [
+      "https://commons.wikimedia.org/wiki/Category:Glavin_Family_Chapel"
+    ],
+    "map_label_uv": [
+      0.59358,
+      0.45788
+    ],
+    "photo_status": "has viewed exterior"
+  },
+  {
+    "id": "28",
+    "map_number": 28,
+    "name": "Horn Library / Babson Commons / Cutler Center",
+    "photos": [
+      {
+        "url": "https://www.babson.edu/media/babson/assets/alumni-and-friends/Jumbotron-Horn-Library.jpg",
+        "label": "arched-window entrance",
+        "source": "https://www.babson.edu/",
+        "kind": "exterior",
+        "status": "viewed"
+      },
+      {
+        "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Horn_Library%2C_Babson_College_-_IMG_0405.JPG?width=1200",
+        "label": "Horn Library, Babson College - IMG 0405.JPG",
+        "source": "https://commons.wikimedia.org/wiki/File:Horn_Library%2C_Babson_College_-_IMG_0405.JPG",
+        "kind": "candidate exterior / context",
+        "status": "catalog title only; inspect image and date before use"
+      }
+    ],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Horn%20Library%20/%20Babson%20Commons%20/%20Cutler%20Center%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.53345,
+      0.38346
+    ],
+    "photo_status": "has viewed exterior"
+  },
+  {
+    "id": "29",
+    "map_number": 29,
+    "name": "Horn Computer Center",
+    "photos": [
+      {
+        "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Horn_Computer_Center%2C_Babson_College_-_IMG_0404.JPG?width=1200",
+        "label": "Horn Computer Center, Babson College - IMG 0404.JPG",
+        "source": "https://commons.wikimedia.org/wiki/File:Horn_Computer_Center%2C_Babson_College_-_IMG_0404.JPG",
+        "kind": "candidate exterior / context",
+        "status": "catalog title only; inspect image and date before use"
+      }
+    ],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Horn%20Computer%20Center%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.50812,
+      0.36318
+    ],
+    "photo_status": "candidate only"
+  },
+  {
+    "id": "30",
+    "map_number": 30,
+    "name": "Len Green Recreation and Athletics Complex / Webster Center",
+    "photos": [
+      {
+        "url": "https://www.babson.edu/media/babson/assets/alumni-and-friends/Jumbotron-Len-Green-Rec-Complex.jpg",
+        "label": "street-facing entrance",
+        "source": "https://www.babson.edu/",
+        "kind": "exterior",
+        "status": "viewed"
+      },
+      {
+        "url": "https://dxbhsrqyrr690.cloudfront.net/sidearm.nextgen.sites/babs.sidearmsports.com/images/2023/7/6/Photo_Aug_20__11_53_27_AM.jpg",
+        "label": "alternate entrance view",
+        "source": "https://babsonathletics.com/facilities/len-green-recreation-and-athletics-complex/8",
+        "kind": "exterior",
+        "status": "viewed"
+      }
+    ],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Len%20Green%20Recreation%20and%20Athletics%20Complex%20/%20Webster%20Center%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.42039,
+      0.33413
+    ],
+    "photo_status": "has viewed exterior"
+  },
+  {
+    "id": "33a",
+    "map_number": 33,
+    "name": "Babson Executive Conference Center (BECC)",
+    "photos": [
+      {
+        "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Executive_Conference_Center%2C_Babson_College_-_IMG_0402.JPG?width=1200",
+        "label": "Executive Conference Center, Babson College - IMG 0402.JPG",
+        "source": "https://commons.wikimedia.org/wiki/File:Executive_Conference_Center%2C_Babson_College_-_IMG_0402.JPG",
+        "kind": "candidate exterior / context",
+        "status": "catalog title only; inspect image and date before use"
+      }
+    ],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Babson%20Executive%20Conference%20Center%20%28BECC%29%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.29448,
+      0.5689
+    ],
+    "photo_status": "candidate only"
+  },
+  {
+    "id": "33b",
+    "map_number": 33,
+    "name": "Herring Family Entrepreneurial Leadership Village (HELV)",
+    "photos": [
+      {
+        "url": "https://www.babson.edu/media/babson/assets/strategy-in-action/herring-family-entrepreneurship-1920x756.jpg",
+        "label": "signed entrance",
+        "source": "https://www.babson.edu/",
+        "kind": "exterior",
+        "status": "viewed"
+      }
+    ],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Herring%20Family%20Entrepreneurial%20Leadership%20Village%20%28HELV%29%20exterior%20Wellesley",
+    "source_pages": [
+      "https://www.youtube.com/watch?v=9BYKHojD_Nk"
+    ],
+    "map_label_uv": [
+      0.29448,
+      0.5689
+    ],
+    "photo_status": "has viewed exterior"
+  },
+  {
+    "id": "39",
+    "map_number": 39,
+    "name": "Bryant Hall",
+    "photos": [
+      {
+        "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Bryant_Hall%2C_Babson_College_-_IMG_0399.JPG?width=1200",
+        "label": "Bryant Hall, Babson College - IMG 0399.JPG",
+        "source": "https://commons.wikimedia.org/wiki/File:Bryant_Hall%2C_Babson_College_-_IMG_0399.JPG",
+        "kind": "candidate exterior / context",
+        "status": "catalog title only; inspect image and date before use"
+      }
+    ],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Bryant%20Hall%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.24552,
+      0.17553
+    ],
+    "photo_status": "candidate only"
+  },
+  {
+    "id": "40",
+    "map_number": 40,
+    "name": "Westgate Hall",
+    "photos": [],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Westgate%20Hall%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.18903,
+      0.12906
+    ],
+    "photo_status": "missing"
+  },
+  {
+    "id": "44",
+    "map_number": 44,
+    "name": "Knight Auditorium",
+    "photos": [],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Knight%20Auditorium%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.40267,
+      0.14671
+    ],
+    "photo_status": "missing"
+  },
+  {
+    "id": "45",
+    "map_number": 45,
+    "name": "Malloy Hall",
+    "photos": [
+      {
+        "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Malloy_Hall%2C_Babson_College_-_IMG_0395.JPG?width=1200",
+        "label": "Malloy Hall, Babson College - IMG 0395.JPG",
+        "source": "https://commons.wikimedia.org/wiki/File:Malloy_Hall%2C_Babson_College_-_IMG_0395.JPG",
+        "kind": "candidate exterior / context",
+        "status": "catalog title only; inspect image and date before use"
+      }
+    ],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Malloy%20Hall%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.40267,
+      0.182
+    ],
+    "photo_status": "candidate only"
+  },
+  {
+    "id": "46",
+    "map_number": 46,
+    "name": "Franklin W. Olin Graduate School of Business",
+    "photos": [
+      {
+        "url": "https://www.babson.edu/media/babson/assets/doctor-of-business-administration/DBA-olin-hall-1200.jpg",
+        "label": "lawn-side facade",
+        "source": "https://www.babson.edu/",
+        "kind": "exterior",
+        "status": "viewed"
+      },
+      {
+        "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Olin_Hall%2C_Babson_College_-_IMG_0390.JPG?width=1200",
+        "label": "Olin Hall, Babson College - IMG 0390.JPG",
+        "source": "https://commons.wikimedia.org/wiki/File:Olin_Hall%2C_Babson_College_-_IMG_0390.JPG",
+        "kind": "candidate exterior / context",
+        "status": "catalog title only; inspect image and date before use"
+      },
+      {
+        "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Olin_Hall%2C_Babson_College.jpg?width=1200",
+        "label": "Olin Hall, Babson College.jpg",
+        "source": "https://commons.wikimedia.org/wiki/File:Olin_Hall%2C_Babson_College.jpg",
+        "kind": "candidate exterior / context",
+        "status": "catalog title only; inspect image and date before use"
+      },
+      {
+        "url": "https://commons.wikimedia.org/wiki/Special:FilePath/The_F.W._Olin_Graduate_School_of_Business_at_Babson_College.jpg?width=1200",
+        "label": "The F.W. Olin Graduate School of Business at Babson College.jpg",
+        "source": "https://commons.wikimedia.org/wiki/File:The_F.W._Olin_Graduate_School_of_Business_at_Babson_College.jpg",
+        "kind": "candidate exterior / context",
+        "status": "catalog title only; inspect image and date before use"
+      }
+    ],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Franklin%20W.%20Olin%20Graduate%20School%20of%20Business%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.47221,
+      0.1388
+    ],
+    "photo_status": "has viewed exterior"
+  },
+  {
+    "id": "47",
+    "map_number": 47,
+    "name": "Luksic Hall",
+    "photos": [
+      {
+        "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Luksic_Hall%2C_Babson_College_-_IMG_0391.JPG?width=1200",
+        "label": "Luksic Hall, Babson College - IMG 0391.JPG",
+        "source": "https://commons.wikimedia.org/wiki/File:Luksic_Hall%2C_Babson_College_-_IMG_0391.JPG",
+        "kind": "candidate exterior / context",
+        "status": "catalog title only; inspect image and date before use"
+      }
+    ],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Luksic%20Hall%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.55729,
+      0.18699
+    ],
+    "photo_status": "candidate only"
+  },
+  {
+    "id": "48",
+    "map_number": 48,
+    "name": "Arthur M. Blank Center for Entrepreneurship",
+    "photos": [
+      {
+        "url": "https://www.babson.edu/media/babson/assets/plan-your-visit/01-Walking-Tour-Blank-Center-370px.jpg",
+        "label": "rounded tower facade",
+        "source": "https://www.babson.edu/undergraduate/visit-and-engage/self-guided-walking-tour/",
+        "kind": "exterior",
+        "status": "viewed"
+      },
+      {
+        "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Arthur_M._Blank_Center%2C_Babson_College_-_IMG_0388.JPG?width=1200",
+        "label": "Arthur M. Blank Center, Babson College - IMG 0388.JPG",
+        "source": "https://commons.wikimedia.org/wiki/File:Arthur_M._Blank_Center%2C_Babson_College_-_IMG_0388.JPG",
+        "kind": "candidate exterior / context",
+        "status": "catalog title only; inspect image and date before use"
+      }
+    ],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Arthur%20M.%20Blank%20Center%20for%20Entrepreneurship%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.58767,
+      0.16788
+    ],
+    "photo_status": "has viewed exterior"
+  },
+  {
+    "id": "50",
+    "map_number": 50,
+    "name": "Lunder Undergraduate Admission Center at Mustard Hall",
+    "photos": [
+      {
+        "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Lunder_Admission_Center%2C_Babson_College_-_IMG_0433.JPG?width=1200",
+        "label": "Lunder Admission Center, Babson College - IMG 0433.JPG",
+        "source": "https://commons.wikimedia.org/wiki/File:Lunder_Admission_Center%2C_Babson_College_-_IMG_0433.JPG",
+        "kind": "candidate exterior / context",
+        "status": "catalog title only; inspect image and date before use"
+      }
+    ],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Lunder%20Undergraduate%20Admission%20Center%20at%20Mustard%20Hall%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.57676,
+      0.11808
+    ],
+    "photo_status": "candidate only"
+  },
+  {
+    "id": "51",
+    "map_number": 51,
+    "name": "Tomasso Hall",
+    "photos": [
+      {
+        "url": "https://www.babson.edu/media/babson/assets/plan-your-visit/01-Drive-Thru-Intro-370px.jpg",
+        "label": "wide lawn approach",
+        "source": "https://www.babson.edu/undergraduate/visit-and-engage/self-guided-walking-tour/",
+        "kind": "exterior",
+        "status": "viewed"
+      },
+      {
+        "url": "https://www.babson.edu/media/babson/assets/visit-babson/Tomasso1600x600-1920x756.jpg",
+        "label": "portico close view",
+        "source": "https://www.babson.edu/",
+        "kind": "exterior",
+        "status": "viewed"
+      },
+      {
+        "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Tomasso_Hall%2C_Babson_College_-_IMG_0431.JPG?width=1200",
+        "label": "Tomasso Hall, Babson College - IMG 0431.JPG",
+        "source": "https://commons.wikimedia.org/wiki/File:Tomasso_Hall%2C_Babson_College_-_IMG_0431.JPG",
+        "kind": "candidate exterior / context",
+        "status": "catalog title only; inspect image and date before use"
+      },
+      {
+        "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Tomasso_Hall%2C_Babson_College.jpg?width=1200",
+        "label": "Tomasso Hall, Babson College.jpg",
+        "source": "https://commons.wikimedia.org/wiki/File:Tomasso_Hall%2C_Babson_College.jpg",
+        "kind": "candidate exterior / context",
+        "status": "catalog title only; inspect image and date before use"
+      },
+      {
+        "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Babson_College_Tomasso_Hall_Architecture.jpg?width=1200",
+        "label": "Babson College Tomasso Hall Architecture.jpg",
+        "source": "https://commons.wikimedia.org/wiki/File:Babson_College_Tomasso_Hall_Architecture.jpg",
+        "kind": "candidate exterior / context",
+        "status": "catalog title only; inspect image and date before use"
+      }
+    ],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Tomasso%20Hall%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.63358,
+      0.14951
+    ],
+    "photo_status": "has viewed exterior"
+  },
+  {
+    "id": "53",
+    "map_number": 53,
+    "name": "Park Manor South",
+    "photos": [
+      {
+        "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Park_Manor_South%2C_Babson_College_-_IMG_0408.JPG?width=1200",
+        "label": "Park Manor South, Babson College - IMG 0408.JPG",
+        "source": "https://commons.wikimedia.org/wiki/File:Park_Manor_South%2C_Babson_College_-_IMG_0408.JPG",
+        "kind": "candidate exterior / context",
+        "status": "catalog title only; inspect image and date before use"
+      },
+      {
+        "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Park_Manor_South%2C_Babson_College_-_IMG_0428.jpg?width=1200",
+        "label": "Park Manor South, Babson College - IMG 0428.jpg",
+        "source": "https://commons.wikimedia.org/wiki/File:Park_Manor_South%2C_Babson_College_-_IMG_0428.jpg",
+        "kind": "candidate exterior / context",
+        "status": "catalog title only; inspect image and date before use"
+      }
+    ],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Park%20Manor%20South%20exterior%20Wellesley",
+    "source_pages": [
+      "https://www.babson.edu/undergraduate/student-life/residential-life/housing/residence-halls/park-manor-south/"
+    ],
+    "map_label_uv": [
+      0.65312,
+      0.34412
+    ],
+    "photo_status": "candidate only"
+  },
+  {
+    "id": "54",
+    "map_number": 54,
+    "name": "Park Manor Central",
+    "photos": [
+      {
+        "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Park_Manor_Central%2C_Babson_College_-_IMG_0427.jpg?width=1200",
+        "label": "Park Manor Central, Babson College - IMG 0427.jpg",
+        "source": "https://commons.wikimedia.org/wiki/File:Park_Manor_Central%2C_Babson_College_-_IMG_0427.jpg",
+        "kind": "candidate exterior / context",
+        "status": "catalog title only; inspect image and date before use"
+      }
+    ],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Park%20Manor%20Central%20exterior%20Wellesley",
+    "source_pages": [
+      "https://www.babson.edu/undergraduate/student-life/residential-life/housing/residence-halls/park-manor-central/"
+    ],
+    "map_label_uv": [
+      0.70221,
+      0.31553
+    ],
+    "photo_status": "candidate only"
+  },
+  {
+    "id": "55",
+    "map_number": 55,
+    "name": "Park Manor North",
+    "photos": [],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Park%20Manor%20North%20exterior%20Wellesley",
+    "source_pages": [
+      "https://www.babson.edu/undergraduate/student-life/residential-life/housing/residence-halls/park-manor-north/"
+    ],
+    "map_label_uv": [
+      0.7067,
+      0.24523
+    ],
+    "photo_status": "missing"
+  },
+  {
+    "id": "56",
+    "map_number": 56,
+    "name": "Publishers Hall",
+    "photos": [],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Publishers%20Hall%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.72334,
+      0.16289
+    ],
+    "photo_status": "missing"
+  },
+  {
+    "id": "57",
+    "map_number": 57,
+    "name": "Millea Hall",
+    "photos": [],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Millea%20Hall%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.77771,
+      0.20473
+    ],
+    "photo_status": "missing"
+  },
+  {
+    "id": "58",
+    "map_number": 58,
+    "name": "Post Office",
+    "photos": [],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Post%20Office%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.80976,
+      0.2275
+    ],
+    "photo_status": "missing"
+  },
+  {
+    "id": "59",
+    "map_number": 59,
+    "name": "Cruickshank Alumni Hall",
+    "photos": [],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Cruickshank%20Alumni%20Hall%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.79221,
+      0.252
+    ],
+    "photo_status": "missing"
+  },
+  {
+    "id": "60",
+    "map_number": 60,
+    "name": "Nichols Building",
+    "photos": [],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Nichols%20Building%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.75988,
+      0.31333
+    ],
+    "photo_status": "missing"
+  },
+  {
+    "id": "68",
+    "map_number": 68,
+    "name": "Babson Skating Center",
+    "photos": [],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Babson%20Skating%20Center%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.47608,
+      0.94668
+    ],
+    "photo_status": "missing"
+  },
+  {
+    "id": "70",
+    "map_number": 70,
+    "name": "Woodland Hill 1",
+    "photos": [],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Woodland%20Hill%201%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.13594,
+      0.14053
+    ],
+    "photo_status": "missing"
+  },
+  {
+    "id": "71",
+    "map_number": 71,
+    "name": "Woodland Hill 2",
+    "photos": [],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Woodland%20Hill%202%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.11244,
+      0.10512
+    ],
+    "photo_status": "missing"
+  },
+  {
+    "id": "72",
+    "map_number": 72,
+    "name": "Woodland Hill 2A",
+    "photos": [],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Woodland%20Hill%202A%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.0843,
+      0.07472
+    ],
+    "photo_status": "missing"
+  },
+  {
+    "id": "73",
+    "map_number": 73,
+    "name": "Woodland Hill 3",
+    "photos": [],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Woodland%20Hill%203%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.04685,
+      0.06473
+    ],
+    "photo_status": "missing"
+  },
+  {
+    "id": "74",
+    "map_number": 74,
+    "name": "Woodland Hill 4",
+    "photos": [],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Woodland%20Hill%204%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.04612,
+      0.11919
+    ],
+    "photo_status": "missing"
+  },
+  {
+    "id": "75",
+    "map_number": 75,
+    "name": "Woodland Hill 5",
+    "photos": [],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Woodland%20Hill%205%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.03289,
+      0.14053
+    ],
+    "photo_status": "missing"
+  },
+  {
+    "id": "76",
+    "map_number": 76,
+    "name": "Woodland Hill 6",
+    "photos": [],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Woodland%20Hill%206%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.07267,
+      0.15542
+    ],
+    "photo_status": "missing"
+  },
+  {
+    "id": "77",
+    "map_number": 77,
+    "name": "Woodland Hill 7",
+    "photos": [],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Woodland%20Hill%207%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.05758,
+      0.17284
+    ],
+    "photo_status": "missing"
+  },
+  {
+    "id": "78",
+    "map_number": 78,
+    "name": "Woodland Hill 8",
+    "photos": [],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Woodland%20Hill%208%20exterior%20Wellesley",
+    "source_pages": [
+      "https://www.babson.edu/undergraduate/student-life/residential-life/housing/residence-halls/woodland-hill-building-8/"
+    ],
+    "map_label_uv": [
+      0.09495,
+      0.18884
+    ],
+    "photo_status": "missing"
+  },
+  {
+    "id": "79",
+    "map_number": 79,
+    "name": "Woodland Hill 9",
+    "photos": [],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Woodland%20Hill%209%20exterior%20Wellesley",
+    "source_pages": [
+      "https://www.babson.edu/undergraduate/student-life/residential-life/housing/residence-halls/woodland-hill-buildings-9-and-10/"
+    ],
+    "map_label_uv": [
+      0.1543,
+      0.10013
+    ],
+    "photo_status": "missing"
+  },
+  {
+    "id": "80",
+    "map_number": 80,
+    "name": "Woodland Hill 10",
+    "photos": [],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Woodland%20Hill%2010%20exterior%20Wellesley",
+    "source_pages": [
+      "https://www.babson.edu/undergraduate/student-life/residential-life/housing/residence-halls/woodland-hill-buildings-9-and-10/"
+    ],
+    "map_label_uv": [
+      0.12948,
+      0.06062
+    ],
+    "photo_status": "missing"
+  },
+  {
+    "id": "81",
+    "map_number": 81,
+    "name": "Mandell Family Hall",
+    "photos": [
+      {
+        "url": "https://commons.wikimedia.org/wiki/Special:FilePath/Mandell_Family_Hall%2C_Babson_College_-_IMG_0443.jpg?width=1200",
+        "label": "Mandell Family Hall, Babson College - IMG 0443.jpg",
+        "source": "https://commons.wikimedia.org/wiki/File:Mandell_Family_Hall%2C_Babson_College_-_IMG_0443.jpg",
+        "kind": "candidate exterior / context",
+        "status": "catalog title only; inspect image and date before use"
+      }
+    ],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Mandell%20Family%20Hall%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.73806,
+      0.76906
+    ],
+    "photo_status": "candidate only"
+  },
+  {
+    "id": "82",
+    "map_number": 82,
+    "name": "Park Manor West / Leonard A. Schlesinger Innovation Center",
+    "photos": [
+      {
+        "url": "https://www.babson.edu/media/babson/assets/undergraduate-life-at-babson/20150923_WEB_P9B3626_edit.jpg-image1024x768-1152x768.jpg",
+        "label": "glass innovation wing",
+        "source": "https://www.babson.edu/",
+        "kind": "exterior",
+        "status": "viewed"
+      }
+    ],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Park%20Manor%20West%20/%20Leonard%20A.%20Schlesinger%20Innovation%20Center%20exterior%20Wellesley",
+    "source_pages": [
+      "https://www.babson.edu/undergraduate/student-life/residential-life/housing/residence-halls/park-manor-west/",
+      "https://www.flickr.com/photos/babson_college/albums/72157636440591755/"
+    ],
+    "map_label_uv": [
+      0.59779,
+      0.24523
+    ],
+    "photo_status": "has viewed exterior"
+  },
+  {
+    "id": "83",
+    "map_number": 83,
+    "name": "Woodside",
+    "photos": [],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Woodside%20exterior%20Wellesley",
+    "source_pages": [
+      "https://www.youtube.com/watch?v=9BYKHojD_Nk"
+    ],
+    "map_label_uv": [
+      0.21948,
+      0.45071
+    ],
+    "photo_status": "missing"
+  },
+  {
+    "id": "84",
+    "map_number": 84,
+    "name": "Weissman Foundry / The Generator",
+    "photos": [
+      {
+        "url": "https://www.babson.edu/media/babson/assets/plan-your-visit/06-Walking-Tour-Weissman-Foundry-370px.jpg",
+        "label": "glass facade from patio",
+        "source": "https://www.babson.edu/undergraduate/visit-and-engage/self-guided-walking-tour/",
+        "kind": "exterior",
+        "status": "viewed"
+      },
+      {
+        "url": "https://tff-wr.imgix.net/img/hero-images/assets/uploads/3148d-7232-hero.jpg?auto=compress&fit=crop&h=800&q=50&w=1200",
+        "label": "entrance corner",
+        "source": "https://rawnarch.com/projects/babson-weissman.html",
+        "kind": "exterior",
+        "status": "viewed"
+      },
+      {
+        "url": "https://m-rawnarch.imgix.net/img/content-images/assets/uploads/3148d-7259-reduced.jpg?auto=format%2Ccompress&q=60&w=1200",
+        "label": "long facade oblique",
+        "source": "https://rawnarch.com/projects/babson-weissman.html",
+        "kind": "exterior",
+        "status": "viewed"
+      }
+    ],
+    "search_url": "https://www.google.com/search?tbm=isch&q=Babson%20College%20Weissman%20Foundry%20/%20The%20Generator%20exterior%20Wellesley",
+    "source_pages": [],
+    "map_label_uv": [
+      0.753,
+      0.67527
+    ],
+    "photo_status": "has viewed exterior"
+  }
+]

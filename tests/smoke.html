@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Smoke Tests · Babson Simulator</title>
+  <script type="importmap">
+    { "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    } }
+  </script>
+  <style>body{font:14px/1.5 system-ui,sans-serif;padding:16px;background:#fbf8f1} .pass{color:#006a4d} .fail{color:#a63d2a;font-weight:700} pre{white-space:pre-wrap}</style>
+</head>
+<body>
+  <h1>Babson Simulator smoke tests</h1>
+  <p>Open via the local server: <code>http://localhost:8080/tests/smoke.html</code></p>
+  <pre id="out">running…</pre>
+  <script type="module" src="smoke.js"></script>
+</body>
+</html>

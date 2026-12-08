@@ -1,0 +1,80 @@
+<!doctype html>
+<!-- Dev-only camera rig for screenshots. Examples:
+     tests/shots.html?view=top            whole campus, straight down
+     tests/shots.html?view=aerial&x=199&y=229&dist=220&pitch=45&yaw=200
+     tests/shots.html?view=map            the 2D map image the HUD uses -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Campus Shots</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <style>html,body{margin:0;height:100%;overflow:hidden;background:#222}#stage{position:fixed;inset:0}#stage canvas{display:block}</style>
+  <script type="importmap">
+    { "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    } }
+  </script>
+</head>
+<body>
+  <div id="stage"></div>
+  <pre id="err" style="position:fixed;left:8px;top:8px;margin:0;color:#ff6b6b;font:14px monospace;z-index:9;white-space:pre-wrap"></pre>
+  <script>
+    const showErr = (m) => { document.getElementById('err').textContent += m + '\n'; };
+    addEventListener('error', (e) => showErr('ERROR ' + e.message + ' @' + e.filename + ':' + e.lineno));
+    addEventListener('unhandledrejection', (e) => showErr('REJECT ' + (e.reason?.stack || e.reason)));
+  </script>
+  <script type="module">
+    import * as THREE from 'three';
+    import { loadCampus } from '../js/map/campus.js';
+    import { buildWorld, createRenderer } from '../js/world/world.js';
+    import { renderMapImage } from '../js/ui/hud.js';
+
+    const realFetch = window.fetch.bind(window);
+    window.fetch = (u, o) => realFetch(typeof u === 'string' && u.startsWith('data/') ? '../' + u : u, o);
+    const q = new URLSearchParams(location.search);
+    const num = (k, d) => (q.has(k) ? parseFloat(q.get(k)) : d);
+    const view = q.get('view') || 'top';
+    const stage = document.getElementById('stage');
+    const campus = await loadCampus();
+
+    if (view === 'map') {
+      const m = renderMapImage(campus);
+      m.canvas.style.cssText = 'width:100%;height:100%;object-fit:contain';
+      stage.appendChild(m.canvas);
+    } else {
+      const { renderer, labelRenderer } = createRenderer(stage);
+      if (!q.has('labels')) labelRenderer.domElement.style.display = 'none';
+      const world = await buildWorld(campus);
+      const W = stage.clientWidth, H = stage.clientHeight;
+      let camera;
+      const cx = num('x', (campus.bounds.minX + campus.bounds.maxX) / 2);
+      const cy = num('y', (campus.bounds.minY + campus.bounds.maxY) / 2);
+      if (view === 'top') {
+        const span = num('span', Math.max(campus.bounds.maxX - campus.bounds.minX, (campus.bounds.maxY - campus.bounds.minY) * W / H));
+        const hw = span / 2, hh = hw * H / W;
+        camera = new THREE.OrthographicCamera(-hw, hw, hh, -hh, 1, 3000);
+        camera.position.set(cx, 1000, -cy);
+        camera.up.set(0, 0, -1);
+        camera.lookAt(cx, 0, -cy);
+      } else {
+        camera = new THREE.PerspectiveCamera(num('fov', 50), W / H, 1, 5000);
+        const dist = num('dist', 250), pitch = num('pitch', 40) * Math.PI / 180, yaw = num('yaw', 180) * Math.PI / 180;
+        // yaw = compass bearing the camera looks toward (0 = north)
+        const fx = Math.sin(yaw), fy = Math.cos(yaw);
+        camera.position.set(cx - fx * dist * Math.cos(pitch), dist * Math.sin(pitch), -(cy - fy * dist * Math.cos(pitch)));
+        camera.lookAt(cx, 0, -cy);
+      }
+      const focus = new THREE.Vector3(cx, 0, -cy);
+      const frame = () => {
+        world.update(0.016, focus, camera.position, 400);
+        renderer.render(world.scene, camera);
+        labelRenderer.render(world.scene, camera);
+        requestAnimationFrame(frame);
+      };
+      frame();
+    }
+    document.title = 'READY';
+  </script>
+</body>
+</html>
