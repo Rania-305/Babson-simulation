@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tomasso Hall · Babson</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10251f;color:#faf6e9;font:15px system-ui}main{max-width:1920px;margin:auto;padding:2vw}
+header,nav{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header{justify-content:space-between;margin-bottom:18px}
+h1{font:normal 32px Georgia;margin:0}button{font:inherit;background:none;color:inherit;border:1px solid #69867b;border-radius:24px;padding:9px 16px;cursor:pointer}
+button[aria-pressed=true]{background:#f3e4bd;color:#10251f}button:disabled{opacity:.5}
+img{width:100%;display:block;aspect-ratio:16/9;background:#18352c;image-rendering:pixelated}img[hidden]{display:none}
+#stage{position:fixed;left:-5000px;top:0}p{line-height:1.5;color:#c4d8cd}
+</style>
+<main>
+<header><h1>Tomasso Hall</h1><nav>
+<button disabled>1 · Original</button><button disabled>2 · Refined pixels</button><button disabled>3 · Full HD</button>
+</nav></header>
+<section></section>
+<p id="status">Loading the campus…</p>
+</main>
+<script>
+const buttons = [...document.querySelectorAll('button')];
+const pictures = document.querySelector('section');
+const info = document.querySelector('#status');
+function select(i) {
+  if (buttons[i].disabled) return;
+  [...pictures.children].forEach((img,j) => img.hidden = i !== j);
+  buttons.forEach((b,j) => b.setAttribute('aria-pressed', i === j));
+  info.textContent = ['960 × 540 · Current lighting and glass.', '960 × 540 · Warmer sunlight, cooler shadows and brighter blue glass.', '1920 × 1080 · Same refined lighting and glass at twice the width and height.'][i] + '   Use 1, 2 or 3 to compare stills.';
+}
+buttons.forEach((b,i) => b.onclick = () => select(i));
+addEventListener('keydown', e => { if (/^[123]$/.test(e.key)) select(Number(e.key)-1); });
+</script>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { loadCampus } from '../js/map/campus.js';
+import { buildWorld, createRenderer } from '../js/world/world.js';
+
+async function preview() {
+  const original = window.fetch.bind(window);
+  window.fetch = (u,o) => original(typeof u === 'string' && u.startsWith('data/') ? '../'+u : u,o);
+  const campus = await loadCampus();
+  const stage = document.createElement('div');
+  stage.id = 'stage';
+  stage.style.cssText = `width:${1920/devicePixelRatio}px;height:${1080/devicePixelRatio}px`;
+  document.body.append(stage);
+  const view = createRenderer(stage);
+  const world = await buildWorld(campus, s => info.textContent = s, {sky:{hour:9, running:false}});
+  const {scene, sky} = world;
+  const camera = new THREE.PerspectiveCamera(42,16/9,0.1,5000);
+  // Portico midpoint from assets/blender/tomasso.py, facing northeast.
+  const focus = new THREE.Vector3(154.4,7,-465.65);
+  camera.position.set(184,2.5,-494);
+  camera.lookAt(focus);
+  world.update(0,focus,camera.position,0);
+  for (let n=0; !scene.getObjectByName('tomasso'); n++) {
+    if (n > 600) throw Error('Tomasso model did not load');
+    await new Promise(resolve => setTimeout(resolve,50));
+  }
+  world.update(0,focus,camera.position,0);
+  // Instanced vegetation needs a first render to settle its bounds before capture.
+  view.render(scene,camera);
+  for (let i=0;i<3;i++) {
+    info.textContent = 'Rendering still '+(i+1)+' of 3…';
+    if (i === 1) {
+      sky.sun.color.multiply(new THREE.Color(1.09,1.01,0.91));
+      sky.hemi.groundColor.lerp(new THREE.Color(0.32,0.34,0.42),0.55);
+      sky.hemi.color.multiply(new THREE.Color(0.96,1.02,1.14));
+      sky.rim.intensity *= 1.25;
+      scene.getObjectByName('tomasso').traverse(o => {
+        if (o.geometry?.hasAttribute('aLit')) o.material.color.setHex(0x668599);
+      });
+    }
+    if (i === 2) view.pixel.setOptions({height:1080});
+    view.render(scene,camera);
+    const img = new Image();
+    img.alt = 'Tomasso Hall · '+buttons[i].textContent;
+    img.src = view.renderer.domElement.toDataURL();
+    img.hidden = i !== 0;
+    pictures.append(img);
+  }
+  view.renderer.dispose();
+  stage.remove();
+  buttons.forEach(b => b.disabled = false);
+  select(0);
+  document.title = 'READY';
+}
+preview().catch(e => info.textContent = e.stack || e);
+</script>
+</html>

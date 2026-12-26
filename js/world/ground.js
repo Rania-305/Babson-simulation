@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PALETTE } from '../config.js';
 import { bbox, pointInPolygon, polygonArea, segmentIntersectT } from '../map/geom.js';
+import { TERRAIN_GLSL } from '../map/terrain.js';
 import { stripeTexture } from './textures.js';
 import { daylight } from './daylight.js';
 
@@ -109,6 +110,7 @@ export function groundField(campus) {
   const maskTex = tex(mask, m.w, m.h, THREE.RedFormat), landTex = tex(land, lawn.w, lawn.h, THREE.RGBAFormat);
   f = {
     uniforms: {
+      ...campus.terrain.uniforms,
       uGMask: { value: maskTex }, uGLand: { value: landTex },
       uGRect: { value: new THREE.Vector4(b.minX, b.minY, w, h) },
       uGTime: { value: 0 }, uLampGlow: daylight.lampGlow, uLampColor: { value: new THREE.Color(PALETTE.lampGlow) },
@@ -118,6 +120,8 @@ export function groundField(campus) {
       const i = Math.floor((x - b.minX) / MASK_RES), j = Math.floor((y - b.minY) / MASK_RES);
       return i < 0 || j < 0 || i >= m.w || j >= m.h ? 0 : mask[j * m.w + i] / 255;
     },
+    // Height of the walkable surface (scene y), including raised walks, kerbs and stair treads.
+    surfaceAt: (x, y) => campus.terrain.heightAt(x, y),
     // Adds a soft round pool of lamp light to the ground around (x, y).
     addPool(x, y, r) {
       const cx = (x - b.minX) / LAND_RES, cy = (y - b.minY) / LAND_RES, R = r / LAND_RES;
@@ -137,7 +141,7 @@ export function groundField(campus) {
 // ---- shared shader code ----
 
 // map = vec2(x east, y north) in meters
-export const FIELD_GLSL = /* glsl */ `
+export const FIELD_GLSL = /* glsl */ `${TERRAIN_GLSL}
 uniform sampler2D uGMask; uniform sampler2D uGLand; uniform vec4 uGRect; uniform float uGTime; uniform float uLampGlow; uniform vec3 uLampColor;
 float gHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float gNoise(vec2 p) {

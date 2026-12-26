@@ -3,15 +3,17 @@ import { distToPolygon, pointInPolygon } from '../map/geom.js';
 
 const PX = 1.25; // pixels per meter in the pre-rendered map
 
-// Cartographic palette: muted land, white roads with casings, brick-red campus buildings.
+// Dusk palette to match the menus: indigo land, lavender roads, warm brick campus buildings.
 const MAP = {
-  land: '#e4e3d6', campus: '#d6e2c4', wood: '#b4cb98', woodDot: 'rgba(70,105,50,0.22)', wetland: '#c3cfac',
-  grass: '#cadcb2', pitch: '#a5cf8a', pitchLine: 'rgba(255,255,255,0.75)', tennis: '#6fa59a', track: '#c97b62',
-  parking: '#d4d3cd', parkingEdge: '#bdbbb3', water: '#9fc7de', farmland: '#d5dcb6',
-  road: '#ffffff', roadCase: '#b5ab99', footway: '#8f8d88', path: '#b49a72',
-  bldg: '#b4553e', bldgEdge: '#7c3727', bldgModern: '#9b5a48', bldgGlass: '#8a9aa6', bldgWhite: '#d8cfbf', bldgOther: '#c9c1b3', bldgOtherEdge: '#a69d8e',
-  shadow: 'rgba(40,30,20,0.18)', boundary: 'rgba(0,106,77,0.55)',
+  land: '#1b1d47', campus: '#272b60', wood: '#1f3450', woodDot: 'rgba(120,170,150,0.16)', wetland: '#22385a',
+  grass: '#2d4264', pitch: '#33596a', pitchLine: 'rgba(243,240,255,0.4)', tennis: '#2f6472', track: '#7a4562',
+  parking: '#363866', parkingEdge: '#4a4c80', water: '#4478b0', farmland: '#28345c',
+  road: '#8f8dbd', roadCase: '#14163a', footway: '#6462a0', path: '#75668f',
+  bldg: '#c9694f', bldgEdge: '#f0a583', bldgModern: '#b5627a', bldgGlass: '#8fa5d2', bldgWhite: '#dcd6ec', bldgStone: '#b8a593', bldgOther: '#4b4b7f', bldgOtherEdge: '#62629a',
+  shadow: 'rgba(8,9,30,0.45)', boundary: 'rgba(255,196,107,0.6)',
 };
+// Same values as --title, --lamp-glow, and --scrim in style.css (canvas can't read CSS variables).
+const UI = { title: '#f3f0ff', glow: '#ffc46b', night: '#14163a' };
 
 export function renderMapImage(campus) {
   const { bounds } = campus;
@@ -61,15 +63,15 @@ export function renderMapImage(campus) {
     let f = MAP.bldgOther, e = MAP.bldgOtherEdge;
     if (b.campus) {
       e = MAP.bldgEdge;
-      f = b.style === 'glass' || b.style === 'modern' ? MAP.bldgGlass : b.style === 'white' ? MAP.bldgWhite : b.style === 'brickModern' ? MAP.bldgModern : b.style === 'stone' ? '#b39f88' : MAP.bldg;
+      f = b.style === 'glass' || b.style === 'modern' ? MAP.bldgGlass : b.style === 'white' ? MAP.bldgWhite : b.style === 'brickModern' ? MAP.bldgModern : b.style === 'stone' ? MAP.bldgStone : MAP.bldg;
     }
     g.fillStyle = f; g.fill();
     g.strokeStyle = e; g.lineWidth = 1; g.stroke();
   }
   if (campus.globe) {
     const gx = X(campus.globe.x), gy = Y(campus.globe.y);
-    g.fillStyle = '#b06a52'; g.beginPath(); g.arc(gx, gy, 11 * PX, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#3a86b8'; g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.arc(gx, gy, 4.5 * PX, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.fillStyle = MAP.bldgModern; g.beginPath(); g.arc(gx, gy, 11 * PX, 0, Math.PI * 2); g.fill();
+    g.fillStyle = MAP.water; g.strokeStyle = UI.title; g.lineWidth = 1.5; g.beginPath(); g.arc(gx, gy, 4.5 * PX, 0, Math.PI * 2); g.fill(); g.stroke();
   }
   return { canvas: c, X, Y, w, h };
 }
@@ -100,7 +102,7 @@ export class HUD {
       '<b>WASD</b> move · <b>Shift</b> sprint · <b>Space</b> jump · <b>Mouse</b> look (click to capture) · <b>Wheel</b> zoom · <b>M</b> map · <b>Esc</b> menu');
     this.saveDot = el('div', 'hud-save', 'Saved');
     this.bigMap = el('div', 'bigmap hidden');
-    this.bigMap.innerHTML = '<div class="bigmap-inner"><div class="bigmap-head"><h2>Campus Map</h2><span class="bigmap-count"></span><button class="btn small" data-close>Close (M)</button></div><div class="bigmap-view"><canvas></canvas></div><p class="credit">Map data © OpenStreetMap contributors · Building numbers from the Babson campus map</p></div>';
+    this.bigMap.innerHTML = '<div class="bigmap-inner"><div class="bigmap-head"><h2>Campus Map</h2><span class="bigmap-count"></span><button class="text-btn strong" data-close>Close (M)</button></div><div class="bigmap-view"><canvas></canvas></div><p class="credit">Map data © OpenStreetMap contributors · Building numbers from the Babson campus map</p></div>';
     this.bigCanvas = this.bigMap.querySelector('canvas');
     this.bigMap.querySelector('[data-close]').addEventListener('click', () => this.toggleMap(false));
     root.append(this.locCard, this.statCard, this.mini, this.miniName, this.toasts, this.hint, this.saveDot, this.bigMap);
@@ -219,7 +221,7 @@ export class HUD {
     g.save();
     g.translate(S / 2, S / 2);
     g.rotate(rel);
-    g.fillStyle = '#006a4d'; g.strokeStyle = '#fff'; g.lineWidth = 2;
+    g.fillStyle = UI.title; g.strokeStyle = UI.night; g.lineWidth = 2;
     g.beginPath(); g.moveTo(0, -9); g.lineTo(7, 7); g.lineTo(0, 3); g.lineTo(-7, 7); g.closePath(); g.fill(); g.stroke();
     g.restore();
     // north marker orbits the rim
@@ -245,19 +247,19 @@ export class HUD {
     const ox = (W - this.map.w * s) / 2, oy = (H - this.map.h * s) / 2;
     g.fillStyle = MAP.land; g.fillRect(0, 0, W, H);
     g.drawImage(this.map.canvas, ox, oy, this.map.w * s, this.map.h * s);
-    g.font = '600 11px Inter, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '500 11px Geist, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     for (const p of this.places) {
       if (!p.num) continue;
       const x = ox + this.map.X(p.x) * s, y = oy + this.map.Y(p.y) * s;
       const known = this.discovered.has(p.key);
       g.beginPath(); g.arc(x, y, 9.5, 0, Math.PI * 2);
-      g.fillStyle = known ? '#006a4d' : 'rgba(255,255,255,0.92)'; g.fill();
-      g.lineWidth = 1.5; g.strokeStyle = known ? '#ffffff' : 'rgba(0,70,50,0.55)'; g.stroke();
-      g.fillStyle = known ? '#fff' : '#1f3b31'; g.fillText(p.num, x, y + 0.5);
+      g.fillStyle = known ? UI.glow : UI.night; g.fill();
+      g.lineWidth = 1.5; g.strokeStyle = known ? UI.night : UI.title; g.stroke();
+      g.fillStyle = known ? UI.night : UI.title; g.fillText(p.num, x, y + 0.5);
     }
     const px = ox + this.map.X(player.mapX) * s, py = oy + this.map.Y(player.mapY) * s;
     g.save(); g.translate(px, py); g.rotate(Math.PI - player.yaw);
-    g.fillStyle = '#ffcc33'; g.strokeStyle = '#1b1b1b'; g.lineWidth = 2;
+    g.fillStyle = UI.title; g.strokeStyle = UI.night; g.lineWidth = 2;
     g.beginPath(); g.moveTo(0, -12); g.lineTo(9, 9); g.lineTo(0, 4); g.lineTo(-9, 9); g.closePath(); g.fill(); g.stroke();
     g.restore();
   }

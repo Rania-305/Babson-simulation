@@ -2,6 +2,7 @@
 // plain map-space geometry (meters, x = east, y = north).
 import { project } from '../config.js';
 import { pointInPolygon, polygonArea, polygonCentroid, ensureCCW } from './geom.js';
+import { buildTerrain } from './terrain.js';
 
 const ROAD_WIDTH = {
   motorway: 12, trunk: 11, primary: 9, secondary: 8.5, tertiary: 7.5, residential: 6.5,
@@ -72,9 +73,10 @@ function wingFootprint(hub, w) {
 
 export async function loadCampus(onProgress = () => {}) {
   onProgress('Downloading campus map…');
-  const [osm, meta] = await Promise.all([
+  const [osm, meta, elevation] = await Promise.all([
     fetch('data/campus-osm.json').then((r) => { if (!r.ok) throw new Error('map data ' + r.status); return r.json(); }),
     fetch('data/campus-meta.json').then((r) => { if (!r.ok) throw new Error('meta data ' + r.status); return r.json(); }),
+    fetch('data/campus-elevation.json').then((r) => { if (!r.ok) throw new Error('elevation data ' + r.status); return r.json(); }),
   ]);
   onProgress('Surveying campus…');
 
@@ -155,6 +157,11 @@ export async function loadCampus(onProgress = () => {}) {
     });
   }
 
+  // The Globe stands on level ground too. Leveling also sets `base`, the ground floor's height, on each of these.
+  const globe = meta.globe && { ...meta.globe };
+  if (globe) globe.pts = roads.find((r) => r.highway === 'pedestrian' && r.pts.length > 3 && pointInPolygon(globe.x, globe.y, r.pts))?.pts ?? [globe];
+  const terrain = buildTerrain(elevation, globe ? [...buildings, globe] : buildings);
+
   // world bounds: everything we have data for, trimmed to a sensible play area
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const p of boundary || []) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); }
@@ -170,5 +177,5 @@ export async function loadCampus(onProgress = () => {}) {
   ];
 
   onProgress('Campus surveyed');
-  return { boundary, buildings, roads, areas, streams, labels, bounds, globe: meta.globe, spawn: meta.spawn };
+  return { boundary, buildings, roads, areas, streams, labels, bounds, terrain, globe, spawn: meta.spawn };
 }

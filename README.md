@@ -54,6 +54,7 @@ data/campus-osm.json                    raw OpenStreetMap data (refresh: sh scri
 data/campus-meta.json                   official names/numbers, heights, styles, labels, spawn
 tests/smoke.html                        in-browser smoke tests (open via the local server)
 tests/shots.html                        screenshot camera (view, position, and hour options are in its header)
+tests/tomasso.html                      still comparison of original, refined pixel and HD rendering
 ```
 
 To fix a building name or label, edit `data/campus-meta.json`. Keys are OpenStreetMap way ids.
