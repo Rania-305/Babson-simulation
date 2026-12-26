@@ -7,6 +7,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PALETTE, PLAYER } from '../config.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
+const SNAP = 0.3; // feet stay down over drops up to this high (a kerb, a stair tread)…
+const SNAP_SLOPE = 1.5; // …plus this much per meter walked, for steep slopes
+const EASE_REACH = 0.6; // the shown height averages the ground this far ahead and behind: almost two treads each way
 let studentFile; // one download shared by every student
 
 function loadStudent() {
@@ -166,6 +169,9 @@ export class Player {
     this.bounds = bounds;
     this.model = createStudentModel();
     this.pos = new THREE.Vector3();   // scene space (y = feet height)
+    this.shownY = 0;                  // feet height as drawn: pos.y with kerbs and treads eased into a ramp
+    this.easing = 0;                  // how much of that easing applies, 0 standing to 1 walking
+    this.ramp = 0;
     this.vel = new THREE.Vector3();
     this.yaw = 0;                     // model facing; direction = (sin yaw, cos yaw) in XZ
     this.grounded = true;
@@ -182,11 +188,33 @@ export class Player {
   get heading() { return (((180 - THREE.MathUtils.radToDeg(this.yaw)) % 360) + 360) % 360; }
 
   place(x, y, headingDeg = 0) {
-    const r = this.collision.resolve(x, y, PLAYER.radius, 0);
-    this.pos.set(r.x, 0, -r.y);
+    const r = this.collision.resolve(x, y, PLAYER.radius);
+    this.pos.set(r.x, this.collision.groundAt(r.x, r.y), -r.y);
     this.yaw = Math.PI - THREE.MathUtils.degToRad(headingDeg);
     this.vel.set(0, 0, 0);
+    this.grounded = true;
+    this.shownY = this.pos.y;
+    this.easing = this.ramp = 0;
     this.syncModel(0);
+  }
+
+  // Physics takes each stair tread in one hop. Shown that way the student and camera would shake, so while
+  // walking they follow the average height of the ground just ahead and behind, which turns stairs into a ramp.
+  easeHeight(dt) {
+    const v = Math.hypot(this.vel.x, this.vel.z);
+    const want = this.grounded ? smoothstep(this.moved, 0.2, 1.5) : 0;
+    this.easing += (want - this.easing) * (1 - Math.exp(-14 * dt));
+    if (this.grounded && v > 0.05) {
+      const ux = this.vel.x / v, uy = -this.vel.z / v, N = 5;
+      let sum = 0, total = 0;
+      for (let i = -N; i <= N; i++) {
+        const s = (i / N) * EASE_REACH, w = N + 1 - Math.abs(i); // nearest counts most
+        total += w;
+        sum += w * this.collision.groundAt(this.mapX + ux * s, this.mapY + uy * s);
+      }
+      this.ramp = sum / total - this.pos.y;
+    }
+    this.shownY = this.pos.y + this.ramp * this.easing;
   }
 
   update(dt, input, cameraYaw) {
@@ -215,9 +243,10 @@ export class Player {
     if (input.wasPressed('Space') && (this.grounded || this.coyote > 0)) {
       this.vel.y = PLAYER.jumpVelocity; this.grounded = false; this.coyote = 0;
     }
-    this.vel.y -= PLAYER.gravity * dt;
-    this.pos.y += this.vel.y * dt;
-    if (this.pos.y <= 0) { this.pos.y = 0; this.vel.y = 0; this.grounded = true; } else this.grounded = false;
+    if (!this.grounded) {
+      this.vel.y -= PLAYER.gravity * dt;
+      this.pos.y += this.vel.y * dt;
+    }
 
     // horizontal move with collision, sub-stepped so sprinting never tunnels
     const steps = Math.max(1, Math.ceil((Math.hypot(this.vel.x, this.vel.z) * dt) / (PLAYER.radius * 0.8)));
@@ -234,13 +263,24 @@ export class Player {
     if (dt > 0) { this.vel.x = (nx - this.pos.x) / dt * 0.5 + this.vel.x * 0.5; this.vel.z = (nz - this.pos.z) / dt * 0.5 + this.vel.z * 0.5; }
     this.moved = dt > 0 ? Math.hypot(nx - this.pos.x, nz - this.pos.z) / dt : 0; // real ground speed: 0 when blocked by a wall
     this.pos.x = nx; this.pos.z = nz;
+
+    // feet on the ground: walking follows it up and down, a jump ends where the arc meets it
+    const ground = this.collision.groundAt(x, y);
+    if (this.grounded) {
+      if (this.pos.y - ground <= SNAP + SNAP_SLOPE * this.moved * dt) this.pos.y = ground;
+      else this.grounded = false; // walked off something high
+    } else if (this.pos.y <= ground) {
+      this.pos.y = ground; // jumping uphill: the slope may catch up while still rising
+      if (this.vel.y <= 0) { this.vel.y = 0; this.grounded = true; }
+    }
+    this.easeHeight(dt);
     this.speed = Math.hypot(this.vel.x, this.vel.z);
     this.syncModel(dt);
   }
 
   syncModel(dt) {
     const m = this.model;
-    m.root.position.copy(this.pos);
+    m.root.position.set(this.pos.x, this.shownY, this.pos.z);
     m.root.rotation.y = this.yaw;
     if (m.animator) { m.animator.update(dt, this.moved, this.grounded, this.vel.y); return; }
     const s = this.speed;

@@ -11,7 +11,7 @@ const FULL = 13; // full density up to this distance
 const SPARSE = 0.24; // share of tufts that survives to the edge
 const TILE = 10;
 const SPACING = 0.36;
-const MAX_HEIGHT = 40; // no tufts for cameras flying higher than this
+const MAX_HEIGHT = 40; // no tufts for cameras flying higher than this above the ground
 
 function tuftGeometry() {
   const rand = mulberry32(9), pos = [], tip = [], first = [];
@@ -42,7 +42,6 @@ export function buildGrass(campus) {
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', position); g.setAttribute('aTip', tips); g.setAttribute('aFirst', firsts); g.setAttribute('iTuft', inst);
     g.instanceCount = Math.ceil(count * share);
-    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(TILE / 2, 0.2, TILE / 2), TILE * 0.72 + 0.4);
     return g;
   };
   const shares = [1, 0.8, 0.6, 0.42, 0.3], geos = shares.map(geoFor);
@@ -59,10 +58,14 @@ export function buildGrass(campus) {
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\nattribute float aTip; attribute float aFirst; attribute vec4 iTuft; uniform vec3 uLeaves[3]; uniform float uSway;
         varying vec3 vTint; varying vec3 vGlow;\n${FIELD_GLSL}\n${GRASS_GLSL}`)
-      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
-      .replace('#include <begin_vertex>', `
-        vec3 root = (modelMatrix * vec4(iTuft.x, 0.0, iTuft.y, 1.0)).xyz;
+      .replace('#include <beginnormal_vertex>', `
+        vec3 root = (modelMatrix * vec4(iTuft.x, 0.0, iTuft.y, 1.0)).xyz; // tiles sit at y = 0
         vec2 map = vec2(root.x, -root.z);
+        root.y = terrainY(map);
+        // shaded like the slope: a plane through three points of the ground, 3 m away
+        float hn = terrainY(map + vec2(0.0, 3.0)), he = terrainY(map + vec2(2.6, -1.5)), hw = terrainY(map + vec2(-2.6, -1.5));
+        vec3 objectNormal = normalize(vec3((hw - he) / 5.2, 1.0, (hn - 0.5 * (he + hw)) / 4.5));`)
+      .replace('#include <begin_vertex>', `
         vec4 land = gLand(map);
         float r1 = gHash(floor(map * 10.0)), r2 = gHash(floor(map * 10.0) + 17.0);
         float isLeaf = step(r1, 0.028);
@@ -75,7 +78,9 @@ export function buildGrass(campus) {
         vec3 p = vec3(c * position.x + sn * position.z, position.y, c * position.z - sn * position.x);
         p *= mix(vec3(wide, 0.62 + 0.62 * r2, wide), vec3(1.5 * wide, 0.55, 1.5 * wide), isLeaf);
         p.xz += aTip * (1.0 - isLeaf) * uSway * vec2(sin(uGTime * 1.3 + root.x * 0.35 + root.z * 0.2), cos(uGTime * 1.1 + root.z * 0.4));
-        vec3 transformed = vec3(iTuft.x, 0.0, iTuft.y) + p * size;
+        p *= size;
+        p.y += terrainY(map + vec2(p.x, -p.z)); // every blade starts on the slope
+        vec3 transformed = vec3(iTuft.x, 0.0, iTuft.y) + p;
         vec3 blade = grassColor(map, land) * mix(0.86, 1.22 + 0.32 * r2, aTip);
         vTint = mix(blade, uLeaves[int(r2 * 2.999)], isLeaf);
         vGlow = lampLight(vTint, land.b);`);
@@ -92,23 +97,39 @@ export function buildGrass(campus) {
   for (let i = 0; i < N * N; i++) {
     const t = new THREE.Mesh(geos[0], mat);
     t.receiveShadow = true; t.visible = false; t.position.x = NaN;
+    t.boundingSphere = new THREE.Sphere(); // its own, because the tiles share geometries
     tiles.push(t); group.add(t);
   }
+
+  // Moves a tile and measures how low and high its ground reaches: grid points decide, cells between them are flat.
+  const { x0, y0, step, heightAt } = campus.terrain;
+  const settle = (t, x, z) => {
+    t.position.set(x, 0, z); t.updateMatrixWorld(true);
+    t.lo = Infinity; t.hi = -Infinity;
+    const snap = (v, o) => o + Math.floor((v - o) / step) * step;
+    for (let mx = snap(x, x0); mx < x + TILE + step; mx += step) for (let my = snap(-z - TILE, y0); my < -z + step; my += step) {
+      const h = heightAt(mx, my);
+      t.lo = Math.min(t.lo, h); t.hi = Math.max(t.hi, h);
+    }
+    t.boundingSphere.center.set(TILE / 2, (t.lo + t.hi) / 2 + 0.2, TILE / 2);
+    t.boundingSphere.radius = TILE * 0.72 + 0.4 + (t.hi - t.lo) / 2;
+  };
 
   const eye = new THREE.Vector3(NaN);
   const follow = (p) => {
     if (eye.distanceToSquared(p) < 0.25) return;
     eye.copy(p);
+    const low = p.y - heightAt(p.x, -p.z) < MAX_HEIGHT;
     const i0 = Math.floor((p.x - RADIUS) / TILE), j0 = Math.floor((p.z - RADIUS) / TILE);
     const mod = (v) => ((v % N) + N) % N;
     for (let i = i0; i < i0 + N; i++) for (let j = j0; j < j0 + N; j++) {
       const t = tiles[mod(i) * N + mod(j)];
       const x = i * TILE, z = j * TILE;
+      if (low && (t.position.x !== x || t.position.z !== z)) settle(t, x, z);
       // nearest point of the tile decides whether it shows and how many tufts it can need
-      const d = Math.hypot(Math.max(x - p.x, 0, p.x - x - TILE), p.y, Math.max(z - p.z, 0, p.z - z - TILE)) - 0.6;
-      t.visible = d < RADIUS && p.y < MAX_HEIGHT;
+      const d = Math.hypot(Math.max(x - p.x, 0, p.x - x - TILE), Math.max(t.lo - p.y, 0, p.y - t.hi), Math.max(z - p.z, 0, p.z - z - TILE)) - 0.6;
+      t.visible = low && d < RADIUS;
       if (!t.visible) continue;
-      if (t.position.x !== x || t.position.z !== z) { t.position.set(x, 0, z); t.updateMatrixWorld(true); }
       const need = SPARSE + ((RADIUS - d) / (RADIUS - FULL)) * (1 - SPARSE);
       let k = 0;
       while (k < shares.length - 1 && shares[k + 1] >= need) k++;

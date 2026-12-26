@@ -76,6 +76,32 @@ export function renderMapImage(campus) {
   return { canvas: c, X, Y, w, h };
 }
 
+// Nudge map markers apart until no two centers are closer than `sep`, keeping each near its true spot.
+export function spreadMarkers(anchors, sep, W, H) {
+  const pts = anchors.map((a) => ({ x: a.x, y: a.y }));
+  const PULL = 250, MAX = 600; // rounds with a weak pull back to the true spot, then rounds that only separate
+  for (let round = 0; round < MAX; round++) {
+    if (round < PULL) pts.forEach((p, i) => { p.x += (anchors[i].x - p.x) * 0.03; p.y += (anchors[i].y - p.y) * 0.03; });
+    let moved = false;
+    for (let i = 0; i < pts.length; i++) {
+      for (let j = i + 1; j < pts.length; j++) {
+        const a = pts[i], b = pts[j];
+        const gap = Math.hypot(b.x - a.x, b.y - a.y);
+        if (gap >= sep) continue;
+        // unit direction from a to b; if they share a spot, pick any fixed direction
+        const ux = gap < 0.01 ? Math.cos(i) : (b.x - a.x) / gap, uy = gap < 0.01 ? Math.sin(i) : (b.y - a.y) / gap;
+        const push = (sep - gap + 0.05) / 2;
+        a.x -= ux * push; a.y -= uy * push;
+        b.x += ux * push; b.y += uy * push;
+        moved = true;
+      }
+    }
+    for (const p of pts) { p.x = Math.min(W - sep / 2, Math.max(sep / 2, p.x)); p.y = Math.min(H - sep / 2, Math.max(sep / 2, p.y)); }
+    if (!moved && round >= PULL) break;
+  }
+  return pts;
+}
+
 function el(tag, cls, html) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -105,7 +131,9 @@ export class HUD {
     this.bigMap.innerHTML = '<div class="bigmap-inner"><div class="bigmap-head"><h2>Campus Map</h2><span class="bigmap-count"></span><button class="text-btn strong" data-close>Close (M)</button></div><div class="bigmap-view"><canvas></canvas></div><p class="credit">Map data © OpenStreetMap contributors · Building numbers from the Babson campus map</p></div>';
     this.bigCanvas = this.bigMap.querySelector('canvas');
     this.bigMap.querySelector('[data-close]').addEventListener('click', () => this.toggleMap(false));
-    root.append(this.locCard, this.statCard, this.mini, this.miniName, this.toasts, this.hint, this.saveDot, this.bigMap);
+    const top = el('div', 'hud-top'); // laid out together so a toast never covers the location card
+    top.append(this.locCard, this.toasts);
+    root.append(top, this.statCard, this.mini, this.miniName, this.hint, this.saveDot, this.bigMap);
     setTimeout(() => this.hint.classList.add('faded'), 14000);
 
     // discoverable places: named campus buildings + labeled parks/fields
@@ -248,15 +276,28 @@ export class HUD {
     g.fillStyle = MAP.land; g.fillRect(0, 0, W, H);
     g.drawImage(this.map.canvas, ox, oy, this.map.w * s, this.map.h * s);
     g.font = '500 11px Geist, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    for (const p of this.places) {
-      if (!p.num) continue;
-      const x = ox + this.map.X(p.x) * s, y = oy + this.map.Y(p.y) * s;
-      const known = this.discovered.has(p.key);
-      g.beginPath(); g.arc(x, y, 9.5, 0, Math.PI * 2);
+    const R = 9.5;
+    if (this.markers?.W !== W || this.markers?.H !== H) {
+      const places = this.places.filter((p) => p.num);
+      const anchors = places.map((p) => ({ x: ox + this.map.X(p.x) * s, y: oy + this.map.Y(p.y) * s }));
+      this.markers = { W, H, places, anchors, pts: spreadMarkers(anchors, 2 * R + 2.5, W, H) };
+    }
+    const { places, anchors, pts } = this.markers;
+    // a marker that no longer covers its building gets a line back to it
+    g.strokeStyle = g.fillStyle = UI.title; g.lineWidth = 1;
+    pts.forEach((m, i) => {
+      const a = anchors[i];
+      if (Math.hypot(m.x - a.x, m.y - a.y) <= R) return;
+      g.beginPath(); g.moveTo(m.x, m.y); g.lineTo(a.x, a.y); g.stroke();
+      g.beginPath(); g.arc(a.x, a.y, 2, 0, Math.PI * 2); g.fill();
+    });
+    pts.forEach(({ x, y }, i) => {
+      const known = this.discovered.has(places[i].key);
+      g.beginPath(); g.arc(x, y, R, 0, Math.PI * 2);
       g.fillStyle = known ? UI.glow : UI.night; g.fill();
       g.lineWidth = 1.5; g.strokeStyle = known ? UI.night : UI.title; g.stroke();
-      g.fillStyle = known ? UI.night : UI.title; g.fillText(p.num, x, y + 0.5);
-    }
+      g.fillStyle = known ? UI.night : UI.title; g.fillText(places[i].num, x, y + 0.5);
+    });
     const px = ox + this.map.X(player.mapX) * s, py = oy + this.map.Y(player.mapY) * s;
     g.save(); g.translate(px, py); g.rotate(Math.PI - player.yaw);
     g.fillStyle = UI.title; g.strokeStyle = UI.night; g.lineWidth = 2;

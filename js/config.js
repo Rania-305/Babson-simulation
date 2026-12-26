@@ -52,7 +52,8 @@ export const PALETTE = {
   footway: 0x6e7176,
   plaza: 0xc9c2b4,
   brickPaver: 0x9c5a46,
-  path: 0xb59d77,
+  path: 0xb59d77, // woodland trails
+  concrete: 0xaaa9a4, // paved walks and outdoor steps; dark enough to stay clear of the bloom threshold
   track: 0xa1442f,
   brick: 0xa4513c,
   brickDark: 0x8a3f2e,
@@ -64,9 +65,10 @@ export const PALETTE = {
   roofFlat: 0xe2e2dc,
   trim: 0xf2efe8,
   glass: 0x7f9fb3,
-  window: 0x3a4656,
+  window: 0x668599,
   door: 0x2f3b33,
   granite: 0x8f8b84,
+  kerb: 0x9b9a97,
   coping: 0xd9d4c8,
   shutter: 0x2b2f2e,
   hvac: 0xb4b7ba,

@@ -7,7 +7,7 @@ import { globeTexture } from './textures.js';
 export function buildGlobe(pos, collision) {
   const g = new THREE.Group();
   g.name = 'babson-globe';
-  g.position.set(pos.x, 0, -pos.y);
+  g.position.set(pos.x, pos.base, -pos.y);
   const stone = new THREE.MeshStandardMaterial({ color: 0xbdb3a4, roughness: 0.9, flatShading: true });
   // red-brick paver plaza with a granite inner ring (as seen from the air)
   const plaza = new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 0.12, 48), new THREE.MeshStandardMaterial({ color: PALETTE.brickPaver, roughness: 0.95 }));
@@ -32,11 +32,12 @@ export function buildGlobe(pos, collision) {
   const axis = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 9.4, 6), brass);
   tilt.add(axis);
   g.add(tilt);
-  collision.addCircle(pos.x, pos.y, 2.9, 11);
+  collision.addCircle(pos.x, pos.y, 2.9, 11, pos.base);
   return { group: g, update: (dt) => { sphere.rotation.y += dt * 0.12; } };
 }
 
-export function buildLabels(labels) {
+// groundAt(x, y): scene y of the ground, for labels that belong to no building
+export function buildLabels(labels, groundAt = () => 0) {
   const group = new THREE.Group();
   group.name = 'labels';
   const items = labels.map((l) => {
@@ -48,7 +49,7 @@ export function buildLabels(labels) {
     }
     el.appendChild(document.createTextNode(l.name));
     const obj = new CSS2DObject(el);
-    obj.position.set(l.x, (l.height || 6) + 3, -l.y);
+    obj.position.set(l.x, (l.building?.base ?? groundAt(l.x, l.y)) + (l.height || 6) + 3, -l.y);
     group.add(obj);
     return { obj, el, l };
   });

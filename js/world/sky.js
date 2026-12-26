@@ -11,6 +11,9 @@ export const DAY_MINUTES = { game: 20, home: 4 }; // real minutes per in-game da
 const SUNRISE = 5.8, SUNSET = 18.8, SUN_MAX = 48;
 const MOONRISE = 19, MOONSET = 29.4, MOON_MAX = 46; // hours past midnight count on from 24
 const { clamp, lerp, smoothstep, degToRad } = THREE.MathUtils;
+const SUN_TINT = new THREE.Color(1.09, 1.01, 0.91);
+const SKY_TINT = new THREE.Color(0.96, 1.02, 1.14);
+const GROUND_FILL = new THREE.Color(0.32, 0.34, 0.42);
 
 // key: sun or moon light · sky/rim: fill light · fog: 0 = horizon color, 1 = top color
 // fill: how much of the top color the sky light takes · cloud/white: cloud cover and how pale it is
@@ -134,6 +137,7 @@ function arc(out, t, maxElevation) {
 // Shadow box half-sizes in meters. Closer cameras get a smaller box and finer shadows.
 const SHADOW_BOXES = [70, 140, 280, 560];
 const SHADOW_MAP = 2048;
+const SHADOW_REACH = 200; // extra meters toward the light, so hills and trees well above the focus still cast when the sun is low
 
 export function buildSky(scene, { hour = 10, dayMinutes = DAY_MINUTES.game, running = true } = {}) {
   const R = 2600;
@@ -224,6 +228,14 @@ export function buildSky(scene, { hour = 10, dayMinutes = DAY_MINUTES.game, runn
     u.hillFar.value.lerpColors(light, fog.color, veil + 0.2);
     stars.material.uniforms.amount.value = now.stars;
     stars.visible = now.stars > 0.01;
+
+    // Tint the existing lights after computing the backdrop. Keep moonlight cool.
+    if (api.refined) {
+      if (day) sun.color.multiply(SUN_TINT);
+      hemi.groundColor.lerp(GROUND_FILL, 0.55);
+      hemi.color.multiply(SKY_TINT);
+      rim.intensity *= 1.25;
+    }
   }
 
   // Fit the shadow box around what the camera sees, moving only in whole shadow texels.
@@ -236,9 +248,9 @@ export function buildSky(scene, { hour = 10, dayMinutes = DAY_MINUTES.game, runn
     const S = SHADOW_BOXES[box];
     const cam = sun.shadow.camera;
     if (cam.right !== S) {
-      Object.assign(cam, { left: -S, right: S, top: S, bottom: -S, near: 1, far: S * 4 + 200 });
+      Object.assign(cam, { left: -S, right: S, top: S, bottom: -S, near: 1, far: S * 4 + 200 + SHADOW_REACH });
       cam.updateProjectionMatrix();
-      sun.shadow.bias = -0.0004;
+      sun.shadow.bias = (-0.0004 * (S * 4 + 200)) / cam.far; // the bias counts in depth ranges, so undo the extra reach
       sun.shadow.normalBias = (4 * S) / SHADOW_MAP;
     }
     ahead.subVectors(focus, cameraPos).setY(0);
@@ -249,11 +261,12 @@ export function buildSky(scene, { hour = 10, dayMinutes = DAY_MINUTES.game, runn
     const px = ahead.dot(ax), py = ahead.dot(ay);
     ahead.addScaledVector(ax, Math.round(px / texel) * texel - px).addScaledVector(ay, Math.round(py / texel) * texel - py);
     sun.target.position.copy(ahead);
-    sun.position.copy(ahead).addScaledVector(keyDir, S * 2 + 100);
+    sun.position.copy(ahead).addScaledVector(keyDir, S * 2 + 100 + SHADOW_REACH);
   }
 
   const api = {
     sky: dome, sun, hemi, rim,
+    refined: true,
     running, dayMinutes, // clock speed; set running = false to freeze the hour
     fogScale: 1, // raise to thin the fog for map-like views
     get hour() { return daylight.hour.value; },

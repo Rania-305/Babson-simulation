@@ -26,7 +26,7 @@ function select(i) {
   if (buttons[i].disabled) return;
   [...pictures.children].forEach((img,j) => img.hidden = i !== j);
   buttons.forEach((b,j) => b.setAttribute('aria-pressed', i === j));
-  info.textContent = ['960 × 540 · Current lighting and glass.', '960 × 540 · Warmer sunlight, cooler shadows and brighter blue glass.', '1920 × 1080 · Same refined lighting and glass at twice the width and height.'][i] + '   Use 1, 2 or 3 to compare stills.';
+  info.textContent = ['960 × 540 · Original lighting and glass.', '960 × 540 · Warmer sunlight, cooler shadows and brighter blue glass.', '1920 × 1080 · Same refined lighting and glass at twice the width and height.'][i] + '   Use 1, 2 or 3 to compare stills.';
 }
 buttons.forEach((b,i) => b.onclick = () => select(i));
 addEventListener('keydown', e => { if (/^[123]$/.test(e.key)) select(Number(e.key)-1); });
@@ -36,6 +36,7 @@ addEventListener('keydown', e => { if (/^[123]$/.test(e.key)) select(Number(e.ke
 </script>
 <script type="module">
 import * as THREE from 'three';
+import { PALETTE } from '../js/config.js';
 import { loadCampus } from '../js/map/campus.js';
 import { buildWorld, createRenderer } from '../js/world/world.js';
 
@@ -52,8 +53,9 @@ async function preview() {
   const {scene, sky} = world;
   const camera = new THREE.PerspectiveCamera(42,16/9,0.1,5000);
   // Portico midpoint from assets/blender/tomasso.py, facing northeast.
-  const focus = new THREE.Vector3(154.4,7,-465.65);
-  camera.position.set(184,2.5,-494);
+  const ground = campus.terrain.heightAt(154.4,465.65); // heights below are above the hall's own ground
+  const focus = new THREE.Vector3(154.4,ground+7,-465.65);
+  camera.position.set(184,ground+2.5,-494);
   camera.lookAt(focus);
   world.update(0,focus,camera.position,0);
   for (let n=0; !scene.getObjectByName('tomasso'); n++) {
@@ -65,14 +67,15 @@ async function preview() {
   view.render(scene,camera);
   for (let i=0;i<3;i++) {
     info.textContent = 'Rendering still '+(i+1)+' of 3…';
-    if (i === 1) {
-      sky.sun.color.multiply(new THREE.Color(1.09,1.01,0.91));
-      sky.hemi.groundColor.lerp(new THREE.Color(0.32,0.34,0.42),0.55);
-      sky.hemi.color.multiply(new THREE.Color(0.96,1.02,1.14));
-      sky.rim.intensity *= 1.25;
+    if (i < 2) {
+      // Only the historical comparison should override the live palette.
+      sky.refined = i === 1;
+      sky.setHour(9);
+      const panes = new Set();
       scene.getObjectByName('tomasso').traverse(o => {
-        if (o.geometry?.hasAttribute('aLit')) o.material.color.setHex(0x668599);
+        if (o.geometry?.hasAttribute('aLit')) panes.add(o.material);
       });
+      for (const pane of panes) pane.color.setHex(i ? PALETTE.window : 0x3a4656);
     }
     if (i === 2) view.pixel.setOptions({height:1080});
     view.render(scene,camera);

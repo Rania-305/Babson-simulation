@@ -2,6 +2,9 @@
 import * as THREE from 'three';
 import { closestOnSegment } from '../map/geom.js';
 
+const { clamp } = THREE.MathUtils;
+const GROUND_GAP = 0.4; // height the lens keeps above the ground
+const GROUND_SLACK = 0.15; // part of that gap that is eased, so kerbs and treads under the lens don't jolt it
 const CLEARANCE = 0.65; // free space around the lens: the near plane's corners plus sills and trim that stick out of a wall
 
 // Dissolves trees or lamps standing between the camera and the player: leaves and trunks inside a narrowing
@@ -54,6 +57,7 @@ export class ThirdPersonCamera {
     this.curDist = 8;
     this.enabled = true;
     this.dragging = false;
+    this.lift = 0; // extra height that keeps hills from coming between the camera and the player
     this.tilt = 0; // extra downward angle when a wall crowds the camera
     this.reach = { value: 8 }; // current distance, shared with seeThrough()
 
@@ -107,6 +111,19 @@ export class ThirdPersonCamera {
     return best;
   }
 
+  // Lowest lens height at map (x, y) from which no hill hides the player's head, measured along the line between them.
+  sightHeight(focus, x, y) {
+    const x0 = focus.x, y0 = -focus.z;
+    const n = clamp(Math.ceil(Math.hypot(x - x0, y - y0) * 2), 1, 40); // every half meter, so no crest slips between two samples
+    let low = -Infinity;
+    for (let i = 1; i <= n; i++) {
+      const t = i / n;
+      const clear = this.collision.groundAt(x0 + (x - x0) * t, y0 + (y - y0) * t) + GROUND_GAP * t;
+      low = Math.max(low, focus.y + (clear - focus.y) / t);
+    }
+    return low;
+  }
+
   update(dt, focus, instant = false) {
     this.target.copy(focus);
     if (instant) this.smoothed.copy(this.target);
@@ -124,12 +141,16 @@ export class ThirdPersonCamera {
     const before = this.curDist;
     this.curDist = allowed < this.curDist ? allowed : this.curDist + (allowed - this.curDist) * (1 - Math.exp(-4 * dt));
     if (instant) this.curDist = allowed;
-    let d, tight, y, p;
+    let d, tight, y, p, lift;
     for (let tries = 0; ; tries++) {
       d = this.curDist;
       // with no room behind the player, rise and look down over their shoulder instead
       tight = 1 - THREE.MathUtils.smoothstep(d, 0.3, 2.6);
-      y = Math.max(0.4, t.y + sp * d + 1.3 * tight);
+      y = t.y + sp * d + 1.3 * tight;
+      // rise over the ground: quickly when a hill gets in the way, gently back down after it
+      const low = this.sightHeight(focus, t.x + dx * d, -(t.z + dz * d)), need = Math.max(0, low - y);
+      lift = instant ? need : this.lift + (need - this.lift) * (1 - Math.exp(-(need > this.lift ? 14 : 5) * dt));
+      y = Math.max(y + lift, low - GROUND_SLACK);
       // nudge sideways off anything closer than the lens needs: walls seen at a glancing angle, trunks, posts
       p = this.collision.resolve(t.x + dx * d, -(t.z + dz * d), CLEARANCE - 0.2 * tight, y);
       // in tight corners the nudge can lose sight of the player: come closer until the line is clear
@@ -138,6 +159,8 @@ export class ThirdPersonCamera {
       // first undo this frame's easing outward, so a blocked camera rests instead of trembling
       this.curDist = before < d ? before : Math.max(0.3, d * 0.8);
     }
+    this.lift = lift;
+    y = Math.max(y, this.sightHeight(focus, p.x, p.y) - GROUND_SLACK); // the sideways nudge may have moved it uphill
     this.camera.position.set(p.x, y, -p.y);
     this.reach.value = this.camera.position.distanceTo(t);
     // Only the tilt follows the head; the heading stays the player's own, because up close the lens can be

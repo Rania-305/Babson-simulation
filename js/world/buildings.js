@@ -13,7 +13,7 @@
 // building's dominant direction), 1 = up, 2 = v (perpendicular to u).
 import * as THREE from 'three';
 import { PALETTE, VOXEL } from '../config.js';
-import { polygonCentroid } from '../map/geom.js';
+import { insetPolygon, polygonCentroid } from '../map/geom.js';
 
 // voxel types
 const AIR = 0, WALL = 1, PARAPET = 2, ROOF = 3, TRIM = 4, LANTERN = 5, DOME = 6, SPIRE = 7, HVAC = 8;
@@ -176,13 +176,13 @@ class ChunkBuilder {
 
 // Local block coordinates -> scene space for one building.
 class Frame {
-  constructor(c, ang, u0, v0, B, seed) {
-    Object.assign(this, { c, cos: Math.cos(ang), sin: Math.sin(ang), u0, v0, B, seed });
+  constructor(c, ang, u0, v0, B, base, seed) {
+    Object.assign(this, { c, cos: Math.cos(ang), sin: Math.sin(ang), u0, v0, B, base, seed });
   }
   toScene(x, y, z) {
     const um = this.u0 + x * this.B, vm = this.v0 + z * this.B;
     const px = this.c.x + um * this.cos - vm * this.sin, py = this.c.y + um * this.sin + vm * this.cos;
-    return [px, y * this.B, -py];
+    return [px, this.base + y * this.B, -py];
   }
   normal(axis, sign) {
     if (axis === 1) return [0, sign, 0];
@@ -550,7 +550,7 @@ function voxelizeBuilding(b, chunkFor) {
     }
   };
 
-  const fr = new Frame(c, ang, (iMin - 1) * B, (jMin - 1) * B, B, Math.floor(hash(b.id + 11) * 512));
+  const fr = new Frame(c, ang, (iMin - 1) * B, (jMin - 1) * B, B, b.base, Math.floor(hash(b.id + 11) * 512));
   const cb = chunkFor(c);
   greedyMesh(vol, [NX, NY, NZ], colorOf, cb, fr, P);
 
@@ -583,6 +583,36 @@ float vxHash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, 
 diffuseColor.rgb *= 1.0 + (vxHash(floor(vVox)) - 0.5) * ${(2 * VOXEL.jitter).toFixed(3)};`);
   };
   return mat;
+}
+
+// Granite footings that close the gap below any building, of whatever kind, where the ground dips under
+// its floor. Each is one ring around the footprint, a little proud of the walls.
+export function buildFoundations(campus) {
+  const pos = [], { heightAt } = campus.terrain;
+  const quad = (a, b, c, d) => { for (const [p, y] of [a, b, c, a, c, d]) pos.push(p.x, y, -p.y); };
+  for (const { pts, base } of campus.buildings) {
+    const outer = insetPolygon(pts, -0.06) ?? pts, inner = insetPolygon(pts, 0.3) ?? pts, n = pts.length;
+    let low = base;
+    for (let i = 0; i < n; i++) {
+      const a = outer[i], b = outer[(i + 1) % n], steps = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y));
+      for (let k = 0; k <= steps; k++) low = Math.min(low, heightAt(a.x + ((b.x - a.x) * k) / steps, a.y + ((b.y - a.y) * k) / steps));
+    }
+    if (low > base - 0.02) continue;
+    // the ledge starts just under ground that is level with the floor and rises inward, past the foot of the wall
+    const top = base - 0.01, back = base + 0.08, bottom = low - 0.15;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      quad([outer[i], bottom], [outer[j], bottom], [outer[j], top], [outer[i], top]);
+      quad([outer[i], top], [outer[j], top], [inner[j], back], [inner[i], back]);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: PALETTE.granite }));
+  mesh.name = 'foundations';
+  mesh.receiveShadow = true;
+  return mesh;
 }
 
 export function buildBuildings(buildings) {

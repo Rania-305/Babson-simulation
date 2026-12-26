@@ -11,9 +11,9 @@
        height   internal render height in low-res pixels (default 540)
        bloom=0  turn bloom off          labels   show building name labels
      view=top     span   width covered, in meters (fog is off)
-     view=aerial  dist   meters from the point; pitch  degrees above the ground
+     view=aerial  dist   meters from the ground point at x, y; pitch  degrees above the ground
                   yaw    compass bearing the camera looks toward (0 = north, 90 = east); fov (default 50)
-     view=ground  eye    camera height in meters (default 1.6)
+     view=ground  eye    camera height in meters above the ground it stands on (default 1.6)
                   yaw    compass bearing; pitch  degrees, positive looks up (default 0); fov (default 50) -->
 <html lang="en">
 <head>
@@ -62,7 +62,9 @@
       let camera;
       const cx = num('x', (campus.bounds.minX + campus.bounds.maxX) / 2);
       const cy = num('y', (campus.bounds.minY + campus.bounds.maxY) / 2);
-      const focus = new THREE.Vector3(cx, 0, -cy);
+      const { groundAt } = world.collision;
+      const ground = groundAt(cx, cy);
+      const focus = new THREE.Vector3(cx, ground, -cy);
       if (view === 'top') {
         const span = num('span', Math.max(campus.bounds.maxX - campus.bounds.minX, (campus.bounds.maxY - campus.bounds.minY) * W / H));
         const hw = span / 2, hh = hw * H / W;
@@ -74,17 +76,18 @@
       } else if (view === 'ground') {
         camera = new THREE.PerspectiveCamera(num('fov', 50), W / H, 0.1, 5000);
         const pitch = num('pitch', 0) * Math.PI / 180, yaw = num('yaw', 0) * Math.PI / 180;
-        camera.position.set(cx, num('eye', 1.6), -cy);
-        // a point 20 m ahead on the ground plane, like the player the game camera follows
-        focus.set(cx + Math.sin(yaw) * 20, 0, -(cy + Math.cos(yaw) * 20));
+        camera.position.set(cx, ground + num('eye', 1.6), -cy);
+        // a point 20 m ahead on the ground, like the player the game camera follows
+        const ax = cx + Math.sin(yaw) * 20, ay = cy + Math.cos(yaw) * 20;
+        focus.set(ax, groundAt(ax, ay), -ay);
         camera.lookAt(cx + Math.sin(yaw) * Math.cos(pitch), camera.position.y + Math.sin(pitch), -(cy + Math.cos(yaw) * Math.cos(pitch)));
       } else {
         camera = new THREE.PerspectiveCamera(num('fov', 50), W / H, 1, 5000);
         const dist = num('dist', 250), pitch = num('pitch', 40) * Math.PI / 180, yaw = num('yaw', 180) * Math.PI / 180;
         // yaw = compass bearing the camera looks toward (0 = north)
         const fx = Math.sin(yaw), fy = Math.cos(yaw);
-        camera.position.set(cx - fx * dist * Math.cos(pitch), dist * Math.sin(pitch), -(cy - fy * dist * Math.cos(pitch)));
-        camera.lookAt(cx, 0, -cy);
+        camera.position.set(cx - fx * dist * Math.cos(pitch), ground + dist * Math.sin(pitch), -(cy - fy * dist * Math.cos(pitch)));
+        camera.lookAt(cx, ground, -cy);
       }
       if (camera.isPerspectiveCamera) onResize((w, h) => { camera.aspect = w / h; camera.updateProjectionMatrix(); });
       const frame = () => {

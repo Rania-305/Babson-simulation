@@ -84,11 +84,12 @@ export async function loadGeometries(file) {
   return out;
 }
 
-// Per-instance placement: iPlace = (x, z, scale, rotation), iLook = (color A, color B, share of B, height scale)
+// Per-instance placement: iPlace = (x, z, scale, rotation), iLook = (color A, color B, share of B, height scale),
+// iBase = scene y of the ground it stands on
 const PLACE_PARS = /* glsl */ `
-attribute vec4 iPlace; attribute vec4 iLook;
+attribute vec4 iPlace; attribute vec4 iLook; attribute float iBase;
 vec3 spin(vec3 v) { float c = cos(iPlace.w), s = sin(iPlace.w); return vec3(c * v.x + s * v.z, v.y, c * v.z - s * v.x); }
-vec3 place(vec3 v) { return spin(v * vec3(iPlace.z, iPlace.z * iLook.w, iPlace.z)) + vec3(iPlace.x, 0.0, iPlace.y); }
+vec3 place(vec3 v) { return spin(v * vec3(iPlace.z, iPlace.z * iLook.w, iPlace.z)) + vec3(iPlace.x, iBase, iPlace.y); }
 `;
 
 // Lambert material for models placed by InstanceLod. Colors are computed per vertex in vertGLSL,
@@ -102,7 +103,7 @@ export function instancedMaterial(field, { pars = '', vertGLSL, fragPars = '', t
       .replace('#include <common>', `#include <common>\n${PLACE_PARS}\n${FIELD_GLSL}\n${pars}\nvarying vec3 vTint; varying vec3 vGlow;`)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = spin(normal);')
       .replace('#include <begin_vertex>', `vec3 transformed = place(position);
-        float pool = gLand(vec2(iPlace.x, -iPlace.y)).b * (1.0 - smoothstep(1.5, 9.0, transformed.y));
+        float pool = gLand(vec2(iPlace.x, -iPlace.y)).b * (1.0 - smoothstep(1.5, 9.0, transformed.y - iBase));
         vTint = vec3(1.0); vGlow = vec3(0.0);
         ${vertGLSL}`);
     s.fragmentShader = s.fragmentShader
@@ -159,13 +160,13 @@ function instancedDepth(side, leafSize) {
 }
 
 const CHUNK = 48; // meters; unit of frustum culling
-const FLOATS = 8; // per instance: iPlace + iLook
+const FLOATS = 9; // per instance: iPlace + iLook + iBase
 
 // Draws thousands of instances of a few models with one draw call per model and LOD.
 // Whenever the camera has moved or turned, visible instances are copied into the buffer of the
 // LOD they need. It drives itself from render callbacks, so nobody has to pass it the camera.
 export class InstanceLod {
-  // kinds: [{ geos: [near … far], reach, max }]; items: [{ kind, x, y, s, rot, look: [a, b, share, sy] }]
+  // kinds: [{ geos: [near … far], reach, max }]; items: [{ kind, x, y, base, s, rot, look: [a, b, share, sy] }]
   // reach scales the LOD distances for a kind, max hides it beyond that distance.
   // material may be a function (lod, near, far) => material; then neighboring LODs overlap between
   // near * FADE and near, and between far * FADE and far, and the material has to blend them.
@@ -184,11 +185,12 @@ export class InstanceLod {
     let n = 0;
     for (const [k, list] of byChunk) {
       const [cx, cz] = k.split(',').map(Number);
-      const chunk = { sphere: new THREE.Sphere(new THREE.Vector3((cx + 0.5) * CHUNK, 7, (cz + 0.5) * CHUNK), CHUNK * 0.71 + 9), runs: [] };
+      const lo = Math.min(...list.map((it) => it.base)), hi = Math.max(...list.map((it) => it.base));
+      const chunk = { sphere: new THREE.Sphere(new THREE.Vector3((cx + 0.5) * CHUNK, (lo + hi) / 2 + 7, (cz + 0.5) * CHUNK), CHUNK * 0.71 + 9 + (hi - lo) / 2), runs: [] };
       list.sort((a, b) => a.kind - b.kind);
       list.forEach((it, i) => {
         if (!i || list[i - 1].kind !== it.kind) chunk.runs.push({ kind: it.kind, start: n, end: n });
-        this.data.set([it.x, -it.y, it.s, it.rot, ...it.look], n * FLOATS);
+        this.data.set([it.x, -it.y, it.s, it.rot, ...it.look, it.base], n * FLOATS);
         chunk.runs.at(-1).end = ++n;
       });
       this.chunks.push(chunk);
@@ -207,6 +209,7 @@ export class InstanceLod {
       buf.setUsage(THREE.DynamicDrawUsage);
       g.setAttribute('iPlace', new THREE.InterleavedBufferAttribute(buf, 4, 0));
       g.setAttribute('iLook', new THREE.InterleavedBufferAttribute(buf, 4, 4));
+      g.setAttribute('iBase', new THREE.InterleavedBufferAttribute(buf, 1, 8));
       g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
       const mesh = new THREE.Mesh(g, blend ? material(lod, ...this.ranges[kind][lod]) : material);
       mesh.name = `${name}-${kind}-lod${lod}${shadow ? '-shadow' : ''}`;
@@ -272,8 +275,8 @@ export class InstanceLod {
           if (hi < near || lo >= far) continue;
           if (lo >= near && hi < far) { this.put(bins[l], run.start, run.end); continue; }
           for (let i = run.start; i < run.end; i++) {
-            const x = this.data[i * FLOATS] - _pos.x, z = this.data[i * FLOATS + 1] - _pos.z;
-            const dist = Math.sqrt(x * x + z * z + _pos.y * _pos.y) * zoom;
+            const x = this.data[i * FLOATS] - _pos.x, y = this.data[i * FLOATS + 8] - _pos.y, z = this.data[i * FLOATS + 1] - _pos.z;
+            const dist = Math.sqrt(x * x + y * y + z * z) * zoom;
             if (dist >= near && dist < far) this.put(bins[l], i, i + 1);
           }
         }
@@ -282,12 +285,14 @@ export class InstanceLod {
     this.flush(this.view);
   }
 
-  // Gathers casters around the point where the shadow camera's axis meets the ground.
+  // Gathers casters around the point the light is aimed at.
   refreshShadow(cam) {
-    const e = cam.matrixWorld.elements;
-    _dir.set(-e[8], -e[9], -e[10]);
-    const t = _dir.y < -0.05 ? -e[13] / _dir.y : 0;
-    _pos.set(e[12] + _dir.x * t, 0, e[14] + _dir.z * t);
+    if (this.light?.shadow.camera !== cam) {
+      let root = this.group;
+      while (root.parent) root = root.parent;
+      root.traverse((o) => { if (o.isLight && o.shadow?.camera === cam) this.light = o; });
+    }
+    _pos.setFromMatrixPosition(this.light.target.matrixWorld).setY(0);
     if (_pos.distanceToSquared(this.lastShade) < 9) return;
     this.lastShade.copy(_pos);
     const R = Math.min(160, (cam.right ?? 90) * 1.25 + 6);
@@ -327,7 +332,7 @@ const LEAF_VERT = `
   vGlow = lampLight(vTint, pool) * (0.5 - 0.3 * objectNormal.y);
   ${LEAF_CUT_VERT}
   // same distance as refreshView: scaled to a 50 degree lens, huge for orthographic cameras
-  float lodDist = distance(vec3(iPlace.x, 0.0, iPlace.y), cameraPosition) * (projectionMatrix[3][3] > 0.5 ? 1e3 : 2.1445 / projectionMatrix[1][1]);
+  float lodDist = distance(vec3(iPlace.x, iBase, iPlace.y), cameraPosition) * (projectionMatrix[3][3] > 0.5 ? 1e3 : 2.1445 / projectionMatrix[1][1]);
   float a0 = uRange.x * ${FADE}, b0 = uRange.y * ${FADE};
   // the new model's leaves are in place before the old ones start to go, so the canopy never thins out
   vFade = vec2(smoothstep(mix(b0, uRange.y, 0.35), uRange.y, lodDist), uRange.x > 0.0 ? smoothstep(a0, mix(a0, uRange.x, 0.65), lodDist) : 1.0);`;
@@ -437,7 +442,9 @@ export async function buildTrees(campus, collision) {
     t.show = 1 - THREE.MathUtils.smoothstep(near, 45, 95);
     // oaks gather in the woods, maples on the lawns
     const kind = (t.conifer ? 4 : look() < (t.forest ? 0.6 : 0.3) ? 2 : 0) + (look() < 0.5 ? 1 : 0);
-    return { kind, x: t.x, y: t.y, s: t.s, rot: t.rot, look: treeLook(t, look) };
+    // on a slope the trunk sinks to the lowest ground around it, so no root hangs in the air
+    const r = 0.5 * t.s, base = Math.min(...[[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].map(([dx, dy]) => campus.terrain.heightAt(t.x + dx, t.y + dy)));
+    return { kind, x: t.x, y: t.y, base, s: t.s, rot: t.rot, look: treeLook(t, look) };
   });
   items.push(...placeHedges(campus, entrances, glazed, collision));
 
@@ -491,7 +498,7 @@ function placeHedges(campus, entrances, glazed, collision) {
     for (const o of collision.query(x - 0.8, y - 0.8, x + 0.8, y + 0.8)) if (o.type === 'poly' && (pointInPolygon(x, y, o.pts) || distToPolygon(x, y, o.pts) < 0.55)) return true;
     return false;
   };
-  const items = [], STEP = 0.25;
+  const items = [], STEP = 0.25, { surfaceAt } = groundField(campus);
   for (const b of campus.buildings) {
     if (!b.campus || b.style === 'house' || b.area < 120) continue;
     const rand = mulberry32(Math.round(b.area * 100)), n = b.pts.length;
@@ -515,9 +522,10 @@ function placeHedges(campus, entrances, glazed, collision) {
         if (len < 2) return;
         const count = Math.max(1, Math.round(len)), s = len / count;
         for (let k = 0; k < count; k++) {
-          const t = from + (k + 0.5) * s;
+          const t = from + (k + 0.5) * s, x = a.x + dx * t, y = a.y + dy * t;
+          const base = Math.min(...[-s / 2, 0, s / 2].map((o) => surfaceAt(x + dx * o, y + dy * o)));
           // the model is 1 m of hedge along +x; turning every other one hides the repetition
-          items.push({ kind: HEDGE, x: a.x + dx * t, y: a.y + dy * t, s, rot: Math.atan2(dy, dx) + (rand() < 0.5 ? Math.PI : 0), look: [look[0], look[1], share, HEDGE_HEIGHT / s] });
+          items.push({ kind: HEDGE, x, y, base, s, rot: Math.atan2(dy, dx) + (rand() < 0.5 ? Math.PI : 0), look: [look[0], look[1], share, HEDGE_HEIGHT / s] });
         }
       };
       let start = null;

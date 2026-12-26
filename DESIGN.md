@@ -45,7 +45,7 @@ Ex. 2: ![alt text](image-1.png)
 - Target: the internal height is about **540 px** at the default quality setting (half of a 1080p screen), so windows, trim, and lettering stay readable. Always scale by a whole number: pick the one that lands closest to the target on the player's screen.
 - Order: scene → fog/haze → light bloom on emissive pixels (windows, lamps, stars) → upscale. Bloom is computed at low resolution so it stays chunky.
 - Optional (Settings → Graphics): a **color quantize** step that snaps output colors to the world palette with light ordered dithering. It's off by default and can be tuned later.
-- **UI is never pixel-filtered by this pass.** The homepage glass UI renders at full resolution. The in-game pixel HUD is drawn natively in pixel style (see §7).
+- **UI is never pixel-filtered by this pass.** Menus and the HUD render at full resolution on top of it (see §7).
 
 ### 2.4 Camera
 - Third-person follow camera with a slight downward angle and a moderate FOV (around 50°), so the campus reads like a diorama.
@@ -103,8 +103,9 @@ The campus mascot landmark. Model it as a smooth sphere with clean, readable con
 
 ### 4.4 Ground, nature & props
 - **Grass:** a base green `#77984f` with soft patchy variation and short grass tufts near the camera. The Quad and lawns are slightly brighter and better kept than the fields at the edge of campus.
-- **Paths:** warm tan `#b59d77` for walkways and brick paver `#9c5a46` for plazas, with smooth curved edges and a slight raised lip.
-- **Roads & parking:** asphalt greys with simple lane markings.
+- **Paths:** every paved walkway is light grey concrete `#aaa9a4` in jointed slabs, raised slightly above the grass. Warm tan `#b59d77` is only for woodland trails, and brick paver `#9c5a46` is for plazas.
+- **Roads & parking:** asphalt greys with simple lane markings. Streets have raised granite curbs `#9b9a97` that open at crosswalks, driveways, and junctions.
+- **Relief:** the ground follows real USGS elevation and is leveled under buildings. Mapped outdoor stairways have real treads and iron handrails.
 - **Trees (early fall):** modeled trunks and branches with leafy, clustered canopies in 3–4 species shapes (round maple, tall oak, conical pine). Canopy colors are mixed per tree: greens with **scattered red `#b8432f`, orange `#d9822b`, and gold `#e0b040` clusters**. This is the signature seasonal detail. Pines stay green.
 - **Water** (Fuller Brook, ponds): a smooth surface with a slow color shimmer, reflecting the sky color.
 - **Props:** lamp posts (with a glowing lantern), benches, bike racks, trash cans, Adirondack chairs on the Quad, Babson-green banners on lamp posts. All are Blender models from one shared prop kit.
@@ -151,7 +152,7 @@ The signature unlockable is the **Babson-green hoodie** (`#006a4d`) with a pixel
 - **Named NPCs** use the same rig with **one silhouette-defining item** each, so players recognize them from far away (the Ghoster's translucent hoodie that flickers, the Slide Guy's clicker, the Squirrel investor's tiny briefcase).
 - **The Squirrel** is a small Blender model with its own rig and expressive eyes. It's our mascot-level character and appears on loading screens.
 - **Ambient students** are randomized from the customization pool with a slightly muted palette so the named NPCs stand out.
-- An NPC's name tag appears in the pixel HUD font when the player is near.
+- An NPC's name tag appears in a HUD panel (§7.1) when the player is near.
 
 ### 5.6 Animation (rigged in Blender)
 
@@ -169,31 +170,26 @@ Animation clips are made in Blender and exported with the character. The game bl
 ### 6.1 Layout
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                                         [⚙] [💾] [♪] [ⓘ]    │  ← small glass icon buttons
-│                                                             │
-│          B A B S O N    S I M U L A T O R                   │  ← thin, wide-tracked, centered
-│                                                             │
-│                   ╭────────────────────╮                    │
-│                   │        PLAY        │                    │  ← primary pill (slightly brighter)
-│                   ╰────────────────────╯                    │
-│                   ╭────────────────────╮                    │
-│                   │ CUSTOMIZE CHARACTER│                    │
-│                   ╰────────────────────╯                    │
-│                   ╭────────────────────╮                    │
-│                   │  EXPLORE THE WORLD │                    │
-│                   ╰────────────────────╯                    │
+│                                           Saves   Credits   │  ← plain text links
 │                                                             │
 │   (live pixel-filtered campus flyover fills the background) │
+│                                                             │
+│  BABSON SIMULATOR                                           │  ← pixel title, lower left
+│                                                             │
+│  ─ Play                                                     │  ← amber dash marks the current item
+│    Customize character  Coming soon                         │
+│    Explore the world  Coming soon                           │
 │                                          © OpenStreetMap…   │  ← tiny attribution
 └─────────────────────────────────────────────────────────────┘
 ```
 
-- **Title:** `BABSON SIMULATOR`, uppercase, **thin weight** (Jost 300 or similar), letter-spacing about `0.35em`, near-white with a faint glow. Size `clamp(28px, 6vw, 84px)`. On phones, tracking drops to about `0.2em` so it fits on one or two lines.
-- **Pills:** about 450 px wide (100% on phones, with a 16 px gutter), 72 px tall, fully rounded. Fill is white at 8% with `backdrop-filter: blur(6px)`, and a 1 px border of white at 30%. Labels are uppercase, 15 px, tracking `0.25em`.
-- **Primary (Play):** a little more fill (white at 14%) and a stronger border.
-- **Hover/focus:** the fill brightens, and a **Babson-green glow** (`0 0 0 1px #2f8f6b, 0 0 24px rgba(0,106,77,.45)`) appears. A gold `#f2c14e` dot marks new items, such as "NEW GAME+" later.
-- **Corner icons:** Settings, Saves (export/import/delete), Sound on/off, and Credits, as 40 px glass circles.
-- Background scrim: a soft radial darkening behind the title and menu so the text stays legible in every keyframe of the day cycle, including bright daytime.
+- **One composition for every full-screen page.** The homepage, loading screen, pause menu, and Founder Mode page all put the title in the same lower-left spot, with content in the 272 px below it. Moving between them should feel like one screen changing.
+- **Title:** Geist Pixel, uppercase, `#f3f0ff`. Size it in whole screen pixels per font pixel (`--cell`: 3 by default, 4 on large screens, 2 on small ones) so every edge stays sharp.
+- **Menu items:** plain Geist text at 24 px, with no pills, boxes, or button fills. Unavailable items are dimmed with a small "Coming soon".
+- **Amber dash:** an 18 × 3 px `#ffc46b` dash marks the current item. It rests on the first item until another is hovered or focused. This is our signature mark, and it is reused for loading steps and XP.
+- **Keyboard focus:** a 2 px `#2f8f6b` outline with a soft Babson-green glow.
+- **Corner links:** Saves and Credits as text. Settings and Sound join them when they exist.
+- **Scrim:** night-sky indigo (`#14163a`), heaviest behind the menu and corner links, so text stays legible at every keyframe of the day cycle, including bright daytime.
 
 ### 6.2 Flyover
 - It's the real game world with the same renderer and pixel filter.
@@ -202,14 +198,14 @@ Animation clips are made in Blender and exported with the character. The game bl
 - No HUD and no player character. Ambient students walk the paths.
 
 ### 6.3 Menu flows
-- **Play** → the pills slide and swap to: **Campus Simulation** · **Founder Mode** (dimmed with "COMING SOON") · **← Back**. Choosing a mode shows **Continue** (with the save's class year and playtime) · **New Game** · **Load Slot**.
+- **Play** → the menu items slide and swap to: **Campus Simulation** · **Founder Mode** (dimmed with "Coming soon") · **Back**. Choosing a mode shows **Continue** (with the save's class year and playtime) · **New Game** · **Load Slot**.
 - **Customize Character** → the character screen (§6.4).
 - **Explore the World** → free, no-stakes exploration of the campus (§6.5).
 - Transitions: 300–400 ms fades and slides, with a faint camera push-in when you enter the game.
 
 ### 6.4 Character screen
 - Your character stands on a slowly rotating turntable in the foreground. The campus is behind them, blurred, at **golden hour**.
-- The left side has glass panels with tabs: **Body · Hair · Face · Outfit · Accessories · Major**. Swatch grids are pixel squares.
+- The left side has flat indigo panels (§7.1) with tabs: **Body · Hair · Face · Outfit · Accessories · Major**. Swatch grids are pixel squares.
 - Drag to rotate. Buttons below: **Randomize** · **Done**.
 - Locked shop items show as silhouettes with a small lock.
 
@@ -219,37 +215,51 @@ Animation clips are made in Blender and exported with the character. The game bl
 - This is also our showcase and recruiting tool for playtesters.
 
 ### 6.6 Loading screen
-- Deep indigo background, the title in the same thin wide-tracked style, and a **pixel Squirrel** running in place as the progress indicator.
-- Rotating one-line tips in a satirical voice ("Tip: synergy is not a business model.").
+- The dusk gradient (`#161a49` → `#b0629a`) with the homepage scrim and the title in its usual spot.
+- **Progress:** a row of eight amber dashes, one per real loading step, with the current step's name below. The current dash pulses.
+- **Planned:** a **pixel Squirrel** running along the dashes, and rotating one-line tips in a satirical voice ("Tip: synergy is not a business model.").
+
+### 6.7 Pause menu
+- The homepage layout over the paused game, with a heavier indigo scrim and the HUD hidden. No blur, so the world stays pixel-crisp.
+- The menu is on the left and the controls are beside it in a ruled list with outlined keys. They stack on narrow windows.
 
 ---
 
-## 7. In-Game UI (pixel-art)
+## 7. In-Game UI
 
-Outside the game (homepage, character screen, settings), use the **glass** style. Inside the game (HUD, dialogue, mini-games, shop, map, quest log), use **pixel-art UI**. The handoff happens on the camera push-in when you enter the game.
+The game uses the **same visual language as the homepage**: the same fonts, indigo, and amber. The only difference is that in-game text sits on flat panels, because it has to stay readable over a moving, sunlit world.
 
 ### 7.1 Visual language
-- **Pixel font:** *Pixelify Sans* for body text and headings, and *Silkscreen* for small labels and numbers. Load both from Google Fonts. Render only at integer multiples of each font's pixel size.
-- **Panels:** a deep indigo fill `#1c1a33` at 92%, a 2 px light border `#e9e4ff`, and 1 px darker inner and outer lines, with **notched (stepped) corners** instead of rounded corners.
-- **Text:** cream `#f4efe1`. Secondary text is `#a9a3c8`.
-- **Accents:** Babson green `#2f8f6b` for positive and selected states, gold `#f2c14e` for cash and rewards, coral `#e0674f` for warnings and damage.
-- **Icons:** 16×16 pixel icons (cash coin, XP star, rep heart, acorn, map pin), drawn at 2× or 3×.
-- **UI scale:** a global integer scale (2× default, 3× on large screens), never fractional.
+- **Fonts:** *Geist Pixel* for screen titles and the cash number, always at whole multiples of its pixel grid. *Geist* (400 and 500) for everything else. No other fonts.
+- **Panels:** flat indigo `#14163a` at 84% with a 1 px `--glass-border` edge and **square corners**. No shadows, blur, gradients, or rounded cards.
+- **Text:** `#f3f0ff`. Secondary text is the same color at 76%. Use sentence case; only pixel titles are uppercase.
+- **Amber `#ffc46b`** is the one accent: current item, progress, discoveries, and warnings. Warnings also get an amber panel edge and say what went wrong.
+- **Babson green** is for keyboard focus and the world itself (hoodies, signs), not for panels or fills.
+- **Building numbers and keys** share one outlined box style.
+- **Icons** (when needed): 16×16 pixel icons, drawn at 2× or 3×.
 
 ### 7.2 HUD layout
-- **Top left:** class year and level bar (segmented pixel XP bar), with Cash and Rep beneath it.
-- **Top right:** the minimap, a square pixel map with a notched frame, plus the clock and a small sun or moon icon.
-- **Bottom center:** an interaction prompt (`[E] Talk to Jordan`) that appears only near interactables.
-- **Location card:** when you enter a building's area, a pixel banner slides in with the building's name and number and then fades.
-- **Flight stamina:** a vertical pixel meter beside the player when flying.
+- **Top left:** the location card ("You are at", building number, and name).
+- **Top center:** discovery toasts. When the window is too narrow to fit them beside the location card, they drop directly below it. HUD panels must never cover each other.
+- **Top right:** cash (pixel font), level, XP as ten amber dashes, and places discovered. Rep joins them later.
+- **Bottom right:** the round minimap with an orbiting N, and the current place name below it. A clock is planned.
+- **Bottom left:** the controls hint, which fades after a few seconds.
+- **Bottom center (planned):** an interaction prompt (`[E] Talk to Jordan`) that appears only near interactables.
+- **Flight stamina (planned):** a vertical row of amber dashes beside the player when flying.
+
+### 7.2.1 Campus map
+- Full screen on the indigo scrim, with the HUD hidden. The minimap uses the same artwork.
+- **Dusk palette:** indigo land, lavender roads, muted teal grass and woods, and warm brick campus buildings, so the campus is the brightest thing on the map. Off-campus buildings stay in the background. The values are in `MAP` in `js/ui/hud.js`.
+- **Markers:** amber when discovered, outlined indigo when not. The player is a white arrow.
+- **Markers never overlap.** Crowded ones are nudged apart, and any that leaves its building gets a thin line back to it.
 
 ### 7.3 Dialogue
-- A bottom-of-screen pixel box with the speaker's **pixel portrait** (head-and-shoulders, rendered from their character skin) on the left.
+- A bottom-of-screen panel (§7.1) with the speaker's **pixel portrait** (head-and-shoulders, rendered from their character skin) on the left.
 - A **typewriter** text reveal with a soft blip sound per character. Each NPC has a different blip pitch.
-- Choices are a numbered list. The selected choice gets a green ▶ cursor. Choices that affect stats show a small icon preview (+Rep, -$).
+- Choices are a numbered list. The selected choice gets the amber dash. Choices that affect stats show a small icon preview (+Rep, -$).
 
 ### 7.4 Mini-game screens
-Each mini-game keeps the pixel UI frame but has its own accent color and title card (Pitch Battle: gold spotlight; Spikeball: grass green; Pickleball: court teal). Medal results show **bronze, silver, and gold** pixel medals with a short sparkle animation.
+Each mini-game keeps the same panels but has its own accent color and title card (Pitch Battle: gold spotlight; Spikeball: grass green; Pickleball: court teal). Medal results show **bronze, silver, and gold** pixel medals with a short sparkle animation.
 
 ---
 
@@ -259,19 +269,18 @@ Put these in `:root` (`css/style.css`) and in `PALETTE` (`js/config.js`). World 
 
 ```
 /* Brand */
---babson-green:      #006a4d;   --babson-green-lt: #2f8f6b;   --gold: #f2c14e;
+--babson-green:      #006a4d;   --babson-green-lt: #2f8f6b;
 
-/* Glass UI (homepage family) */
---glass-fill:        rgba(255,255,255,.08);   --glass-fill-hi: rgba(255,255,255,.14);
---glass-border:      rgba(255,255,255,.30);   --title:         #f3f0ff;
-
-/* Pixel UI (in-game) */
---px-panel:          #1c1a33;   --px-border: #e9e4ff;   --px-text: #f4efe1;
---px-muted:          #a9a3c8;   --px-good:   #2f8f6b;   --px-warn: #e0674f;
+/* UI (homepage, menus, and in game) */
+--scrim:             20 22 58;  /* #14163a, used as rgb(var(--scrim) / alpha) */
+--title:             #f3f0ff;   --title-dim:       rgba(243,240,255,.76);
+--glass-border:      rgba(255,255,255,.30);
+--lamp-glow:         #ffc46b;   /* the one accent */
+dusk sky gradient    #161a49 → #b0629a
 
 /* World */
 brick #a4513c · brickDark #8a3f2e · slate #565b63 · trim #f2efe8 · white #ece6da
-stone #b9ab95 · glass #7f9fb3 · grass #77984f · grassField #5e7a3f · path #b59d77
+stone #b9ab95 · glass #7f9fb3 · grass #77984f · grassField #5e7a3f · path #b59d77 (trails) · concrete #aaa9a4 · kerb #9b9a97
 paver #9c5a46 · asphalt #45484d · water #4f8fb0 · lampGlow #ffc46b
 fallRed #b8432f · fallOrange #d9822b · fallGold #e0b040 · pine #2f5a3a
 
@@ -286,7 +295,7 @@ The sky, fog, and light values come from the time-of-day keyframes in §3.
 
 ## 9. Motion & Sound Mood
 
-- **Motion:** slow and smooth in menus (eased fades, gentle drifts). Snappy in the pixel UI (instant panel pops with a 1-frame flash, stepped animations at 8–12 fps for icons).
+- **Motion:** slow and smooth in menus (eased fades, gentle drifts). Quick in game: short fades and slides of about 0.3 s, and stepped pulses for the amber dashes.
 - **Music:** lo-fi and soft synth for the homepage and free roam. It changes with the time of day (warmer by day, mellow at night). Mini-games use upbeat chiptune-leaning tracks.
 - **SFX:** soft footsteps that change with the surface (grass, path, brick), UI blips, a coin "ding" for cash, and an acorn chime for collectibles.
 
@@ -311,9 +320,9 @@ Target (from the proposal): 60 fps on integrated graphics at Medium. The low int
 
 - All homepage and menu text meets **4.5:1 contrast** against the scrim at every time-of-day keyframe. Test at Day, which is the brightest.
 - **Reduce motion** setting: stops the flyover camera drift (it becomes slow crossfades between still shots), disables screen shake, and makes the typewriter text instant.
-- **UI scale** setting for the pixel HUD (2×, 3×, 4×).
+- **UI scale** setting for the HUD. Pixel-font text only scales in whole steps.
 - Never use color alone to convey information. Pair color with icons and labels, especially for rep gains and losses and for medal tiers.
-- Full keyboard navigation of menus, with a visible focus ring (the green glow on glass and the ▶ cursor in pixel UI).
+- Full keyboard navigation of menus, with a visible focus ring (the green outline and glow), plus the amber dash on menu items.
 
 ---
 
@@ -339,8 +348,8 @@ What changes in the existing code to reach this look:
 2. **`js/world/trees.js`:** keep the placement logic, and swap the low-poly shapes for instanced Blender trees in fall colors.
 3. **`js/world/props.js`:** move the sky and lights onto the time-of-day keyframe system, and add clouds and stars. Replace the Globe with the Blender model.
 4. **New: a pixel post-process pass** (a low-res render target and a nearest-neighbor upscale, with bloom).
-5. **`css/style.css`:** replace the green and gold card styles with glass tokens (homepage) and pixel tokens (in game). Move `PALETTE` in `js/config.js` to the tokens in §8.
-6. **`index.html` / `js/home.js`:** the new centered title and the Play / Customize Character / Explore the World menu.
+5. **`css/style.css`:** *done:* the green and gold card styles are replaced by the UI tokens in §8. Still to do: move `PALETTE` in `js/config.js` to the tokens in §8.
+6. **`index.html` / `js/home.js`:** *done:* the pixel title and the Play / Customize Character / Explore the World menu.
 7. **Player:** replace the current figure with the rigged Blender character (§5) and its animation clips.
 8. **New: an `assets/` folder** for GLB files, with the Blender source files kept alongside them.
 
@@ -351,7 +360,7 @@ Suggested order: one art slice first (the Globe, one brick hall, new trees, one 
 ## 14. Open Questions
 
 1. **Explore the World:** should it be available before the player has a save, or unlock after the tutorial?
-2. **Title font:** Jost 300 is the default for the thin title. Any preference (for example a slightly more geometric or more humanist thin sans)?
+2. ~~**Title font**~~ Decided: Geist Pixel for titles, Geist for everything else.
 3. **Signature landmarks:** confirm the tier-2 list (Globe, Olin, Tomasso, Reynolds, Webster, HELV, the Quad) and add any spots students care about most.
 4. **Babson "B" mark:** can we use a pixel "B" on the hoodie and in the UI, or should we avoid anything logo-like until it's cleared?
 5. **Music:** commission or source CC0 lo-fi tracks? Any vibe references?

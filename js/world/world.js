@@ -2,10 +2,10 @@
 import * as THREE from 'three';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { CollisionWorld } from '../game/collision.js';
-import { buildBuildings } from './buildings.js';
+import { buildBuildings, buildFoundations } from './buildings.js';
 import { buildModelBuildings, buildGlobeModel } from './models.js';
 import { buildHouses } from './houses.js';
-import { buildGround } from './ground.js';
+import { buildGround, groundField } from './ground.js';
 import { buildTrees } from './trees.js';
 import { buildGrass } from './grass.js';
 import { buildLamps } from './lamps.js';
@@ -76,6 +76,7 @@ export function createRenderer(container, { pixel: pixelOptions } = {}) {
 export async function buildWorld(campus, onProgress = () => {}, { sky: skyOptions } = {}) {
   const scene = new THREE.Scene();
   const collision = new CollisionWorld();
+  collision.groundAt = groundField(campus).surfaceAt; // first, because everything inserted later stands on it
   // Anything shaped { group, update?(dt, focus) } can be added, now or after an await.
   const parts = [];
   const add = (part) => { scene.add(part.group); if (part.update) parts.push(part); return part; };
@@ -90,10 +91,10 @@ export async function buildWorld(campus, onProgress = () => {}, { sky: skyOption
   const models = add(await buildModelBuildings(campus.buildings, collision));
   const houses = add(buildHouses(campus.buildings, models.replaced)); // neighborhood houses and small sheds
   const { group: bgroup, tops } = buildBuildings(campus.buildings.filter((b) => !models.replaced.has(b.id) && !houses.replaced.has(b.id)));
-  scene.add(bgroup);
+  scene.add(bgroup, buildFoundations(campus));
   for (const [id, top] of models.tops) tops.set(id, top);
   for (const [id, top] of houses.tops) tops.set(id, top);
-  for (const b of campus.buildings) collision.addPolygon(b.pts, tops.get(b.id) ?? b.height);
+  for (const b of campus.buildings) collision.addPolygon(b.pts, tops.get(b.id) ?? b.height, b.base);
 
   onProgress('Planting trees…'); await nextFrame();
   const trees = add(await buildTrees(campus, collision));
@@ -102,7 +103,7 @@ export async function buildWorld(campus, onProgress = () => {}, { sky: skyOption
   add(buildLamps(campus, collision)); // after the trees, so posts avoid the trunks
   add(buildGrass(campus, collision));
 
-  const labels = buildLabels(campus.labels);
+  const labels = buildLabels(campus.labels, campus.terrain.heightAt);
   scene.add(labels.group);
 
   onProgress('Almost there…'); await nextFrame();

@@ -46,7 +46,7 @@ async function main() {
 
   const hud = new HUD($('#hud'), campus, save);
   const focus = new THREE.Vector3();
-  const updateFocus = () => focus.set(player.pos.x, player.pos.y + 1.6, player.pos.z);
+  const updateFocus = () => focus.set(player.pos.x, player.shownY + 1.6, player.pos.z);
   updateFocus();
   cam.update(0, focus, true);
 

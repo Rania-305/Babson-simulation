@@ -1,57 +1,34 @@
-// Ground plane, land-use areas (lawns, woods, fields, parking), roads and paths,
+// The ground: terrain, land-use areas (lawns, woods, fields, parking), roads and paths,
 // plus the "ground field": map-wide textures that tell the ground, grass, tree and
 // lamp shaders what kind of ground is where and how much lamp light falls on it.
+// Raised parts (walks, kerbs, stairs) come from pavement.js; drape.js fits everything to the terrain.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PALETTE } from '../config.js';
 import { bbox, pointInPolygon, polygonArea, segmentIntersectT } from '../map/geom.js';
 import { TERRAIN_GLSL } from '../map/terrain.js';
+import { Surface, edged } from './drape.js';
+import { KERB_WIDTH, ROAD_LIFT, centerLine, halfDisc, isGlobePlaza, isPlaza, pavement, smoothLine, walkLine } from './pavement.js';
 import { stripeTexture } from './textures.js';
 import { daylight } from './daylight.js';
 
-// Drawing order of the flat layers, bottom to top. y is meters; polygon offset (material())
-// separates the layers at long range, where a few centimeters fall below depth precision.
-const LAYER = {
-  water: { y: 0.012, order: 1 }, track: { y: 0.014, order: 2 }, pitch: { y: 0.016, order: 3 }, line: { y: 0.02, order: 4 },
-  parking: { y: 0.024, order: 5 }, pathLip: { y: 0.026, order: 6 }, path: { y: 0.032, order: 7 }, plaza: { y: 0.036, order: 8 },
-  roadLip: { y: 0.038, order: 9 }, road: { y: 0.042, order: 10 }, mark: { y: 0.046, order: 11 },
-};
-const LIP = 0.16; // width of the raised edging along paths, roads and plazas
-const GLOBE_PLAZA = 11.5; // radius kept free of grass around the Globe if the map has no plaza there
+export { isPlaza, smoothLine, walkLine } from './pavement.js';
 
-export const isPlaza = (r) => r.highway === 'pedestrian' && r.pts.length > 3
-  && Math.hypot(r.pts[0].x - r.pts.at(-1).x, r.pts[0].y - r.pts.at(-1).y) < 0.01;
-// The Globe model brings its own plaza, built from this same outline.
-const isGlobePlaza = (campus, r) => !!campus.globe && isPlaza(r) && pointInPolygon(campus.globe.x, campus.globe.y, r.pts);
+// Drawing order of the layers, bottom to top. y is meters above the terrain; polygon offset (material())
+// separates the layers at long range, where a few centimeters fall below depth precision.
+// The last four have real height, set in pavement.js. They get no slope-dependent offset, which would pull their
+// steep sides in front of the tops.
+const LAYER = {
+  water: { y: 0.008, order: 1 }, track: { y: 0.009, order: 2 }, pitch: { y: 0.01, order: 3 }, line: { y: 0.013, order: 4 },
+  parking: { y: 0.016, order: 5 }, path: { y: 0.021, order: 6 }, road: { y: ROAD_LIFT, order: 7 }, mark: { y: 0.029, order: 8 },
+  walk: { order: 9 }, plaza: { order: 10 }, steps: { order: 11 }, kerb: { order: 12 },
+};
+const GLOBE_PLAZA = 11.5; // radius kept free of grass around the Globe if the map has no plaza there
 
 // ---- shared field textures ----
 
 const MASK_RES = 0.5, LAND_RES = 2; // meters per texel
 const FIELDS = new WeakMap();
-
-// Rounds the corners of a polyline: each bend becomes a short quadratic curve.
-export function smoothLine(pts, radius = 4) {
-  const n = pts.length;
-  if (n < 3) return pts;
-  const closed = Math.hypot(pts[0].x - pts[n - 1].x, pts[0].y - pts[n - 1].y) < 0.01;
-  const out = closed ? [] : [pts[0]];
-  const bend = (a, p, b) => {
-    const la = Math.hypot(a.x - p.x, a.y - p.y), lb = Math.hypot(b.x - p.x, b.y - p.y);
-    const ka = Math.min(radius, la * 0.45) / (la || 1), kb = Math.min(radius, lb * 0.45) / (lb || 1);
-    const cos = ((a.x - p.x) * (b.x - p.x) + (a.y - p.y) * (b.y - p.y)) / (la * lb || 1);
-    if (cos < -0.998) { out.push(p); return; } // already straight
-    const s = { x: p.x + (a.x - p.x) * ka, y: p.y + (a.y - p.y) * ka }, e = { x: p.x + (b.x - p.x) * kb, y: p.y + (b.y - p.y) * kb };
-    const steps = cos < -0.9 ? 2 : 5;
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps, u = 1 - t;
-      out.push({ x: u * u * s.x + 2 * u * t * p.x + t * t * e.x, y: u * u * s.y + 2 * u * t * p.y + t * t * e.y });
-    }
-  };
-  if (closed) bend(pts[n - 2], pts[0], pts[1]);
-  for (let i = 1; i < n - 1; i++) bend(pts[i - 1], pts[i], pts[i + 1]);
-  out.push(closed ? out[0] : pts[n - 1]);
-  return out;
-}
 
 export function groundField(campus) {
   let f = FIELDS.get(campus);
@@ -82,7 +59,7 @@ export function groundField(campus) {
     for (const o of campus.buildings) fill(g, o.pts, 0.4);
     for (const r of campus.roads) {
       if (isPlaza(r)) { fill(g, r.pts, 0.4); continue; }
-      trace(g, smoothLine(r.pts)); g.lineWidth = r.width + 0.4; g.stroke();
+      trace(g, centerLine(r)); g.lineWidth = r.width + (r.kind === 'road' ? KERB_WIDTH * 2 + 0.4 : 0.5); g.stroke();
     }
     for (const s of campus.streams) { trace(g, smoothLine(s.pts, 6)); g.lineWidth = s.width + 0.5; g.stroke(); }
     if (campus.globe && !campus.roads.some((r) => isGlobePlaza(campus, r))) { g.beginPath(); g.arc(campus.globe.x, campus.globe.y, GLOBE_PLAZA, 0, 7); g.fill(); }
@@ -121,7 +98,7 @@ export function groundField(campus) {
       return i < 0 || j < 0 || i >= m.w || j >= m.h ? 0 : mask[j * m.w + i] / 255;
     },
     // Height of the walkable surface (scene y), including raised walks, kerbs and stair treads.
-    surfaceAt: (x, y) => campus.terrain.heightAt(x, y),
+    surfaceAt: (x, y) => pavement(campus).surfaceAt(x, y),
     // Adds a soft round pool of lamp light to the ground around (x, y).
     addPool(x, y, r) {
       const cx = (x - b.minX) / LAND_RES, cy = (y - b.minY) / LAND_RES, R = r / LAND_RES;
@@ -174,14 +151,15 @@ vec3 grassColor(vec2 map, vec4 land) {
 
 // Lambert material whose base color comes from a GLSL snippet with `map` (position) and `land` in scope.
 function groundMaterial(field, colorGLSL, layer, extra = {}) {
-  const off = layer ? { polygonOffset: true, polygonOffsetFactor: -0.4 * layer.order, polygonOffsetUnits: -4 * layer.order } : {};
+  const off = layer ? { polygonOffset: true, polygonOffsetFactor: layer.y ? -0.1 * layer.order : 0, polygonOffsetUnits: -4 * layer.order } : {};
   const mat = new THREE.MeshLambertMaterial({ ...off, ...extra });
+  const walk = /vWalk/.test(colorGLSL); // vWalk = the aWalk attribute: meters along the walk, and a number per walk
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, field.uniforms);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vMap;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvec4 gw = modelMatrix * vec4(transformed, 1.0); vMap = vec2(gw.x, -gw.z);');
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec2 vMap;${walk ? '\nattribute vec2 aWalk; varying vec2 vWalk;' : ''}`)
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvec4 gw = modelMatrix * vec4(transformed, 1.0); vMap = vec2(gw.x, -gw.z);' + (walk ? ' vWalk = aWalk;' : ''));
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec2 vMap;\n${FIELD_GLSL}\n${GRASS_GLSL}`)
+      .replace('#include <common>', `#include <common>\nvarying vec2 vMap;${walk ? ' varying vec2 vWalk;' : ''}\n${FIELD_GLSL}\n${GRASS_GLSL}`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec2 map = vMap; vec4 land = gLand(map);
         float fine = 1.0 - smoothstep(18.0, 60.0, length(vViewPosition)); // small detail fades out before it can shimmer
@@ -192,7 +170,18 @@ function groundMaterial(field, colorGLSL, layer, extra = {}) {
   return mat;
 }
 
-const GLSL_BASE = 'diffuseColor.rgb = grassColor(map, land); diffuseColor.rgb *= 1.0 - 0.10 * fine * gNoise(map * vec2(6.0, 4.0));';
+// The mask runs from 1 (open grass) to 0 (paved) just outside every edge: a dark, trodden rim there sets the grass off.
+const GLSL_BASE = `diffuseColor.rgb = grassColor(map, land); diffuseColor.rgb *= 1.0 - 0.10 * fine * gNoise(map * vec2(6.0, 4.0));
+  vec2 muv = gUv(map), min01 = step(abs(muv - 0.5), vec2(0.5));
+  diffuseColor.rgb *= 1.0 - 0.34 * min01.x * min01.y * (1.0 - smoothstep(0.45, 0.8, texture2D(uGMask, muv).r));`;
+// Concrete slabs, 1.5 m long, with a sawn joint across the walk. A joint narrower than a pixel gets fainter instead of flickering.
+const GLSL_CONCRETE = `float sl = vWalk.x / 1.5, px = max(fwidth(vWalk.x), 0.001), seen = 1.0 - smoothstep(0.3, 1.1, px);
+  float joint = (1.0 - smoothstep(0.025, 0.025 + px, abs(fract(sl + 0.5) - 0.5) * 1.5)) * min(1.0, 0.07 / px);
+  diffuseColor.rgb *= 0.95 + 0.08 * gNoise(map / 3.1) + fine * 0.07 * (gNoise(map * 7.0) - 0.5);
+  diffuseColor.rgb *= 1.0 + seen * (0.13 * (gHash(vec2(floor(sl), vWalk.y)) - 0.5) - 0.5 * joint);`;
+// vWalk.y darkens risers and sides so the treads stand out in any light
+const GLSL_STEPS = 'diffuseColor.rgb *= vWalk.y * (0.97 + 0.08 * gNoise(map / 2.0) + fine * 0.07 * (gNoise(map * 7.0) - 0.5));';
+const GLSL_KERB = 'diffuseColor.rgb *= 0.92 + 0.12 * gNoise(map / 1.7) + fine * 0.16 * (gNoise(map * 9.0) - 0.5);';
 // packed stone dust: broad worn patches plus fine grit
 const GLSL_PATH = 'diffuseColor.rgb *= 0.90 + 0.13 * gNoise(map / 2.6) + fine * 0.10 * (gNoise(map * 5.0) - 0.4);';
 const GLSL_ASPHALT = 'diffuseColor.rgb *= 0.88 + 0.16 * gNoise(map / 5.0) + fine * 0.14 * (gNoise(map * 6.0) - 0.5);';
@@ -202,8 +191,6 @@ const GLSL_PAVER = `vec2 pv = map / vec2(0.6, 0.3); pv.x += 0.5 * mod(floor(pv.y
   diffuseColor.rgb *= 0.92 + 0.14 * gNoise(map / 3.0) + fine * (0.22 * (gHash(floor(pv)) - 0.5) - 0.24 * joint);`;
 // thin painted lines melt into the surface before they get narrower than a pixel
 const glslFade = (hex, near, far) => `diffuseColor.rgb = mix(diffuseColor.rgb, ${v3(hex)}, 0.2 + 0.8 * smoothstep(${near.toFixed(1)}, ${far.toFixed(1)}, length(vViewPosition)));`;
-// The narrow edging takes on the color of the surface it borders before it breaks up into dashes.
-const glslLip = (surface) => `diffuseColor.rgb = mix(diffuseColor.rgb * (0.95 + 0.1 * gNoise(map * 1.5)), ${v3(surface)}, smoothstep(14.0, 38.0, length(vViewPosition)));`;
 const GLSL_PITCH = '';
 // Slow color shimmer; the sky is picked up through the fog color, which follows the time of day.
 const GLSL_WATER = `float wt = uGTime * 0.35;
@@ -215,96 +202,27 @@ const GLSL_WATER = `float wt = uGTime * 0.35;
     diffuseColor.rgb = mix(diffuseColor.rgb, fogColor, 0.16 + 0.2 * broad + 0.16 * fine * smoothstep(0.7, 1.0, ripple));
   #endif`;
 
-// ---- geometry ----
-
-function shapeGeometry(pts, y) {
-  const shape = new THREE.Shape(pts.map((p) => new THREE.Vector2(p.x, p.y)));
-  const g = new THREE.ShapeGeometry(shape);
-  g.rotateX(-Math.PI / 2); // (x, y, 0) -> (x, 0, -y)
-  g.translate(0, y, 0);
-  return g;
-}
-
-// Collects flat, upward-facing triangles in map space.
-class FlatMesh {
-  constructor(y) { this.y = y; this.pos = []; }
-  tri(a, b, c) {
-    if ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) < 0) [b, c] = [c, b];
-    this.pos.push(a.x, this.y, -a.y, b.x, this.y, -b.y, c.x, this.y, -c.y);
-  }
-  quad(a, b, c, d) { this.tri(a, b, c); this.tri(a, c, d); }
-  disc(p, r) {
-    const n = r > 2 ? 18 : 12;
-    let q = { x: p.x + r, y: p.y };
-    for (let i = 1; i <= n; i++) {
-      const t = (i / n) * Math.PI * 2, e = { x: p.x + r * Math.cos(t), y: p.y + r * Math.sin(t) };
-      this.tri(p, q, e); q = e;
-    }
-  }
-  // Mitered ribbon along a polyline.
-  ribbon(pts, width) {
-    const hw = width / 2, n = pts.length;
-    let pl = null, pr = null;
-    for (let i = 0; i < n; i++) {
-      const p = pts[i], a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
-      const la = Math.hypot(p.x - a.x, p.y - a.y) || 1, lb = Math.hypot(b.x - p.x, b.y - p.y) || 1;
-      let dx = (p.x - a.x) / la + (b.x - p.x) / lb, dy = (p.y - a.y) / la + (b.y - p.y) / lb;
-      const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
-      const cos = i > 0 && i < n - 1 ? (dx * (b.x - p.x) + dy * (b.y - p.y)) / lb : 1; // half-angle of the bend
-      const k = hw * Math.min(1.6, 1 / Math.max(0.6, cos));
-      const l = { x: p.x - dy * k, y: p.y + dx * k }, r = { x: p.x + dy * k, y: p.y - dx * k };
-      if (i) this.quad(pr, r, l, pl);
-      pl = l; pr = r;
-    }
-  }
-  mesh(mat, name) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    const nrm = new Float32Array(this.pos.length);
-    for (let i = 1; i < nrm.length; i += 3) nrm[i] = 1;
-    g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
-    const m = new THREE.Mesh(g, mat);
-    m.receiveShadow = true; m.name = name;
-    return m;
-  }
-}
-
-// Point and direction at regular distances along a polyline.
-export function walkLine(pts, start, step, fn) {
-  let s = start, base = 0;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const a = pts[i], b = pts[i + 1], L = Math.hypot(b.x - a.x, b.y - a.y);
-    if (L < 1e-6) continue;
-    const dx = (b.x - a.x) / L, dy = (b.y - a.y) / L;
-    for (; s <= base + L; s += step) fn(a.x + dx * (s - base), a.y + dy * (s - base), dx, dy, s);
-    base += L;
-  }
-  return base;
-}
-
 export function buildGround(campus) {
   const group = new THREE.Group();
   group.name = 'ground';
-  const { bounds } = campus;
   const field = groundField(campus);
+  const paved = pavement(campus), { drape, lines } = paved;
+  const show = (surface, mat, name, options) => { const m = surface.meshes(mat, name, options); if (m.length) group.add(...m); };
+  const flat = (layer) => new Surface(drape, { lift: layer.y });
 
-  // base terrain, oversized so the horizon is never empty
-  const w = bounds.maxX - bounds.minX + 3000, d = bounds.maxY - bounds.minY + 3000;
-  const baseGeo = new THREE.PlaneGeometry(w, d, 1, 1);
-  baseGeo.rotateX(-Math.PI / 2);
-  baseGeo.translate((bounds.minX + bounds.maxX) / 2, 0, -(bounds.minY + bounds.maxY) / 2);
-  const base = new THREE.Mesh(baseGeo, groundMaterial(field, GLSL_BASE));
-  base.receiveShadow = true; base.name = 'terrain';
-  base.onBeforeRender = () => { field.uniforms.uGTime.value = (performance.now() / 1000) % 3600; };
-  group.add(base);
+  for (const m of drape.terrain(groundMaterial(field, GLSL_BASE))) {
+    m.onBeforeRender = () => { field.uniforms.uGTime.value = (performance.now() / 1000) % 3600; };
+    group.add(m);
+  }
 
   // land-use areas with their own surface (lawns, woods and wetland are blended into the terrain shader)
-  const byKind = {};
-  const lines = new FlatMesh(LAYER.line.y);
+  const areas = {}, outlines = flat(LAYER.line);
   for (const a of campus.areas) {
     if (!/^(pitch|track|parking|water)$/.test(a.kind)) continue;
-    (byKind[a.sport === 'tennis' ? 'tennis' : a.kind] ??= []).push(shapeGeometry(a.pts, LAYER[a.kind].y));
-    if (a.kind === 'pitch' && a.area > 600) lines.ribbon([...a.pts, a.pts[0]], 0.32);
+    const s = areas[a.sport === 'tennis' ? 'tennis' : a.kind] ??= flat(LAYER[a.kind]);
+    if (a.kind === 'water') { s.level = true; s.lift = waterLift(campus.terrain, a.pts); }
+    s.shape(a.pts);
+    if (a.kind === 'pitch' && a.area > 600) outlines.ribbon(edged([...a.pts, a.pts[0]]), 0.16, 0.16);
   }
   const stripes = stripeTexture(); stripes.repeat.set(1 / 12, 1 / 12);
   const mats = {
@@ -314,85 +232,55 @@ export function buildGround(campus) {
     parking: () => groundMaterial(field, GLSL_ASPHALT, LAYER.parking, { color: PALETTE.parking }),
     water: () => groundMaterial(field, GLSL_WATER, LAYER.water, { color: PALETTE.water }),
   };
-  for (const [kind, geos] of Object.entries(byKind)) {
-    const merged = mergeGeometries(geos, false);
-    if (!merged) continue;
-    const m = new THREE.Mesh(merged, mats[kind]());
-    m.receiveShadow = true; m.name = kind;
-    group.add(m);
-  }
+  for (const [kind, s] of Object.entries(areas)) show(s, mats[kind](), kind, { uv: kind === 'pitch' });
 
-  // roads & paths: a flat top with a slightly wider, lower band underneath that shows as the edging
-  const top = { road: new FlatMesh(LAYER.road.y), footway: new FlatMesh(LAYER.path.y), path: new FlatMesh(LAYER.path.y - 0.002), plaza: new FlatMesh(LAYER.plaza.y) };
-  const lip = { road: new FlatMesh(LAYER.roadLip.y), path: new FlatMesh(LAYER.pathLip.y) };
-  const smooth = new Map();
-  const plazaGeos = [];
-  const lots = campus.areas.filter((a) => a.kind === 'parking');
+  // roads and trails lie flat; walks, plazas, kerbs and stairs are raised
+  const roads = flat(LAYER.road), trails = flat(LAYER.path);
   for (const r of campus.roads) {
-    if (isGlobePlaza(campus, r)) continue;
-    if (isPlaza(r)) {
-      plazaGeos.push(shapeGeometry(r.pts.slice(0, -1), LAYER.plaza.y));
-      lip.path.ribbon(r.pts, LIP * 2);
-      continue;
-    }
-    const pts = smoothLine(r.pts, r.kind === 'road' ? 7 : 4);
-    smooth.set(r, pts);
-    const edge = r.kind === 'road' ? lip.road : lip.path;
-    top[r.kind].ribbon(pts, r.width);
-    // woodland trails have soft, unedged sides, and aisles have no kerb where they cross a parking lot
-    if (r.highway === 'service') for (const run of splitOutside(pts, lots)) edge.ribbon(run, r.width + LIP * 2);
-    else if (r.kind !== 'path') edge.ribbon(pts, r.width + LIP * 2);
-    for (const p of [pts[0], pts.at(-1)]) {
-      top[r.kind].disc(p, r.width / 2);
-      if (r.kind !== 'path' && !lots.some((a) => pointInPolygon(p.x, p.y, a.pts))) edge.disc(p, r.width / 2 + LIP);
-    }
+    if (r.kind === 'footway') continue;
+    const line = edged(lines.get(r)), hw = r.width / 2, s = r.kind === 'road' ? roads : trails;
+    s.ribbon(line, hw, hw);
+    for (const end of [0, -1]) s.poly(halfDisc(line, end, hw).flatMap((p) => [p.x, p.y, 0, 0]));
   }
-  group.add(lip.path.mesh(groundMaterial(field, glslLip(PALETTE.path), LAYER.pathLip, { color: PALETTE.stone }), 'path-lip'));
-  group.add(top.path.mesh(groundMaterial(field, GLSL_PATH, LAYER.path, { color: PALETTE.path }), 'trails'));
-  group.add(top.footway.mesh(groundMaterial(field, GLSL_PATH, LAYER.path, { color: PALETTE.path }), 'walkways'));
-  if (plazaGeos.length) {
-    const m = new THREE.Mesh(mergeGeometries(plazaGeos, false), groundMaterial(field, GLSL_PAVER, LAYER.plaza, { color: PALETTE.paver }));
-    m.receiveShadow = true; m.name = 'plazas';
+  show(trails, groundMaterial(field, GLSL_PATH, LAYER.path, { color: PALETTE.path }), 'trails');
+  show(roads, groundMaterial(field, GLSL_ASPHALT, LAYER.road, { color: PALETTE.asphalt }), 'roads');
+  show(paved.slabs, groundMaterial(field, GLSL_CONCRETE, LAYER.walk, { color: PALETTE.concrete }), 'walkways', { walk: true });
+  show(paved.plazas, groundMaterial(field, GLSL_PAVER, LAYER.plaza, { color: PALETTE.paver }), 'plazas');
+  show(paved.treads, groundMaterial(field, GLSL_STEPS, LAYER.steps, { color: PALETTE.concrete }), 'steps', { walk: true });
+  show(paved.kerbs, groundMaterial(field, GLSL_KERB, LAYER.kerb, { color: PALETTE.kerb }), 'kerbs');
+  if (paved.rails.length) {
+    const m = new THREE.Mesh(mergeGeometries(paved.rails), new THREE.MeshLambertMaterial({ color: PALETTE.shutter }));
+    m.castShadow = m.receiveShadow = true; m.name = 'handrails';
     group.add(m);
   }
-  group.add(lip.road.mesh(groundMaterial(field, glslLip(PALETTE.asphalt), LAYER.roadLip, { color: PALETTE.granite }), 'kerbs'));
-  group.add(top.road.mesh(groundMaterial(field, GLSL_ASPHALT, LAYER.road, { color: PALETTE.asphalt }), 'roads'));
 
-  const { yellow, white, stalls } = buildMarkings(campus, smooth);
-  group.add(lines.mesh(groundMaterial(field, glslFade(PALETTE.pitch, 120, 320), LAYER.line, { color: PALETTE.trim }), 'pitch-lines'));
-  group.add(yellow.mesh(groundMaterial(field, '', LAYER.mark, { color: PALETTE.gold }), 'centre-lines'));
-  group.add(white.mesh(groundMaterial(field, '', LAYER.mark, { color: PALETTE.trim }), 'white-lines'));
-  group.add(stalls.mesh(groundMaterial(field, glslFade(PALETTE.parking, 35, 110), LAYER.mark, { color: PALETTE.trim }), 'stalls'));
+  const { yellow, white, stalls } = buildMarkings(campus, lines, () => flat(LAYER.mark));
+  show(outlines, groundMaterial(field, glslFade(PALETTE.pitch, 120, 320), LAYER.line, { color: PALETTE.trim }), 'pitch-lines');
+  show(yellow, groundMaterial(field, '', LAYER.mark, { color: PALETTE.gold }), 'centre-lines');
+  show(white, groundMaterial(field, '', LAYER.mark, { color: PALETTE.trim }), 'white-lines');
+  show(stalls, groundMaterial(field, glslFade(PALETTE.parking, 35, 110), LAYER.mark, { color: PALETTE.trim }), 'stalls');
 
-  // streams
-  const brook = new FlatMesh(LAYER.water.y);
-  for (const s of campus.streams) brook.ribbon(smoothLine(s.pts, 6), s.width);
-  if (brook.pos.length) group.add(brook.mesh(mats.water(), 'streams'));
+  const brook = flat(LAYER.water);
+  for (const s of campus.streams) brook.ribbon(edged(smoothLine(s.pts, 6)), s.width / 2, s.width / 2);
+  show(brook, mats.water(), 'streams');
 
   return group;
 }
 
-// The parts of a polyline that lie outside every given area, cut to about 2 m precision.
-function splitOutside(pts, areas) {
-  const runs = [];
-  let run = [];
-  const step = (p) => {
-    if (!areas.some((a) => pointInPolygon(p.x, p.y, a.pts))) { run.push(p); return; }
-    if (run.length > 1) runs.push(run);
-    run = [];
-  };
-  for (let i = 0; i < pts.length - 1; i++) {
-    const a = pts[i], b = pts[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 2));
-    for (let k = 0; k < n; k++) step({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n });
-  }
-  step(pts.at(-1));
-  if (run.length > 1) runs.push(run);
-  return runs.filter((r) => r.length > 3); // no crumbs between neighboring lots
+// Ponds are level at about their middle height. Where the map's outline runs up the bank the water stays
+// on the ground, and where the bank drops away it hangs over by a hand's width at most.
+function waterLift(terrain, pts) {
+  const b = bbox(pts), inside = [], d = Math.max(0.5, (b.maxX - b.minX) / 40);
+  for (let x = b.minX + d / 2; x < b.maxX; x += d) for (let y = b.minY + d / 2; y < b.maxY; y += d) if (pointInPolygon(x, y, pts)) inside.push(terrain.heightAt(x, y));
+  if (!inside.length) return () => LAYER.water.y;
+  inside.sort((p, q) => p - q);
+  const level = inside[inside.length >> 1];
+  return (x, y) => Math.min(0.15, Math.max(LAYER.water.y, level - terrain.heightAt(x, y)));
 }
 
 // Dashed centre lines, zebra crossings where walkways cross streets, and parking stalls.
-function buildMarkings(campus, smooth) {
-  const yellow = new FlatMesh(LAYER.mark.y), white = new FlatMesh(LAYER.mark.y), stalls = new FlatMesh(LAYER.mark.y);
+function buildMarkings(campus, smooth, surface) {
+  const yellow = surface(), white = surface(), stalls = surface();
   const bar = (mesh, x, y, dx, dy, len, wid) => {
     const ax = (dx * len) / 2, ay = (dy * len) / 2, bx = (-dy * wid) / 2, by = (dx * wid) / 2;
     mesh.quad({ x: x - ax - bx, y: y - ay - by }, { x: x + ax - bx, y: y + ay - by }, { x: x + ax + bx, y: y + ay + by }, { x: x - ax + bx, y: y - ay + by });
@@ -402,7 +290,7 @@ function buildMarkings(campus, smooth) {
 
   const crossings = [];
   for (const [f, pts] of smooth) {
-    if (f.kind !== 'footway') continue;
+    if (f.kind !== 'footway' || isPlaza(f)) continue;
     for (let i = 0; i < pts.length - 1; i++) {
       const p = pts[i], q = pts[i + 1], L = Math.hypot(q.x - p.x, q.y - p.y);
       if (L < 0.5) continue;

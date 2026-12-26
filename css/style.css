@@ -120,7 +120,9 @@ button { font: inherit; }
 #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; color: var(--title); }
 .hud-card, .hud-mini-name, .hud-save, .toast, .bldg-label, .click-to-play { background: rgb(var(--scrim) / 0.84); border: 1px solid var(--glass-border); color: var(--title); }
 .hud-card { position: absolute; }
-.hud-location { top: 16px; left: 16px; padding: 10px 16px 12px; max-width: min(420px, calc(100vw - 32px)); }
+/* location card on the left, toasts centered; when they can't fit side by side, toasts drop below the card */
+.hud-top { position: absolute; top: 16px; left: 16px; right: 16px; display: grid; grid-template-columns: 1fr minmax(0, 420px) 1fr; gap: 8px; align-items: start; }
+.hud-location { position: static; justify-self: start; padding: 10px 16px 12px; max-width: min(420px, calc(100vw - 32px)); }
 .hud-location.pulse { animation: panelIn 0.32s ease; }
 .hud-kicker { font-size: 13px; line-height: 18px; color: var(--title-dim); }
 .hud-loc-name { font-size: 20px; font-weight: 500; line-height: 26px; }
@@ -150,7 +152,7 @@ button { font: inherit; }
 .hud-save.show { animation: saved 2.2s ease; }
 .hud-save.error { border-color: var(--lamp-glow); color: var(--lamp-glow); }
 @keyframes saved { 0%, 100% { opacity: 0; } 12%, 70% { opacity: 1; } }
-.hud-toasts { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); display: grid; gap: 8px; justify-items: center; width: min(420px, calc(100vw - 32px)); }
+.hud-toasts { display: grid; gap: 8px; justify-items: center; }
 .toast { padding: 10px 20px 12px; text-align: center; animation: toastIn 0.35s ease; transition: opacity 0.5s, transform 0.5s; }
 .toast.out { opacity: 0; transform: translateY(-8px); }
 .toast-kicker { font-size: 13px; line-height: 18px; color: var(--lamp-glow); }
@@ -174,6 +176,8 @@ button { font: inherit; }
 .credit { font-size: 12px; margin: 12px 0 0; text-align: right; }
 .click-to-play { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); padding: 8px 16px; font-size: 15px; pointer-events: none; }
 
+@media (max-width: 1320px) { .hud-top { grid-template-columns: minmax(0, 420px); } .hud-toasts { justify-items: start; } }
+@media (max-width: 1140px) { .hud-save { bottom: 76px; } } /* above the controls hint, which can wrap to two lines */
 @media (max-width: 860px) { .bigmap-head h2 { font-size: calc(1px / 0.038); margin-left: -2px; } }
 @media (prefers-reduced-motion: reduce) { .hud-location.pulse, .toast { animation: none; } }
 

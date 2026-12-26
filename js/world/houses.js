@@ -32,10 +32,10 @@ const DOORS = [PALETTE.door, PALETTE.brickDark, PALETTE.shutter, PALETTE.trim].m
 const SHUTTERS = [PALETTE.shutter, PALETTE.door, PALETTE.slate].map((c) => muted(c, 0.7));
 const FLAT_ROOF = muted(PALETTE.roofFlat, 0.7, 0.9);
 
-// Triangle collector. Positions are given in map coordinates plus height: [x, y, up].
+// Triangle collector. Positions are given in map coordinates plus height above `base`: [x, y, up].
 class Mesher {
-  constructor() { this.pos = []; this.nrm = []; this.col = []; this.info = []; }
-  // info = (surface pattern, window id: 0 = not a window)
+  constructor() { this.base = 0; this.pos = []; this.nrm = []; this.col = []; this.info = []; }
+  // info = (surface pattern, window id: 0 = not a window, base)
   face(pts, color, kind = PLAIN, lit = 0) {
     const [a, b, c] = pts;
     // scene normal, from the map-space cross product
@@ -43,8 +43,8 @@ class Mesher {
     let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
     const L = Math.hypot(...n) || 1; n = n.map((q) => q / L);
     for (let i = 1; i < pts.length - 1; i++) for (const p of [a, pts[i], pts[i + 1]]) {
-      this.pos.push(p[0], p[2], -p[1]); this.nrm.push(n[0], n[2], -n[1]);
-      this.col.push(color.r, color.g, color.b); this.info.push(kind, lit);
+      this.pos.push(p[0], this.base + p[2], -p[1]); this.nrm.push(n[0], n[2], -n[1]);
+      this.col.push(color.r, color.g, color.b); this.info.push(kind, lit, this.base);
     }
   }
   // Upright rectangle on a wall from a to b (interior on the left), from s0 to s1 along it.
@@ -63,7 +63,7 @@ class Mesher {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    g.setAttribute('aHouse', new THREE.Float32BufferAttribute(this.info, 2));
+    g.setAttribute('aHouse', new THREE.Float32BufferAttribute(this.info, 3));
     g.computeBoundingSphere();
     return g;
   }
@@ -75,11 +75,12 @@ function houseMaterial() {
   mat.onBeforeCompile = (s) => {
     s.uniforms.uGlow = daylight.windowGlow; s.uniforms.uNight = daylight.night; s.uniforms.uWarm = { value: glow };
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 aHouse; varying vec2 vHouse; varying vec3 vSpot;')
+      .replace('#include <common>', '#include <common>\nattribute vec3 aHouse; varying vec2 vHouse; varying vec3 vSpot;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        // x = meters along the wall, y = height, z = meters down the roof slope
+        // x = meters along the wall, y = height above the ground floor, z = meters down the roof slope
         vec2 across = normalize(vec2(normal.z, -normal.x) + vec2(1e-5, 0.0));
-        vHouse = aHouse; vSpot = vec3(dot(position.xz, across), position.y, position.y / max(0.2, sqrt(1.0 - normal.y * normal.y)));`);
+        float up = position.y - aHouse.z;
+        vHouse = aHouse.xy; vSpot = vec3(dot(position.xz, across), up, up / max(0.2, sqrt(1.0 - normal.y * normal.y)));`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vHouse; varying vec3 vSpot; uniform float uGlow; uniform float uNight; uniform vec3 uWarm;')
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -354,6 +355,7 @@ export function buildHouses(buildings, covered = new Set()) {
     if (covered.has(b.id) || !isPlain(b)) continue;
     const key = `${Math.floor(b.centroid.x / CHUNK)},${Math.floor(b.centroid.y / CHUNK)}`;
     if (!tiles.has(key)) tiles.set(key, new Mesher());
+    tiles.get(key).base = b.base;
     tops.set(b.id, buildHouse(tiles.get(key), b));
     replaced.add(b.id);
   }

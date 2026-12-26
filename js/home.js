@@ -113,6 +113,16 @@ async function flyover() {
   const world = await buildWorld(campus, undefined, { sky: { hour: HOURS.dusk, dayMinutes: DAY_MINUTES.home } });
   const camera = new THREE.PerspectiveCamera(50, stage.clientWidth / stage.clientHeight, 1, 4000);
   const center = new THREE.Vector3(80, 0, -170);
+  // Ground height around the flight circle at radius r, averaged over a wide arc: the camera drifts with the
+  // big hills instead of bobbing over every small one.
+  const landAt = (angle, r) => {
+    let sum = 0, total = 0;
+    for (let i = -8; i <= 8; i++) {
+      const a = angle + i * 0.1, w = 1 + Math.cos((i / 9) * Math.PI);
+      sum += w * campus.terrain.heightAt(center.x + Math.sin(a) * r, -(center.z + Math.cos(a) * r)); total += w;
+    }
+    return sum / total;
+  };
   const focus = new THREE.Vector3();
   let t = 0.6;
   const clock = new THREE.Clock();
@@ -121,8 +131,8 @@ async function flyover() {
     const dt = Math.min(0.05, clock.getDelta());
     if (!reduced) t += dt * 0.025;
     const r = 330;
-    camera.position.set(center.x + Math.sin(t) * r, 90, center.z + Math.cos(t) * r);
-    focus.set(center.x + Math.sin(t + 0.5) * 60, 22, center.z + Math.cos(t + 0.5) * 60);
+    camera.position.set(center.x + Math.sin(t) * r, landAt(t, r) + 90, center.z + Math.cos(t) * r);
+    focus.set(center.x + Math.sin(t + 0.5) * 60, landAt(t + 0.5, 60) + 22, center.z + Math.cos(t + 0.5) * 60);
     camera.lookAt(focus);
     world.update(dt, focus, camera.position, 0);
     render(world.scene, camera);

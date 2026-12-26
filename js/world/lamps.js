@@ -32,7 +32,7 @@ export function buildLamps(campus, collision) {
         vGlow = mix(uIron * uLampColor * uLampGlow * 0.3, uPane * 0.22 + (uLampColor + 0.35) * 1.5 * uLampGlow, _glass);`,
       uniforms: { uIron: { value: new THREE.Color(PALETTE.shutter) }, uPane: { value: new THREE.Color(PALETTE.lampGlow) } },
     });
-    const items = lamps.map((l) => ({ kind: 0, x: l.x, y: l.y, s: 1, rot: l.rot, look: [0, 0, 0, 1] }));
+    const items = lamps.map((l) => ({ kind: 0, x: l.x, y: l.y, base: field.surfaceAt(l.x, l.y), s: 1, rot: l.rot, look: [0, 0, 0, 1] }));
     group.add(new InstanceLod('lamps', [{ geos: [geos.lamp_0, geos.lamp_1], reach: 1.2 }], items, mat).group);
   }).catch((e) => console.error('Lamp model failed to load', e));
   return { group, count: lamps.length, positions: lamps, ready, update() {} };
@@ -42,7 +42,7 @@ function placeLamps(campus, collision, field) {
   const lamps = [];
   const clear = (x, y) => {
     if (campus.boundary && !pointInPolygon(x, y, campus.boundary)) return false;
-    if (campus.globe && Math.hypot(campus.globe.x - x, campus.globe.y - y) < 13) return false;
+    if (campus.globe && Math.hypot(campus.globe.x - x, campus.globe.y - y) < 24) return false; // also keeps the opening view of the Globe free
     if (lamps.some((l) => Math.hypot(l.x - x, l.y - y) < MIN_GAP)) return false;
     // the post and its base stand on open grass, not on another path, road or lot
     for (const [dx, dy] of [[0, 0], [0.35, 0], [-0.35, 0], [0, 0.35], [0, -0.35]]) if (field.grassAt(x + dx, y + dy) < 0.4) return false;

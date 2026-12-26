@@ -5,11 +5,13 @@ A 3D, open-world simulator of Babson College's campus, built to scale from real 
 **Current milestone: M0.6 — Campus Art Rollout (in review)**
 - Homepage (`index.html`) with a 3D campus flyover, links to Campus Simulation and Founder Mode (coming soon), save slots, export/import, and credits
 - The whole campus generated from OpenStreetMap: 74 campus buildings plus the surrounding neighborhood, paths, roads, fields, parking, wetlands, and Fuller Brook
+- Real hills from USGS elevation data (about 50 m from lowest to highest point), with level ground and foundations under buildings
+- Grey concrete sidewalks, raised granite curbs that ramp down at crosswalks, dark asphalt roads, tan woodland trails, and outdoor stairways with real steps
 - Official building names and numbers from the Babson campus map, plus the Babson Globe
 - Blender models for every campus building and the Babson Globe, with simplified versions at a distance. Buildings without reference photos are plain and provisional (see [Building-refs/PHOTOS.md](Building-refs/PHOTOS.md)). Off-campus houses and small sheds are generated in `js/world/houses.js`
 - Early-fall trees, patchy lawns with grass and fallen leaves, brick plazas, and lamp posts that light the paths after dark
 - Day/night cycle (20 minutes in game, 4 on the homepage) with clouds, stars, fog, and lit windows on the Blender buildings
-- Pixel filter: the scene is drawn about 540 px high and enlarged by a whole number
+- Refined pixels on the homepage and in-game, with warmer sunlight, cooler shadows and blue window panes. The scene still renders about 540 px high and enlarges by a whole number.
 - Rigged, animated third-person student: walk, sprint, jump, collision with buildings, trees, and the Globe. The camera avoids walls and fades trees that block the view
 - HUD: location card, minimap with the current building name underneath (no floating labels in the world), full campus map (M), place discovery (69 places)
 - Autosave every 60 s plus on exit, 3 slots per mode, versioned saves
@@ -41,8 +43,8 @@ Then open http://localhost:8080/. Any static server also works (for example the 
 index.html, campus.html, founder.html   pages
 css/style.css                           all styling
 js/config.js                            constants (projection, player tuning, palette)
-js/map/                                 map loading + 2D geometry
-js/world/                               3D world: ground, grass, trees, lamps, buildings, Blender model loader (models.js), sky and time of day, pixel filter
+js/map/                                 map loading, 2D geometry, ground heights (terrain.js)
+js/world/                               3D world: ground (ground.js, drape.js, pavement.js, steps.js), grass, trees, lamps, buildings, Blender model loader (models.js), sky and time of day, pixel filter
 assets/models/                          building and Globe GLBs + textures
 assets/blender/                         Blender sources and the scripts that generate the models
 assets/nature/                          tree and lamp GLBs + their Blender scripts
@@ -52,6 +54,7 @@ js/ui/hud.js                            HUD, minimap, campus map, discovery
 js/save.js                              localStorage saves
 data/campus-osm.json                    raw OpenStreetMap data (refresh: sh scripts/fetch-map.sh)
 data/campus-meta.json                   official names/numbers, heights, styles, labels, spawn
+data/campus-elevation.json              ground heights on a 4 m grid (refresh: sh scripts/fetch-elevation.sh)
 tests/smoke.html                        in-browser smoke tests (open via the local server)
 tests/shots.html                        screenshot camera (view, position, and hour options are in its header)
 tests/tomasso.html                      still comparison of original, refined pixel and HD rendering
@@ -69,4 +72,4 @@ Blender -b --factory-startup -P assets/blender/assemble_modern.py -- 42650814
 Then run `assets/nature/build_openings.py` (command in its header) so hedges stay clear of doors. If a model fails to load, the older voxel version from `js/world/buildings.js` appears instead.
 
 ## Credits
-Map data © OpenStreetMap contributors (ODbL). Globe coastlines: Natural Earth (public domain). Building numbers follow the Babson College campus map. Built with three.js. Fan-made; not an official Babson College product.
+Map data © OpenStreetMap contributors (ODbL). Elevation: U.S. Geological Survey 3DEP (public domain). Globe coastlines: Natural Earth (public domain). Building numbers follow the Babson College campus map. Built with three.js. Fan-made; not an official Babson College product.

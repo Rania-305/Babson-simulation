@@ -1,5 +1,6 @@
 // 2D collision world: building walls as segments, round obstacles (tree trunks,
 // the Globe) as circles. Everything lives in a uniform grid for fast lookup.
+// Heights stored here and passed to the queries are scene y, not meters above the ground.
 import { closestOnSegment, pointInPolygon, segmentIntersectT } from '../map/geom.js';
 
 const CELL = 16;
@@ -8,6 +9,7 @@ export class CollisionWorld {
   constructor() {
     this.cells = new Map();
     this.polys = [];
+    this.groundAt = () => 0; // scene y of the walkable surface at map (x, y); world.js plugs in the real ground
   }
 
   key(cx, cy) { return cx * 73856093 ^ cy * 19349663; }
@@ -26,21 +28,23 @@ export class CollisionWorld {
     });
   }
 
-  addPolygon(pts, height) {
-    const poly = { type: 'poly', pts, height };
+  // height is measured from base, the level the thing stands on
+  addPolygon(pts, height, base = this.groundAt(pts[0].x, pts[0].y)) {
+    const top = base + height;
+    const poly = { type: 'poly', pts, height: top };
     this.polys.push(poly);
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (let i = 0; i < pts.length; i++) {
       const a = pts[i], b = pts[(i + 1) % pts.length];
-      const seg = { type: 'seg', ax: a.x, ay: a.y, bx: b.x, by: b.y, height, poly };
+      const seg = { type: 'seg', ax: a.x, ay: a.y, bx: b.x, by: b.y, height: top, poly };
       this.insert(seg, Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y));
       minX = Math.min(minX, a.x); maxX = Math.max(maxX, a.x); minY = Math.min(minY, a.y); maxY = Math.max(maxY, a.y);
     }
     this.insert(poly, minX, minY, maxX, maxY);
   }
 
-  addCircle(x, y, r, height = 4) {
-    this.insert({ type: 'circle', x, y, r, height }, x - r, y - r, x + r, y + r);
+  addCircle(x, y, r, height = 4, base = this.groundAt(x, y)) {
+    this.insert({ type: 'circle', x, y, r, height: base + height }, x - r, y - r, x + r, y + r);
   }
 
   query(minX, minY, maxX, maxY) {
@@ -52,8 +56,9 @@ export class CollisionWorld {
     return out;
   }
 
-  // Push a circle (x, y, r) out of everything taller than footY. Returns corrected position.
-  resolve(x, y, r, footY = 0) {
+  // Push a circle (x, y, r) out of everything reaching above footY (default: standing on the ground here).
+  // Returns corrected position.
+  resolve(x, y, r, footY = this.groundAt(x, y)) {
     for (let iter = 0; iter < 3; iter++) {
       let moved = false;
       for (const it of this.query(x - r - 1, y - r - 1, x + r + 1, y + r + 1)) {
@@ -103,7 +108,7 @@ export class CollisionWorld {
     return null;
   }
 
-  // First hit fraction along a 3D line (map x/y + height) against walls, for the camera.
+  // First hit fraction along a 3D line (map x/y + scene y) against walls, for the camera.
   raycast(x0, y0, h0, x1, y1, h1) {
     let best = 1;
     for (const it of this.query(Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1))) {

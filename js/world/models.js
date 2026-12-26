@@ -209,14 +209,14 @@ function assemble(scene, seed, name) {
 }
 
 // Extra obstacles (steps, benches) stored by the model scripts, in map meters.
-function addSolids(scene, collision, dx = 0, dy = 0) {
+function addSolids(scene, collision, base, dx = 0, dy = 0) {
   scene.traverse((o) => {
     if (!o.userData.solid) return;
-    for (const { pts, h } of JSON.parse(o.userData.solid)) collision.addPolygon(pts.map(([x, y]) => ({ x: x + dx, y: y + dy })), h);
+    for (const { pts, h } of JSON.parse(o.userData.solid)) collision.addPolygon(pts.map(([x, y]) => ({ x: x + dx, y: y + dy })), h, base);
   });
 }
 
-// Merges a far model into one geometry per material, in scene coordinates.
+// Merges a far model into one geometry per material, in scene coordinates above its ground floor.
 function flatten(scene, seed) {
   const out = {}; // material name -> { position, normal, uv, color or aLit, index }
   const v = new THREE.Vector3(), m3 = new THREE.Matrix3();
@@ -266,7 +266,7 @@ function batchFar(entries, group) {
     const place = new THREE.Matrix4();
     for (const e of users) {
       const id = mesh.addInstance(mesh.addGeometry(e.flat[kind]));
-      mesh.setMatrixAt(id, place);
+      mesh.setMatrixAt(id, place.makeTranslation(0, e.base, 0));
       e.farParts.push((on) => mesh.setVisibleAt(id, on));
       e.flat[kind].dispose();
     }
@@ -291,6 +291,7 @@ export async function buildModelBuildings(buildings, collision) {
       const scene = await load(e.model.file);
       e.near = assemble(scene, e.seed, e.model.file.replace('.glb', ''));
       if (!e.near.children.length) throw new Error('no known materials');
+      e.near.position.y = e.base;
       e.near.visible = false;
       group.add(e.near);
       return scene;
@@ -307,7 +308,7 @@ export async function buildModelBuildings(buildings, collision) {
   }
 
   await Promise.all(buildings.filter((b) => models[b.id]?.file).map(async (b) => {
-    const e = { model: models[b.id], seed: seedOf(b.id), pts: b.pts, farParts: [], near: null, showing: false, loading: false };
+    const e = { model: models[b.id], seed: seedOf(b.id), pts: b.pts, base: b.base, farParts: [], near: null, showing: false, loading: false };
     let scene = null;
     if (e.model.far) {
       try {
@@ -324,7 +325,7 @@ export async function buildModelBuildings(buildings, collision) {
       if (!scene) return;
       show(e, true);
     } else entries.push(e);
-    addSolids(scene, collision);
+    addSolids(scene, collision, b.base);
     tops.set(b.id, e.model.top ?? b.height);
     replaced.add(b.id);
   }));
@@ -372,7 +373,7 @@ export async function buildGlobeModel(pos, collision) {
   const scene = await load('globe.glb');
   const group = new THREE.Group();
   group.name = 'babson-globe';
-  group.position.set(pos.x, 0, -pos.y);
+  group.position.set(pos.x, pos.base, -pos.y);
   const stand = assemble(scene, 16, 'globe-stand');
   // ground.js draws its own flat plaza with a polygon offset; a stronger one keeps this plaza on top
   for (const mesh of stand.children) {
@@ -385,7 +386,7 @@ export async function buildGlobeModel(pos, collision) {
   ball.castShadow = ball.receiveShadow = true;
   axis.matrixWorld.decompose(axis.position, axis.quaternion, axis.scale);
   group.add(axis);
-  addSolids(scene, collision, pos.x, pos.y);
-  collision.addCircle(pos.x, pos.y, 3.35, 10);
+  addSolids(scene, collision, pos.base, pos.x, pos.y);
+  collision.addCircle(pos.x, pos.y, 3.35, 10, pos.base);
   return { group, update: (dt) => { ball.rotation.y += dt * 0.12; } };
 }
