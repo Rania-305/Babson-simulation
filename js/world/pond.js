@@ -36,7 +36,8 @@ export function reflectPond(meshes, mat, level) {
     const eye = camera.position, now = performance.now();
     strength.value = 1 - THREE.MathUtils.smoothstep(bounds.distanceToPoint(eye), 65, 100);
     if (eye.y <= level + 0.05 || !camera.isPerspectiveCamera) strength.value = 0;
-    if (!strength.value || now - last < 1000 / 15) return;
+    const rate = renderer.getRenderTarget()?.height <= 720 ? 8 : 15;
+    if (!strength.value || now - last < 1000 / rate) return;
 
     mirror.position.copy(eye);
     mirror.position.y = 2 * level - eye.y;

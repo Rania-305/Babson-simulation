@@ -326,8 +326,8 @@ const RED = 5, ORANGE = 6, GOLD = 7, PINE = 8, PURPLE = 9;
 const SPECIES = ['maple_a', 'maple_b', 'oak_a', 'oak_b', 'pine_a', 'pine_b', 'hedge_a', 'birch_a', 'crab_a', 'young_a', 'arbor_a', 'shrub_a'];
 const HEDGE = 6, BIRCH_CLUMP = 7, CRAB = 8, YOUNG = 9, ARBOR = 10, SHRUB = 11;
 const SIZE = [[3.9, 10], [4.3, 9.2], [4.9, 14.6], [5.4, 13.3], [3.7, 16.5], [3.3, 14], null, [2.6, 11], [2.4, 4.5], [1.3, 5.6], [0.62, 3.2]]; // crown radius and height of the models, m
-const SMALL = { reach: 0.75, max: 900, small: true }; // small things swap to cheaper models sooner and vanish in the distance
-const LODS = { ...Object.fromEntries([0, 1, 2, 3, 4, 5].map((k) => [k, { reach: 0.68 }])), [HEDGE]: { reach: 0.6, max: 420 }, [SHRUB]: { reach: 0.5, max: 300, small: true }, [CRAB]: SMALL, [YOUNG]: SMALL, [ARBOR]: SMALL };
+const SMALL = { reach: 0.6, small: true }; // small things swap to cheaper models sooner
+const LODS = { ...Object.fromEntries([0, 1, 2, 3, 4, 5].map((k) => [k, { reach: 0.6 }])), [HEDGE]: { reach: 0.6, max: 420 }, [SHRUB]: { reach: 0.5, max: 300, small: true }, [CRAB]: SMALL, [YOUNG]: SMALL, [ARBOR]: SMALL };
 
 const LEAF_PARS = `attribute vec3 _leaf; attribute vec3 _card; attribute float _ao; uniform vec3 uFoliage[${COLORS.length}]; uniform vec3 uBark[3];
 varying vec3 vCard; varying vec2 vLeafSeed; varying vec2 vFade; uniform vec2 uRange;`;
@@ -340,6 +340,8 @@ const LEAF_VERT = `
   leafC *= 0.88 + 0.24 * gHash(vec2(_leaf.y * 57.3, 3.1)) + 0.10 * (gHash(vec2(_leaf.x * 13.0, seed + 5.0)) - 0.5);
   vTint = (_leaf.z > 0.5 ? leafC : uBark[_leaf.x < 0.25 && iLook.z >= 1.0 ? 2 : int(_leaf.x * 2.0 + 0.5)]) * _ao; // brown bark, mulch or birch bark
   vGlow = lampLight(vTint, pool) * (0.5 - 0.3 * objectNormal.y);
+  float backlight = max(0.0, dot(normalize(transformed - cameraPosition), uSunDir));
+  vGlow += vTint * vec3(0.28, 0.22, 0.12) * backlight * backlight * uSunUp * step(0.5, _leaf.z);
   ${LEAF_CUT_VERT}
   // same distance as refreshView: scaled to a 50 degree lens, huge for orthographic cameras
   float lodDist = distance(vec3(iPlace.x, iBase, iPlace.y), cameraPosition) * (projectionMatrix[3][3] > 0.5 ? 1e3 : 2.1445 / projectionMatrix[1][1]);
@@ -359,7 +361,7 @@ function treeLook(t, rand) {
   const green = Math.floor(a * GREENS.length), fall = [RED, ORANGE, GOLD, ORANGE][Math.floor(b * 4)];
   // early fall: most trees green, some with a turning bough or two, a few fully turned;
   // t.show (0-1) adds red and orange around the landmarks
-  const turned = (t.forest ? 0.09 : 0.15) + 0.2 * t.show, mixed = (t.forest ? 0.27 : 0.38) + 0.3 * t.show;
+  const turned = (t.forest ? 0.09 : 0.13) + 0.08 * t.show, mixed = (t.forest ? 0.27 : 0.36) + 0.2 * t.show;
   if (t.show > 0.3 && !t.forest && t.c < turned) { const warm = t.warm ?? (b < 0.55 ? RED : ORANGE); return [warm, warm === RED ? ORANGE : a < 0.5 ? RED : GOLD, 0.35, sy]; }
   if (t.c < turned) {
     const other = a < 0.7 ? { [RED]: ORANGE, [ORANGE]: a < 0.35 ? RED : GOLD, [GOLD]: ORANGE }[fall] : green;
@@ -373,6 +375,8 @@ const models = loadGeometries('trees.glb'); // start fetching while the map data
 models.catch(() => {}); // reported where it is used
 // doors and glazed walls of the building models (assets/nature/build_openings.py); hedges stay clear of them
 const openings = fetch(new URL('../../assets/nature/openings.json', import.meta.url)).then((r) => (r.ok ? r.json() : [])).catch(() => []);
+// Solid doors, which that list of glass misses: [x, y] just outside the step.
+const SOLID_DOORS = [[-687.7, 221.6]]; // Woodland Hill 8
 
 export async function buildTrees(campus, collision) {
   const rand = mulberry32(20261201);
@@ -393,7 +397,7 @@ export async function buildTrees(campus, collision) {
   for (const a of campus.areas) if (a.kind === 'pitch' || a.kind === 'parking' || a.kind === 'water' || a.kind === 'track') occ.fillPolygon(a.pts, 3);
   if (campus.globe) occ.fillLine([campus.globe, campus.globe], 13);
   const entrances = clearEntrances(campus, occ);
-  const glazed = nearby(await openings);
+  const glazed = nearby([...await openings, ...SOLID_DOORS]);
   const survey = campus.survey && surveyTrees(campus, collision, entrances, glazed);
 
   const zones = campus.areas.filter((a) => a.kind === 'wood' || a.kind === 'wetland' || a.kind === 'grass').map((a) => ({ ...a, bb: bbox(a.pts) }));
@@ -437,7 +441,7 @@ export async function buildTrees(campus, collision) {
         if (zone === 'grass') p *= 0.6;
         if (nearBldg.get(px, py)) p *= 0.5;
       }
-      if (survey && zone !== 'grass') { p = Math.min(p, 0.8) * 0.55; forest = true; } // the surveyed woods are tall and fairly open; match them across the edge
+      if (survey && zone !== 'grass') { p = Math.min(p, 0.8) * 0.48; forest = true; } // the surveyed woods are tall and fairly open; match them across the edge
       if (r0 > p || taken(collision, px, py, 1.6)) continue;
       const conifer = r1 < (forest ? 0.3 : 0.18) + (grove > 0.6 ? 0.1 : 0);
       if (survey && forest) { trees.push(woodTree(px, py, conifer, r2, r3, wall.get(px, py))); continue; }

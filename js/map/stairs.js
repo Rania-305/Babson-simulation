@@ -1,69 +1,6 @@
-// Puts stairs where a paved walk is too steep to walk comfortably: those stretches are split off
-// as `steps`, which pavement.js then builds like the stairways that are on the map.
-import { bbox, closestOnSegment, distToPolygon, distToSegment } from './geom.js';
-
-const STEEP = 0.16; // rise per meter from which a walk needs steps
-const MIN_RISE = 0.8; // four or five steps; smaller rises stay ramps
-const MIN_LENGTH = 1.5;
-const SAMPLE = 0.5;
-// Buildings (campus-map numbers) whose walks stay ramps however steep. Stairways on the map are not affected.
-const NO_STAIRS = new Set(['7']); // Trim
-const NO_STAIRS_REACH = 20; // meters from the walls
-
-const keyOf = (p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
-
-export function addStairs(roads, terrain, buildings) {
-  const rampOnly = buildings.filter((b) => NO_STAIRS.has(b.num));
-  const uses = new Map(); // map points where ways meet; flights stop there, so side walks join on the level
-  for (const r of roads) for (const k of new Set(r.pts.map(keyOf))) uses.set(k, (uses.get(k) ?? 0) + 1);
-  const streets = roads.filter((r) => r.kind === 'road').map((r) => ({ r, bb: bbox(r.pts) }));
-  const onStreet = (x, y) => streets.some(({ r, bb }) => {
-    const m = r.width / 2 + 1.5; // leaves room for the ramp at the kerb
-    if (x < bb.minX - m || x > bb.maxX + m || y < bb.minY - m || y > bb.maxY + m) return false;
-    return r.pts.some((p, i) => i && distToSegment(x, y, r.pts[i - 1].x, r.pts[i - 1].y, p.x, p.y) < m);
-  });
-
-  return roads.flatMap((r) => {
-    if (r.kind !== 'footway' || r.highway !== 'footway' || r.ramp) return [r];
-    // the walk as closely spaced points that keep all of its own
-    const line = [];
-    r.pts.forEach((p, i) => {
-      if (i) {
-        const a = r.pts[i - 1], L = Math.hypot(p.x - a.x, p.y - a.y), n = Math.max(1, Math.round(L / SAMPLE));
-        for (let k = 1; k < n; k++) line.push({ x: a.x + ((p.x - a.x) * k) / n, y: a.y + ((p.y - a.y) * k) / n, s: line.at(-1).s + L / n });
-        line.push({ ...p, s: line.at(-1).s + L / n, own: true });
-      } else line.push({ ...p, s: 0, own: true });
-    });
-    for (const p of line) { p.h = terrain.heightAt(p.x, p.y); p.stop = p.own && uses.get(keyOf(p)) > 1; }
-
-    const flights = []; // [first, last] indices into line
-    let from = null, sign = 0;
-    const close = (to) => {
-      if (from !== null && line[to].s - line[from].s >= MIN_LENGTH && Math.abs(line[to].h - line[from].h) >= MIN_RISE
-        && !rampOnly.some((b) => [from, to].some((i) => distToPolygon(line[i].x, line[i].y, b.pts) < NO_STAIRS_REACH))) flights.push([from, to]);
-      from = null;
-    };
-    for (let i = 1; i < line.length; i++) {
-      // slope over about two meters, so a single crease doesn't count
-      const a = line[Math.max(0, i - 2)], b = line[Math.min(line.length - 1, i + 1)], slope = (b.h - a.h) / (b.s - a.s || 1);
-      const steep = Math.abs(slope) >= STEEP && !onStreet(line[i].x, line[i].y) && !onStreet(line[i - 1].x, line[i - 1].y);
-      if (from !== null && (!steep || Math.sign(slope) !== sign)) close(i - 1);
-      if (steep && from === null) { from = i - 1; sign = Math.sign(slope); }
-      if (from !== null && (line[i].stop || i === line.length - 1)) close(i);
-    }
-    if (!flights.length) return [r];
-
-    const parts = [], cut = (a, b, highway) => {
-      if (b <= a) return;
-      const pts = line.slice(a, b + 1).filter((p, i, all) => p.own || !i || i === all.length - 1).map(({ x, y }) => ({ x, y }));
-      parts.push({ ...r, pts, highway });
-    };
-    let at = 0;
-    for (const [a, b] of flights) { cut(at, a, r.highway); cut(a, b, 'steps'); at = b; }
-    cut(at, line.length - 1, r.highway);
-    return parts;
-  });
-}
+// Outdoor stairways. Only stairs that are really there are built: those on the map, those of the aerial survey,
+// and a few seen on close-ups of the 2023 and 2025 aerials. However steep, any other walk stays a ramp.
+import { closestOnSegment, distToSegment } from './geom.js';
 
 // ---- surveyed stairways ----
 // Added before the terrain is built, because grading leaves stairs alone and the ground is fitted under their flights.
@@ -90,7 +27,7 @@ const PLAN = {
   'Putney upper terrace steps B': { shift: [-2.2, -0.9], flights: [[0, 1.8, 3]], climb: 0.48, before: [[206.9, 7.8]], after: [[200.9, 5.2]] },
   'Putney upper terrace steps C': { flights: [[0, 1.8, 3]], before: [[215.1, -13.6]], after: [[206.6, -17]] },
   'Tennis courts entrance': { bottom: [6.7, -106.9], top: [10.7, -102.9], flights: [[0, 1.5, 5], [2.1, 3.6, 5], [4.2, 5.7, 6]], sink: 0.45, before: [[-0.7, -113.7]], after: [[11.5, -101.5]], aprons: [0, 0.6] },
-  'Barefoot Park to Reynolds': { bottom: [165.3, 135.5], top: [160.9, 125.6], width: 2, flights: [[0.4, 3, 6], [4, 6.6, 6], [7.6, 10.6, 7]], before: [[165.8, 137]] },
+  'Barefoot Park to Reynolds': { bottom: [165.3, 135.5], top: [160.9, 125.6], width: 2, flights: [[0.4, 3, 6], [4, 6.6, 6], [7.6, 10.6, 7]], aprons: [0, 3.6], before: [[165.8, 137]] },
 };
 // The walk in the sunken court between Keith and Putney, which the terrace steps lead to
 const COURT = [[195.8, 20.6], [197.7, 15.1], [200.9, 5.2], [203.1, -0.7], [206.6, -12], [206.6, -17], [206.5, -22]];
@@ -99,6 +36,19 @@ const BAREFOOT_ARM = { near: [165.5, 135.3], drop: 4, put: [[160, 126], [161.85,
 // Globe park: the walk north of the plaza climbs to it in three short flights
 const NECK = { near: [216.9, 264.6], line: 248.4, minX: 213.5, foot: [216.35, 257.6], head: [215.3, 248.4], flights: [[0, 1.6, 4], [5.1, 6.5, 4], [8, 9.26, 3]] };
 
+// Stairways that neither the map nor the survey has: [foot, head]
+const SEEN = [
+  [[108, 440.5], [99.5, 436.2]], // walk east of the Blank Center; its handrails are in Building-refs/photos/48/04
+  [[-250.2, 219], [-242.3, 226]], // walk up to the south corner of the Upper Deck
+];
+// Where the treads of a mapped stairway begin and end, by OpenStreetMap id. The map draws these on into a road or porch.
+const TREADS = {
+  43006629: [[-173.7, 203.4], [-168, 203.4]], // Map Hill Drive
+  43006745: [[-125.2, 489.7], [-125.3, 482.5]], // Knight Auditorium
+  43048397: [[135.6, 136.5], [133.2, 133.7]], // Reynolds west walk
+  42527194: [[243.3, -268.9], [235.6, -258.2]], 42527197: [[253.5, -260.2], [241.8, -252]], // Olin College
+};
+
 const P = ([x, y]) => ({ x, y });
 const way = (pts, width, highway = 'footway', more = {}) => ({ pts: pts.map((p) => (Array.isArray(p) ? P(p) : p)), width, kind: 'footway', highway, name: null, ...more });
 
@@ -106,9 +56,21 @@ export function surveyStairs(roads, survey, globe) {
   if (!survey?.stairs) return roads;
   let out = roads.slice();
   for (const s of survey.stairs) {
-    if (s.offCampus) continue;
+    const treads = TREADS[s.name.match(/OSM (\d+)/)?.[1]];
+    if (s.offCampus && !treads) continue;
     const mapped = out.find((r) => r.highway === 'steps' && !r.flights && r.pts.some((p, i) => i && distToSegment(s.x, s.y, r.pts[i - 1].x, r.pts[i - 1].y, p.x, p.y) < 1.5));
-    if (mapped) { out[out.indexOf(mapped)] = { ...mapped, width: s.width }; continue; }
+    if (mapped) {
+      const at = out.indexOf(mapped), stair = { ...mapped, width: s.width };
+      if (!treads) { out[at] = stair; continue; }
+      // the rest of the mapped line is level walk
+      let ends = treads.map(P);
+      const [foot] = ends;
+      const [a, b] = [mapped.pts[0], mapped.pts.at(-1)], far = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+      if (far(a, ends[0]) > far(a, ends[1])) ends = ends.reverse();
+      out[at] = { ...stair, pts: ends };
+      for (const pts of [[a, ends[0]], [ends[1], b]]) if (far(...pts) > 0.3) out.push(way(pts, pts.includes(foot) ? Math.min(s.width, 3.4) : s.width)); // a porch is as wide as its steps
+      continue;
+    }
     const key = Object.keys(PLAN).find((k) => s.name.startsWith(k));
     if (!key) continue; // the Globe's flights follow below; the rest stand on ground that the map keeps level
     const { before, after, bottom = s.bottom, top = s.top, shift = [0, 0], width = s.width, ...plan } = PLAN[key];
@@ -118,9 +80,8 @@ export function surveyStairs(roads, survey, globe) {
     if (before) out.push(way([foot, ...before], Math.min(width, 3.4)));
     if (after) out.push(way([head, ...after], Math.min(width, 3.4)));
   }
+  for (const [foot, head] of SEEN) { out = cutWalk(out, P(foot), P(head)); out.push(way([foot, head], 2.2, 'steps')); }
   out.push(way(COURT, 3));
-  // the long walk across the quad steps is the step-free way up
-  out = out.map((r) => (r.highway === 'footway' && r.pts.some((p) => Math.hypot(p.x - 160.2, p.y - 307) < 0.3) ? { ...r, ramp: true } : r));
 
   const arm = plazaArm(out, BAREFOOT_ARM.near);
   if (arm) {

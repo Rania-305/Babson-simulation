@@ -1,15 +1,17 @@
 // Everything raised above the ground: concrete walks, brick plazas, granite kerbs and outdoor stairs.
 // Heights are functions of the position alone, so pieces that meet or overlap always agree.
+import { WALK_TOP } from '../config.js';
 import { bbox, distToPolygon, distToSegment, pointInPolygon } from '../map/geom.js';
 import { Drape, Surface, edged, surfaceIndex } from './drape.js';
 import { buildFlights, buildStairs } from './steps.js';
 
 export const ROAD_LIFT = 0.026; // road surface above the ground (see LAYER in ground.js)
-const WALK_LOW = 0.032, WALK_RISE = 0.103; // a slab's top above the ground: ramped down at a road, and extra height elsewhere
-const KERB_TOP = ROAD_LIFT + 0.14;
+const WALK_LOW = 0.032, WALK_RISE = WALK_TOP - WALK_LOW; // a slab's top above the ground: ramped down at a road, and extra height elsewhere
+const KERB_TOP = ROAD_LIFT + 0.08;
 export const KERB_WIDTH = 0.18;
 const RAMP = 1.3; // length of the ramp from road level to full height
-const GLOBE_FLOOR = 0.13; // top of the Globe model's plaza above globe.base; walks are flush with it
+const GLOBE_FLOOR = 0.13; // top of the Globe model's plaza above globe.base; walks ramp up to be flush with it
+const GLOBE_RAMP = 2; // length of that ramp
 const KERB_REACH = 120; // streets farther than this from campus go without kerbs
 const FAR = 2.5; // distances to roads and lots beyond this are not told apart
 
@@ -158,7 +160,8 @@ function lay(campus) {
       const away = (Math.hypot(x - g.x, y - g.y) - g.r) / RAMP;
       if (away < k) k = Math.min(k, Math.max(away, g.road ? roadDist(x, y) / RAMP : 0));
     }
-    return WALK_LOW + WALK_RISE * clamp01(k);
+    const up = clamp01(1 - globeDist(x, y) / GLOBE_RAMP) * (GLOBE_FLOOR + 0.005 - WALK_TOP);
+    return WALK_LOW + (WALK_RISE + up) * clamp01(k);
   };
   // ---- stairs ----
   const treads = new Surface(drape, { level: true });
@@ -183,7 +186,7 @@ function lay(campus) {
   const walkKeep = (x, y) => Math.min(roadDist(x, y), globeDist(x, y), stairDist(x, y) + 0.06); // slabs reach a little under the stairs, so no gap shows
   const nearGate = (x, y) => gates.at(x, y).some((g) => Math.hypot(x - g.x, y - g.y) < g.r + RAMP + 0.3);
   // Where slabs need fine cutting: at ramps, and where a road may cut into them.
-  const nearEdge = (x, y) => roadDist(x, y) < 0.1 || globeDist(x, y) < 0.1 || stairDist(x, y) < 0.9 || nearGate(x, y);
+  const nearEdge = (x, y) => roadDist(x, y) < 0.1 || globeDist(x, y) < GLOBE_RAMP + 0.3 || stairDist(x, y) < 0.9 || nearGate(x, y);
 
   // ---- walks ----
   // Walks that share a map point get different levels, a hair apart, so their slab joints don't flicker where they overlap.

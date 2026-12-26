@@ -631,15 +631,39 @@ def central_services(K, f):
 
 
 def longfellow(K, f):
-    """No photo: three pale gabled halls around a low link and a brick stair drum, from the official map."""
+    """PROVISIONAL, no ground photo: joined pale ribbed-metal sheds with low roofs and a round blue entrance drum
+    (Building-refs/notes/halls.md 19). Outlines and roof colors from aerial/01; heights are estimates."""
     t, box = turned(-140.0, -147.0, -38.1)
-    pale = PAL['white']
-    hall = ribbed(pale, 1.4, shade(PAL['stone'], 0.85), 2.4)
-    for b in ((-70.9, -21.95, -14.8, 23.7), (-74.3, -11.8, -57.0, -19.55), (20.35, 64.9, -11.5, 25.9)):
-        K.add(box(*b), 7.4, hall, base=False, roof=gable(2.6, 0.3, PAL['roofFlat'], wall=pale, fascia=ALU))
-    K.add([*pick(f, 40, 0, 1, 6, 7, 8, 9, 10, 11, 12), t(-11.8, -19.55), *pick(f, 16, 17, 18, 19), t(20.35, 25.9), t(42.7, 25.9), *f[31:40]], 5.4,
-          punched([1.0], 2.0, 1.7, 4.6, 1.0, 3, 1, ALU), roof=flat(STONE, 0.5, units=5))
-    K.add(ring(*t(25.5, -11.4), 5.2, 14), 9.2, plain([(8.2, .3, STONE)]), roof=flat(STONE, 0.5))
+    pale, blue = PAL['white'], tint('3f6596')
+    metal = ribbed(pale, 0.0, pale, 1.8)
+    shed_ = lambda rise, color, q=None: gable(rise, 0.25, color, q, wall=pale, fascia=ALU, cap=False)  # a dark cap would read as a dashed line on the pale roofs
+    white, grey = PAL['roofFlat'], shade(PAL['hvac'], 0.85)
+    K.add(box(-70.9, -21.95, -14.8, 23.7), 6.8, metal, base=False, color=pale, roof=shed_(2.0, grey))
+    K.add(box(-74.3, -11.8, -57.0, -19.55), 6.8, metal, base=False, color=pale, roof=shed_(2.2, white))
+    K.add(box(2.4, 64.9, -11.5, 25.9), 6.8, metal, base=False, color=pale, roof=shed_(2.2, white))
+    # low link between them: flat with machines, its north end under a brown-grey roof
+    q = box(-13.0, 2.4, -7.5, 29.0)
+    K.add(q, 5.0, metal, base=False, color=pale, roof=shed_(0.8, shade(PAL['shingle'], 1.25), [q[1], q[2], q[3], q[0]]))
+    K.add([*pick(f, 40, 0, 1, 6, 7, 8, 9, 10, 11, 12), t(-11.8, -19.55), *pick(f, 16, 17, 18, 19), t(20.35, 25.9), t(42.7, 25.9), *f[31:40]], 4.3, metal, base=False, color=pale,
+          roof=flat(ALU, 0.35, PAL['hvac'], units=6))
+    # entrance drum with a dark flat roof; the doors face the parking lot
+    c = t(25.5, -11.4)
+    K.add(ring(*c, 5.2, 20, math.radians(-38.1 - 90 - 9)), 8.4, drum, base=False, color=blue, roof=flat(shade(blue, 0.7), 0.35, shade(IRON, 1.6)))
+
+
+def drum(K, s):
+    b, M = K.b, s.M
+    b.quad(M, [(s.x0, 0, s.z0), (s.x1, 0, s.z0), (s.x1, 0, s.z1), (s.x0, 0, s.z1)], s.color)
+    if s.edge in (18, 19, 0, 1, 2) and s.z0 < 1:  # glazed entrance
+        for lo, hi in ((0.05, 2.4), (2.5, 3.1)):
+            K.pane(M, s.x0 + 0.06, s.x1 - 0.06, lo, hi, -0.03 if K.near else -FAR_STEP, 'pane', 0.08)
+        if K.near:
+            for x in (s.x0, (s.x0 + s.x1) / 2, s.x1):
+                b.box(M, x - 0.04, x + 0.04, -0.08, 0, 0, 3.15, TRIM, 'YzZ')
+            for z in (2.45, 3.15):
+                b.box(M, s.x0, s.x1, -0.07, 0, z - 0.05, z + 0.05, TRIM, 'YxX')
+        b.box(M, s.x0 - 0.1, s.x1 + 0.1, -1.0, 0, 3.3, 3.6, TRIM, 'Y')
+        K.lights.append((tuple(M @ Vector(((s.x0 + s.x1) / 2, -2.0, 2.4))), 0.3, 2.6))
 
 
 def skating(K, f):
@@ -731,6 +755,568 @@ def stand(back):
 
 
 # ---------------------------------------------------------------------------
+# 27 Glavin Family Chapel. Numbers like 27/06 are photos in Building-refs/photos.
+
+def tint(hexv):
+    """Color read off a photo, as linear RGB."""
+    return tuple(campus_data._srgb_to_linear(int(hexv[i:i + 2], 16) / 255) for i in (0, 2, 4))
+
+
+ROCK, SMOOTH, LEAD, SILVER, AQUA = shade(tint('c9c1b8'), 1.4), tint('c2bab1'), tint('7b7774'), tint('dfe2e4'), tint('b4dbe2')
+UPPER = 2.52   # chapel floor and patio above the lower door, as built in js/world/sites.js (3.5 m in reality)
+CHAPEL_H = UPPER + 9.1  # a 30-foot cube stands on the upper floor
+
+
+def blocks(K, M, x0, x1, z0, z1, holes=(), color=ROCK, tris=()):
+    """Rock-faced granite in courses, with rectangular holes (x0, x1, z0, z1) and extra triangles of (x, z)."""
+    s = kit.TEX_SIZE['brick']
+    off = (M.translation.x * 0.37 + M.translation.y * 0.61) % 1
+    uv = lambda x, z: (x / s * 0.27 + off, z / s * 0.25)
+    cut = lambda a, b, k: {a, b, *(round(v, 3) for o in holes for v in o[k:k + 2] if a < v < b),
+                           *(a + (b - a) * i / math.ceil((b - a) / 2.4) for i in range(math.ceil((b - a) / 2.4)) if K.near)}
+    xs, zs = sorted(cut(x0, x1, 0)), sorted(cut(z0, z1, 2))
+    for zi, zj in zip(zs, zs[1:]):
+        for xi, xj in zip(xs, xs[1:]):
+            if not any(o[0] < (xi + xj) / 2 < o[1] and o[2] < (zi + zj) / 2 < o[3] for o in holes):
+                q = [(xi, zi), (xj, zi), (xj, zj), (xi, zj)]
+                K.b.quad(M, [(x, 0, z) for x, z in q], color, 'brick', [uv(*p) for p in q])
+    for t in tris:
+        K.b.quad(M, [(x, 0, z) for x, z in t], color, 'brick', [uv(*p) for p in t])
+
+
+def mullions(K, M, x0, x1, bays, rows, doors=(), z0=UPPER):
+    """The chapel's window wall (27/02, 27/03): in each bay two slim panes beside a broad one, which is halved above
+    the fourth row. rows: heights of the bars above z0. doors: bays with a double door in the broad pane."""
+    b, w = K.b, (x1 - x0) / bays
+    if not K.near:
+        b.quad(M, [(x0, -FAR_STEP, z0), (x1, -FAR_STEP, z0), (x1, -FAR_STEP, z0 + rows[-1]), (x0, -FAR_STEP, z0 + rows[-1])], TRIM)
+    for i in range(bays):
+        a = x0 + w * i
+        for j, (lo, hi) in enumerate(zip([0, *rows], rows)):
+            cuts = ([0, 0.17, 0.26, 0.5, 0.74, 0.83, 1] if j >= 3 else [0, 0.17, 0.26, 0.74, 0.83, 1]) if K.near else [0, 0.5, 1]
+            for c, d in zip(cuts, cuts[1:]):
+                g = 0.0 if K.near else 0.07
+                lit = 0.04 + 0.32 * K.rnd.random() + 0.03 * j
+                K.pane(M, a + c * w + g, a + d * w - g, z0 + lo + g, z0 + hi - g, 0.0 if K.near else -2 * FAR_STEP, 'pane' if j < 4 else 'glass', lit)
+                if K.near and c:
+                    b.box(M, a + c * w - 0.03, a + c * w + 0.03, -0.09, 0, z0 + lo, z0 + hi, TRIM, 'YzZ')
+        if i in doors:
+            D = M @ at(a + w * 0.5, 0, z0)
+            for x in (-0.26 * w, 0, 0.26 * w) if K.near else ():
+                b.box(D, x - 0.07, x + 0.07, -0.14, 0, 0, rows[0], TRIM, 'YzZ')
+            for z, t in ((0.12, 0.12), (1.05, 0.05), (rows[0] - 0.08, 0.08)) if K.near else ():
+                b.box(D, -0.26 * w, 0.26 * w, -0.12, 0, z - t, z + t, TRIM, 'YxX')
+            for x in (-0.13, 0.13) if K.near else ():  # long pull bars
+                b.box(D, x - 0.02, x + 0.02, -0.2, -0.16, 0.65, 1.75, ALU)
+    if K.near:
+        for i in range(bays + 1):
+            x = min(max(x0 + w * i, x0 + 0.06), x1 - 0.06)
+            b.box(M, x - 0.06, x + 0.06, -0.15, 0, z0, z0 + rows[-1], TRIM, 'YzZ')
+        for j, z in enumerate([0.06, *rows]):
+            b.box(M, x0, x1, -0.11, 0, z0 + z - 0.04, z0 + z + 0.04, TRIM, 'Y')
+            if j in (1, 3, 5):  # double bars
+                b.box(M, x0, x1, -0.11, 0, z0 + z + 0.1, z0 + z + 0.17, TRIM, 'Y')
+
+
+ROWS = [2.35, 3.0, 4.4, 5.05, 5.75, 7.1, 7.8]
+NOTCH = 1.3  # the north-east corner is cut this far back for the slot window
+NOTCH_Z = (3.6, 9.6)
+
+
+def chapel(K, f):
+    top = UPPER + ROWS[-1]
+
+    def west(K, s):  # full-height glass on the patio, a granite pier at the north end
+        blocks(K, s.M, 0, s.L, 0, UPPER)
+        blocks(K, s.M, 0, 1.55, UPPER, CHAPEL_H)
+        blocks(K, s.M, 1.55, s.L, top, CHAPEL_H)
+        mullions(K, s.M, 1.55, s.L, 4, ROWS, doors=(0, 3))
+
+    def south(K, s):  # the same grid above the granite base, a plain door near the south-east corner (27/04)
+        blocks(K, s.M, 0, s.L, 0, UPPER)
+        blocks(K, s.M, s.L - 1.35, s.L, UPPER, CHAPEL_H)
+        blocks(K, s.M, 0, s.L - 1.35, top, CHAPEL_H)
+        mullions(K, s.M, 0, s.L - 1.35, 4, ROWS)
+        D, y = s.M @ at(s.L - 3.0), -0.04 if K.near else -FAR_STEP
+        K.b.box(D, -0.62, 0.62, y, 0, 0, 2.25, SMOOTH, 'Yz')
+        K.b.box(D, -0.5, 0.5, 2 * y, y, 0.02, 2.12, tint('a39b8c'), 'Yz')
+        if K.near:
+            K.b.box(D, 0.36, 0.42, -0.14, -0.08, 0.95, 1.1, ALU, 'Y')
+            K.b.box(D, 0.85, 1.05, -0.16, 0, 2.3, 2.5, IRON, 'Y')  # wall light
+
+    def east(K, s):
+        """Granite with the steeple's slot near the south end, two splayed base windows and the cut corner."""
+        M, b, L = s.M, K.b, s.L
+        c, hw, z0 = 2.75, 0.72, 6.1   # slot
+        base = [(2.2, 3.25), (3.65, 4.7)]
+        holes = [(c - hw, c + hw, z0, CHAPEL_H + 1), (L - NOTCH, L, *notch_box())]
+        if K.near:
+            holes += [(p, q, 0.45, 1.95) for p, q in base]
+        blocks(K, M, 0, L, 0, CHAPEL_H, holes, tris=[[(L - NOTCH, NOTCH_Z[1]), (L, NOTCH_Z[1] + NOTCH), (L - NOTCH, NOTCH_Z[1] + NOTCH)]])
+        y = 0.5
+        panel(K, M, c - hw, c + hw, z0, CHAPEL_H - 0.1, IRON, y) if K.near else b.quad(M, [(c - hw, 0.02, z0), (c + hw, 0.02, z0), (c + hw, 0.02, CHAPEL_H), (c - hw, 0.02, CHAPEL_H)], IRON)
+        for x0, x1 in ((c - hw, c - 0.32), (c + 0.32, c + hw)):  # glass on both sides of the blade
+            for j in range(3):
+                h = (CHAPEL_H - 0.7 - z0) / 3
+                K.pane(M, x0 + 0.05, x1, z0 + h * j + 0.05, z0 + h * (j + 1) - 0.05, y - 0.03 if K.near else -FAR_STEP, 'pane', 0.12)
+        if K.near:
+            for x0, x1, sgn in ((c - hw, c - hw, 1), (c + hw, c + hw, -1)):
+                q = [(x0, 0, z0), (x0, 0, CHAPEL_H), (x0, y, CHAPEL_H), (x0, y, z0)]
+                b.quad(M, q if sgn < 0 else q[::-1], SMOOTH)
+            b.quad(M, [(c - hw, 0, z0), (c + hw, 0, z0), (c + hw, y, z0), (c - hw, y, z0)], SMOOTH)
+            for x in (c - hw - 0.17, c + hw + 0.17):  # smooth stone jambs
+                b.box(M, x - 0.17, x + 0.17, -0.03, 0, z0 - 0.35, CHAPEL_H, SMOOTH, 'YzZ')
+            b.box(M, c - hw, c + hw, -0.03, 0, z0 - 0.35, z0, SMOOTH, 'YxX')
+            for p, q in base:
+                splay(K, M, p, q)
+            for x0, x1, a, d in ((1.95, 4.95, 1.95, 2.25), (1.95, 4.95, 0.15, 0.45), (1.95, 2.2, 0.45, 1.95), (3.25, 3.65, 0.45, 1.95), (4.7, 4.95, 0.45, 1.95)):
+                b.box(M, x0, x1, -0.03, 0, a, d, SMOOTH, 'Y')
+        else:
+            b.quad(M, [(1.95, -FAR_STEP, 0.15), (4.95, -FAR_STEP, 0.15), (4.95, -FAR_STEP, 2.25), (1.95, -FAR_STEP, 2.25)], SMOOTH)
+            for p, q in base:
+                K.pane(M, p + 0.2, q - 0.2, 1.15, 1.85, -2 * FAR_STEP, 'pane', 0.3)
+        K.extra = lambda: steeple(K, M @ at(c, 0.18))
+        corner_slot(K, M, L)
+
+    def north(K, s):
+        end = s.x0 < 0.1
+        blocks(K, s.M, s.x0, s.x1, s.z0, CHAPEL_H, [(0, NOTCH, *notch_box())] if end else [],
+               tris=[[(0, NOTCH_Z[1] + NOTCH), (NOTCH, NOTCH_Z[1]), (NOTCH, NOTCH_Z[1] + NOTCH)]] if end else [])
+        if end and K.near:  # fire alarm box, 27/01
+            K.b.box(s.M, 1.2, 1.5, -0.14, 0, 1.45, 1.9, tint('b5241f'), 'Y')
+
+    K.add(f, CHAPEL_H, faces={0: south, 1: east, 2: north, 3: west}, base=False, lining=False, roof=flat(SMOOTH, 0.16, tint('8a6f5d'), 0.35, 0.03))
+    # the lobby follows the stair; outline from the survey's building mask and aerial/03
+    lob = [(96.2, 190.6), (103.7, 190.6), (103.7, 193.0), (105.3, 194.45), (105.05, 195.72), (103.0, 196.3), (101.0, 196.78), (99.2, 196.84), (97.6, 196.72), (96.2, 196.5)]
+    K.add(lob, UPPER + 4.1, lobby_wall, base=False, lining=False, roof=lobby_roof)
+    K.solids.append((lob, UPPER + 4.1))
+
+
+def notch_box():
+    return NOTCH_Z[0], NOTCH_Z[1] + NOTCH
+
+
+def splay(K, M, p, q):
+    """Small square window at the back of a funnel that opens downwards (27/06)."""
+    b, d, m = K.b, 0.42, (p + q) / 2
+    x0, x1, z0, z1 = m - 0.27, m + 0.27, 1.2, 1.8
+    K.pane(M, x0, x1, z0, z1, d, 'pane', 0.3)
+    K.frame(M @ at(x0, 0, z0), x1 - x0, z1 - z0, 1, 1, TRIM, d)
+    out = [(p, 0, 0.45), (q, 0, 0.45), (q, 0, 1.95), (p, 0, 1.95)]
+    back = [(x0, d, z0), (x1, d, z0), (x1, d, z1), (x0, d, z1)]
+    for i in range(4):
+        j = (i + 1) % 4
+        b.quad(M, [out[i], out[j], back[j], back[i]], SMOOTH)
+
+
+def corner_slot(K, M, L):
+    """Tall window across the cut north-east corner, under a pointed hood (27/01). M: the east wall's frame."""
+    b, (z0, z1), n = K.b, NOTCH_Z, NOTCH
+    p, q, c = (L - n, 0), (L, n), (L, 0)   # on the east face, on the north face, the corner itself
+    F = M @ kit.frame(p, q)
+    w = math.dist(p, q)
+    sill = [(*p, z0), (*c, z0), (*q, z0)]
+    b.quad(M, sill, SMOOTH)
+    hood = [(*q, z1), (*c, z1 + n), (*p, z1)]
+    b.quad(M, hood, shade(SMOOTH, 0.8))
+    m, hw = w / 2, 0.24
+    if K.near:
+        d = 0.0
+        for x0, x1 in ((0, m - hw), (m + hw, w)):
+            b.wall(F, x0, x1, z0, z1, SMOOTH, mat='paint', cell=2.0)
+        rows = [z0 + (z1 - z0) * k for k in (0, 0.06, 0.32, 0.6, 0.9, 1)]
+        for lo, hi in zip(rows, rows[1:]):
+            K.pane(F, m - hw, m + hw, lo, hi, 0.02, 'glass', 0.1)
+            b.box(F, m - hw, m + hw, -0.05, 0.02, hi - 0.03, hi + 0.03, TRIM, 'Y')
+        for x in (m - hw, m + hw):
+            b.box(F, x - 0.035, x + 0.035, -0.05, 0.02, z0, z1, TRIM, 'YzZ')
+        # smooth stone border on both faces
+        for A, x in ((M, L - n - 0.2), (M @ kit.frame(c, q), n + 0.2)):
+            b.box(A, x - 0.2, x + 0.2, -0.03, 0, z0 - 0.3, z1 + 0.1, SMOOTH, 'Y')
+        for A, a, d in ((M, L - n, L), (M @ kit.frame(c, q), 0, n)):
+            b.box(A, a, d, -0.03, 0, z0 - 0.3, z0, SMOOTH, 'Y')
+            e = 1 if A is M else -1
+            u, v = (a, d) if e > 0 else (d, a)   # foot of the hood, corner
+            band = [(u, -0.03, z1), (v, -0.03, z1 + n), (v, -0.03, z1 + n + 0.45), (u - e * 0.3, -0.03, z1 + 0.18)]
+            b.quad(A, band if e > 0 else band[::-1], SMOOTH)
+    else:
+        b.quad(F, [(0, 0, z0), (w, 0, z0), (w, 0, z1), (0, 0, z1)], SMOOTH)
+        K.pane(F, m - hw, m + hw, z0, z1, -FAR_STEP, 'glass', 0.1)
+
+
+def steeple(K, C):
+    """Lead blade: an upside-down half cone in the slot, carrying a sail and two silver ribbons (27/04, 27/06)."""
+    b, H, n = K.b, CHAPEL_H, 16 if K.near else 8
+    b.revolve(C, [(0.06, 5.55), (0.2, 6.4), (0.62, 9.6), (0.98, H + 1.15), (0.9, H + 1.15), (0.6, H + 0.3)], shade(LEAD, 1.5), n)
+    if K.near:
+        for z in (7.0, 8.4, 9.8, 11.2):
+            r = 0.2 + (z - 6.4) / (H + 1.15 - 6.4) * 0.78
+            b.revolve(C @ at(z=z), [(r + 0.0, 0), (r + 0.03, 0.02), (r + 0.02, 0.05)], shade(LEAD, 0.75), n)
+    z = H + 0.4
+    ribbon(b, C, [(0.0, z, 0.1), (0.02, z + 2.2, 0.22), (0.06, z + 4.4, 0.6), (0.2, z + 5.0, 0.66)], 0.07, cap=0.7)
+    k = 14 if K.near else 7
+    arc = [math.radians(255 - 170 * i / k) for i in range(k + 1)]
+    ribbon(b, C @ at(y=-0.12), [(-0.05 + 1.25 * math.cos(a) * 0.95, z + 2.55 + 1.75 * math.sin(a), 0.1 + 0.32 * math.sin(math.pi * i / k)) for i, a in enumerate(arc)], 0.16)
+    ribbon(b, C @ at(y=0.12), [(0.1, z, 0.1), (0.42, z + 0.9, 0.24), (1.2, z + 2.0, 0.26), (1.28, z + 2.2, 0.26), (0.75, z + 3.1, 0.2), (0.35, z + 4.3, 0.08)], 0.14)
+
+
+def ribbon(b, M, path, d, cap=0.0):
+    """Metal strip in the wall plane through (x, z, width), d thick. cap: how much higher its last corner reaches."""
+    left, right = [], []
+    for i, (x, z, w) in enumerate(path):
+        (ax, az, _), (bx, bz, _) = path[max(0, i - 1)], path[min(len(path) - 1, i + 1)]
+        L = math.hypot(bx - ax, bz - az) or 1
+        nx, nz = -(bz - az) / L * w / 2, (bx - ax) / L * w / 2
+        e = cap if i == len(path) - 1 else 0
+        left.append((x + nx, z + nz + e))
+        right.append((x - nx, z - nz))
+    for i in range(len(path) - 1):
+        p, q, r, s = right[i], right[i + 1], left[i + 1], left[i]
+        v = [(x, y, zz) for y in (-d / 2, d / 2) for x, zz in (p, q, r, s)]
+        b.add(v, [[0, 1, 2, 3], [7, 6, 5, 4], [0, 4, 5, 1], [2, 6, 7, 3]], SILVER, 'paint', M)
+
+
+GLASS_Z = (UPPER + 0.98, UPPER + 3.2)  # the lobby's window band
+
+
+def lobby_wall(K, s):
+    """Granite base, a band of pale glass in white bars; at the east end a glazed strip down to the lower door."""
+    b, M, (g0, g1) = K.b, s.M, GLASS_Z
+    L, e = s.x1 - s.x0, s.edge
+    if e == 1:
+        rows, cols, x0 = [0, 2.3, 2.75, 3.4, 4.3, 5.0, g1], [0, 0.42, 1.58, 2.06], s.x1 - 2.06
+        if not K.near:
+            b.quad(M, [(s.x0, -FAR_STEP, 0), (s.x1, -FAR_STEP, 0), (s.x1, -FAR_STEP, g1), (s.x0, -FAR_STEP, g1)], TRIM)
+        for j, (lo, hi) in enumerate(zip(rows, rows[1:])):
+            for i, (a, c) in enumerate(zip(cols, cols[1:])):
+                g = 0 if K.near else 0.06
+                if j in (1, 2) and K.near:
+                    b.quad(M, [(x0 + a, 0, lo), (x0 + c, 0, lo), (x0 + c, 0, hi), (x0 + a, 0, hi)], AQUA)
+                else:
+                    K.pane(M, x0 + a + g, x0 + c - g, lo + g, hi - g, 0 if K.near else -2 * FAR_STEP, 'glass', 0.08 + 0.02 * j)
+        if K.near:
+            for a in cols:
+                b.box(M, x0 + a - 0.04, x0 + a + 0.04, -0.08, 0, 0, g1, TRIM, 'YzZ')
+            for z in rows[1:]:
+                b.box(M, x0, x0 + 2.06, -0.07, 0, z - 0.035, z + 0.035, TRIM, 'YxX')
+            for a, c, lo, hi in ((0.42, 0.62, 0, 2.3), (1.38, 1.58, 0, 2.3), (0.62, 1.38, 0, 0.3), (0.62, 1.38, 2.1, 2.3)):  # white leaf
+                b.box(M, x0 + a, x0 + c, -0.1, 0, lo, hi, TRIM, 'Y')
+            b.box(M, x0 + 1.42, x0 + 1.46, -0.2, -0.14, 0.75, 1.6, ALU)
+        K.lights.append((tuple(M @ Vector((1.1, -1.8, 2.4))), 0.5, 2.6))
+        return
+    west = e == 9
+    span = s.x1 - 2.35 if west else s.x1
+    blocks(K, M, s.x0, s.x1, s.z0, g0 if not west else UPPER)
+    if west:
+        blocks(K, M, s.x0, span, UPPER, g0)
+    n = max(1, round((span - s.x0) / 1.5))
+    if not K.near:
+        b.quad(M, [(s.x0, -FAR_STEP, g0), (span, -FAR_STEP, g0), (span, -FAR_STEP, g1), (s.x0, -FAR_STEP, g1)], TRIM)
+    for i in range(n):
+        a, c = s.x0 + (span - s.x0) * i / n, s.x0 + (span - s.x0) * (i + 1) / n
+        for j in range(3):
+            lo, hi, g = g0 + (g1 - g0) * j / 3, g0 + (g1 - g0) * (j + 1) / 3, 0 if K.near else 0.06
+            if e in (2, 3) and K.near:  # the two frosted panels at the corner, 27/01
+                b.quad(M, [(a, 0, lo), (c, 0, lo), (c, 0, hi), (a, 0, hi)], AQUA)
+            else:
+                K.pane(M, a + g, c - g, lo + g, hi - g, 0 if K.near else -2 * FAR_STEP, 'glass', 0.05 + 0.2 * K.rnd.random())
+        if K.near:
+            b.box(M, a - 0.04, a + 0.04, -0.07, 0, g0, g1, TRIM, 'YzZ')
+    if K.near:
+        b.box(M, span - 0.04, span + 0.04, -0.07, 0, g0, g1, TRIM, 'YzZ')
+        for j in range(4):
+            z = g0 + (g1 - g0) * j / 3
+            b.box(M, s.x0, span, -0.06, 0, z - 0.035, z + 0.035, TRIM, 'YxX')
+    K.lights.append((tuple(M @ Vector(((s.x0 + span) / 2, -1.2, g0 + 1.1))), 0.55, 1.6))
+    if e == 2 and K.near:  # name cut into the base, 27/06
+        for text, z in (('GLAVIN FAMILY', 1.8), ('CHAPEL', 1.45)):
+            sign(K, M @ at((s.x0 + s.x1) / 2, -0.02, z), text, 0.2, shade(IRON, 0.8), 0.24)
+    if west:  # double doors at patio level under a thin dark canopy, 27/05
+        D = M @ at(span + 1.05, 0, UPPER)
+        h = 2.3
+        K.b.quad(M, [(span - 0.1, 0.02, UPPER), (s.x1, 0.02, UPPER), (s.x1, 0.02, g1), (span - 0.1, 0.02, g1)], TRIM)
+        if K.near:
+            for x0, x1 in ((-0.95, 0), (0, 0.95)):
+                K.pane(D, x0, x1, 0, h, 0, 'glass', 0.05)
+                for a, c in ((x0, x0 + 0.12), (x1 - 0.12, x1)):
+                    b.box(D, a, c, -0.08, 0, 0, h, TRIM, 'YzZ')
+                for z, t in ((0.12, 0.12), (1.0, 0.04), (h - 0.07, 0.07)):
+                    b.box(D, x0, x1, -0.08, 0, z - t, z + t, TRIM, 'YxX')
+            for x in (-0.17, 0.17):
+                b.box(D, x - 0.02, x + 0.02, -0.16, -0.12, 0.6, 1.7, IRON)
+            K.pane(D, -0.95, 1.2, h + 0.35, g1 - UPPER, 0, 'glass', 0.08)
+        else:
+            K.pane(D, -0.95, 0.95, 0, g1 - UPPER, -FAR_STEP, 'glass', 0.06)
+        b.box(D, -2.3, 1.25, -1.15, 0.0, h + 0.1, h + 0.32, LEAD, 'Y')
+        blocks(K, M, span + 2.0, s.x1, UPPER, g1)
+
+
+def lobby_roof(K, v, runs, dz):
+    z0, z1 = GLASS_Z[1], v.h
+    lid(K, v.pts, z1 - 0.12, shade(LEAD, 0.85))
+    for pts, closed in runs:
+        K.b.sweep(pts, [(0, z0), (0.1, z0), (0.1, z1), (-0.25, z1), (-0.25, z1 - 0.15)], LEAD, closed)
+        if K.near:  # standing seams
+            for p, q in zip(pts, pts[1:]):
+                M, L = kit.frame(p, q), math.dist(p, q)
+                for i in range(round(L / 0.5)):
+                    x = (i + 0.5) * L / round(L / 0.5)
+                    K.b.box(M, x - 0.018, x + 0.018, -0.14, -0.1, z0, z1, shade(LEAD, 0.8), 'YzZ')
+
+
+# ---------------------------------------------------------------------------
+# 7 Trim Dining Hall with Roger's Pub. The pub wing follows photos 7/01-13. The main hall is PROVISIONAL: its blocks
+# and roof machines come from aerial/02, the bow's glass from the inside (7/15, 7/16) and the edge of 7/07, the arts
+# entrance from 7/14; nobody has photographed its other walls, so they stay plain.
+
+BLUE_STEEL = tint('2f5485')
+
+
+def segment(K, s, x, w, sill, spring, rise, color, lit=None):
+    """White window of three lights under a shallow brick arch, over a panelled white base (7/03, 7/05).
+    Its brick opening has to be cut to the top of the arch; the corners are filled here."""
+    b, M, hw, y = K.b, s.M, w / 2, RECESS_W if K.near else -2 * FAR_STEP
+    R = (hw * hw + rise * rise) / (2 * rise)
+    arc = lambda u, r=0.0: spring + rise - R + math.sqrt(max(0, (R + r) ** 2 - u * u))
+    us = [-hw + w * i / 10 for i in range(11)]
+    if K.near:
+        t = kit.TEX_SIZE['brick']
+        for u, v in zip(us, us[1:]):
+            q = [(x + u, 0, arc(u)), (x + v, 0, arc(v)), (x + v, 0, spring + rise), (x + u, 0, spring + rise)]
+            b.quad(M, q, color, 'brick', [(p[0] / t, p[2] / t) for p in q])
+            b.quad(M, [(x + u, 0, arc(u)), (x + u, y, arc(u)), (x + v, y, arc(v)), (x + v, 0, arc(v))], TRIM)
+            b.quad(M, [(x + u, -0.02, arc(u)), (x + v, -0.02, arc(v)), (x + v * 1.1, -0.02, arc(v) + 0.42), (x + u * 1.1, -0.02, arc(u) + 0.42)], shade(color, 0.82))  # soldier course
+        for u in (-hw, hw):
+            q = [(x + u, 0, sill), (x + u, 0, spring), (x + u, y, spring), (x + u, y, sill)]
+            b.quad(M, q if u > 0 else q[::-1], TRIM)
+    base = sill + 0.6
+    b.quad(M, [(x - hw, y, sill), (x + hw, y, sill)] + [(x + u, y, arc(u)) for u in us[::-1]], TRIM)
+    d = y - 0.01 if K.near else y - FAR_STEP
+    e = 0.27 * w
+    for a, c in ((-hw + 0.1, -e - 0.05), (-e + 0.05, e - 0.05), (e + 0.05, hw - 0.1)):
+        K.pane(M, x + a, x + c, base, spring - 0.75, d, 'pane', lit)
+        top = [(x + u, d, min(arc(u), spring + rise) - 0.1) for u in [a + (c - a) * i / 4 for i in range(5)]]
+        b.quad(M, [(x + a, d, spring - 0.6), (x + c, d, spring - 0.6)] + top[::-1], PAL['window'], 'pane')
+        if K.near:
+            n = 4 if c - a > 1.1 else 2
+            for i in range(1, n):
+                u = a + (c - a) * i / n
+                for lo, hi in ((base, spring - 0.75), (spring - 0.6, arc(u) - 0.1)):
+                    b.quad(M, [(x + u - 0.02, d - 0.01, lo), (x + u + 0.02, d - 0.01, lo), (x + u + 0.02, d - 0.01, hi), (x + u - 0.02, d - 0.01, hi)], TRIM)
+            for z in [base + (spring - 0.75 - base) * i / 4 for i in (1, 2, 3)] + [spring - 0.15]:
+                b.quad(M, [(x + a, d - 0.01, z - 0.02), (x + c, d - 0.01, z - 0.02), (x + c, d - 0.01, z + 0.02), (x + a, d - 0.01, z + 0.02)], TRIM)
+
+
+RECESS_W = 0.14
+CROWN = [(0.0, -0.62), (0.06, -0.58), (0.08, -0.3), (0.3, -0.12), (0.42, -0.1), (0.42, 0.04), (-0.3, 0.06)]  # white cornice of bay and entrance
+
+
+def crown(color=TRIM, deck=PAL['roofFlat']):
+    def r(K, v, runs, dz):
+        lid(K, v.pts, v.h + 0.03, deck)
+        for pts, closed in runs:
+            K.b.sweep(pts, [(o, v.h + z) for o, z in (CROWN if K.near else CROWN[1::2])], color, closed)
+    return r
+
+
+def grid(K, M, x0, x1, z0, z1, cols, rows, y=0.0, lit=0.15, bar=0.025):
+    """One pane with thin white glazing bars."""
+    y = y if K.near else y - 2 * FAR_STEP
+    K.pane(M, x0, x1, z0, z1, y, 'pane', lit)
+    if K.near:
+        for i in range(1, cols):
+            x = x0 + (x1 - x0) * i / cols
+            K.b.quad(M, [(x - bar, y - 0.02, z0), (x + bar, y - 0.02, z0), (x + bar, y - 0.02, z1), (x - bar, y - 0.02, z1)], TRIM)
+        for j in range(1, rows):
+            z = z0 + (z1 - z0) * j / rows
+            K.b.quad(M, [(x0, y - 0.02, z - bar), (x1, y - 0.02, z - bar), (x1, y - 0.02, z + bar), (x0, y - 0.02, z + bar)], TRIM)
+
+
+def pub_porch(K, s):
+    """White glazed vestibule: doors to the west, tall windows to the north (7/02, 7/13)."""
+    M, b = s.M, K.b
+    b.wall(M, s.x0, s.x1, s.z0, s.z1, TRIM, mat='paint', cell=2)
+    if s.x1 - s.x0 < 2.2:
+        return
+    m = (s.x0 + s.x1) / 2
+    y = -0.03
+    if s.edge == 3:
+        for a, c in ((-0.86, -0.03), (0.03, 0.86)):
+            grid(K, M, m + a + 0.12, m + c - 0.12, 0.95, 2.2, 3, 3, y, 0.05)
+            grid(K, M, m + a + 0.12, m + c - 0.12, 0.25, 0.75, 3, 1, y, 0.05)
+        for a, c in ((-1.4, -1.0), (1.0, 1.4)):
+            grid(K, M, m + a, m + c, 0.25, 2.3, 2, 6, y, 0.05)
+        grid(K, M, m - 1.4, m + 1.4, 2.5, 3.2, 9, 2, y, 0.05)
+        if K.near:
+            for x in (-0.07, 0.07):
+                b.box(M, m + x - 0.02, m + x + 0.02, -0.13, -0.05, 0.9, 1.3, ALU)
+            for x in (-0.93, 0.93, 0.0):
+                b.box(M, m + x - 0.03, m + x + 0.03, -0.06, 0, 0, 2.4, TRIM, 'YzZ')
+            b.box(M, m - 1.6, m + 1.6, -0.9, 0, 0, 0.03, GRANITE, 'zY')
+        K.lights.append((tuple(M @ Vector((m, -1.8, 2.6))), 0.55, 2.4))
+    elif s.edge == 2:
+        for a, c in ((s.x0 + 0.35, m - 0.1), (m + 0.1, s.x1 - 0.35)):
+            grid(K, M, a, c, 0.4, 2.3, 3, 6, y, 0.08)
+            grid(K, M, a, c, 2.5, 3.2, 3, 2, y, 0.08)
+    if K.near:
+        for x in (s.x0 + 0.13, s.x1 - 0.13):
+            b.box(M, x - 0.13, x + 0.13, -0.08, 0, 0, s.z1 - 0.5, TRIM, 'YzZ')
+
+
+def pub_bay(K, s):
+    """Octagon: brick foot, white panels, three gridded lights with transoms (7/03, 7/07)."""
+    M, b, L = s.M, K.b, s.x1 - s.x0
+    b.wall(M, s.x0, s.x1, max(s.z0, 1.0), s.z1, TRIM, mat='paint', cell=2)
+    if s.z0 < 1:
+        brick_wall(K, s, z0=s.z0, z1=1.0, color=BRICK)
+    band(K, s, 1.0, 0.08, STONE, 0.05)
+    if L < 1.9:
+        return
+    m, w = (s.x0 + s.x1) / 2, 0.58
+    lit = 0.05 + 0.3 * K.rnd.random()
+    for x in (-w - 0.07, 0, w + 0.07) if K.near else (0,):
+        k = w if K.near else 3 * w + 0.1
+        a, c = m + x - k / 2, m + x + k / 2
+        grid(K, M, a, c, 1.75, 3.05, 3, 3, -0.03, lit)
+        grid(K, M, a, c, 3.2, 3.8, 3, 2, -0.03, lit)
+        if K.near:
+            b.box(M, a, c, -0.04, 0, 1.2, 1.62, shade(TRIM, 0.94), 'Y')
+    if K.near:
+        b.box(M, m - 1.0, m + 1.0, -0.09, 0, 1.64, 1.73, TRIM, 'Y')
+        b.box(M, s.x0, s.x1, -0.07, 0, 4.0, 4.12, TRIM, 'Y')
+
+
+def bow(K, s):
+    """East window wall: tall glass between broad white fins, white fascia (inside view 7/16, edge of 7/07)."""
+    M, b = s.M, K.b
+    L, top = s.x1 - s.x0, s.z1 - 0.85
+    b.quad(M, [(s.x0, 0, s.z0), (s.x1, 0, s.z0), (s.x1, 0, s.z1), (s.x0, 0, s.z1)], TRIM)
+    if L < 1.5 or s.edge in (0, 12):
+        return
+    n = 2
+    for i in range(n):
+        for lo, hi in ((0.3, 2.0), (2.1, 3.7), (3.8, top)):
+            a, c = s.x0 + 0.2 + (L - 0.4) * i / n + 0.03, s.x0 + 0.2 + (L - 0.4) * (i + 1) / n - 0.03
+            K.pane(M, a, c, lo, hi, -0.03 if K.near else -FAR_STEP, 'pane', 0.05 + 0.25 * K.rnd.random())
+    b.box(M, s.x0 - 0.16, s.x0 + 0.16, -0.5, 0, 0, top + 0.1, TRIM, 'YZz')
+    if K.near:
+        b.box(M, s.x0, s.x1, -0.12, 0, top, top + 0.1, TRIM, 'YxX')
+
+
+def arts_entrance(K, M):
+    """Blue steel frame with the name, frosted window block and double doors (7/14)."""
+    b, y = K.b, -0.03 if K.near else -FAR_STEP
+    b.quad(M, [(1.2, y / 2, 0), (6.6, y / 2, 0), (6.6, y / 2, 3.3), (1.2, y / 2, 3.3)], TRIM)
+    for a, c, lo, hi in ((1.3, 1.75, 0.15, 1.2), (1.3, 1.75, 1.6, 2.6), (3.05, 3.5, 0.15, 1.2), (3.05, 3.5, 1.6, 2.6), (1.85, 2.95, 0.5, 2.5), (1.3, 3.5, 2.75, 3.2),
+                         (4.05, 4.4, 0.1, 2.4), (4.5, 5.4, 0.3, 2.3), (5.5, 6.4, 0.3, 2.3), (4.05, 6.4, 2.6, 3.2)):
+        K.pane(M, a, c, lo, hi, y if K.near else 2 * y, 'glass' if a < 3.6 else 'pane', 0.06)
+    b.box(M, 3.6, 3.95, -0.12, 0, 0, 3.4, BLUE_STEEL, 'Yz')
+    b.box(M, 0.2, 9.6, -1.45, -1.3, 2.75, 3.1, BLUE_STEEL)
+    for x in (0.3, 6.6, 9.5):
+        b.box(M, x - 0.08, x + 0.08, -1.45, -1.3, 0, 2.75, BLUE_STEEL, 'zZ')
+        b.box(M, x - 0.06, x + 0.06, -1.3, 0, 2.8, 3.0, BLUE_STEEL, 'yY')
+    if K.near:
+        sign(K, M @ at(4.6, -1.42, 2.83), 'SORENSON VISUAL ARTS CENTER', 0.19, TRIM, 0.22)
+    K.lights.append((tuple(M @ Vector((4.6, -1.8, 2.4))), 0.5, 2.6))
+
+
+def trim_hall(K, f):
+    t, box = turned(324.0, 108.2, 4.26)   # x along the south wall, y north; the map outline is square in this frame
+    dark, hall = shade(BRICK, 0.72), shade(BRICK, 0.78)
+    strips = lambda sill=1.3, h=1.7, w=4.0, bay=6.6: punched([sill], w, h, bay, 1.2, 4, 2, lintel=shade(hall, 0.75))
+    roof = lambda o=0.3: flat(PAL['coping'], o, PAL['roofFlat'], 0.35, 0.05)
+    plain_hall = plain(color=hall)
+
+    # main hall: low blocks to the west, the dining hall behind them, kitchen and loading dock to the south
+    K.add(box(0, 9.5, 14, 33.6), 4.7, strips(), {0: plain_hall, 1: plain_hall}, roof=flat(TRIM, 0.5, PAL['roofFlat'], 0.35, 0.05), color=hall, base=False)
+    arts = lambda K, s: brick_wall(K, s, color=hall)
+    K.add(box(0, 22.9, 0, 14), 5.4, strips(), {3: arts}, roof=roof(), color=hall, base=False, doors={0: [dict(x=15.5, w=1.8, h=2.4, color=ALU)]})
+    K.add([t(9.5, 14), t(22.9, 14), t(22.9, 9.6), t(41.65, 9.6), t(41.65, 35.4), t(25, 35.4), t(25, 33.6), t(9.5, 33.6)], 7.0, plain_hall, {6: strips(1.3, 1.9, 3.2, 5.2)}, roof=roof(), color=hall, base=False,
+          doors={6: [dict(x=1.9, w=2.0, h=2.5, canopy=TRIM, cd=1.2)]})
+    K.add(box(22.9, 41.6, -4.2, 9.6), 5.8, strips(), {1: punched([1.0], 2.2, 3.4, 4.2, 0.9, 3, 5)}, roof=roof(), color=hall, base=False)
+    K.add(box(22.85, 28.3, -10.5, -4.2), 3.7, ribbed(shade(IRON, 1.8), 1.1, hall), roof=flat(IRON, 0.35, shade(IRON, 1.5), 0.1), base=False)
+    # the bow
+    arc = [(43.7 + 2.2 * (1 - (2 * i / 11 - 1) ** 2), 9.7 + 25.7 * i / 11) for i in range(12)]
+    K.add([t(41.6, 9.7), *(t(*p) for p in arc), t(41.6, 35.4)], 5.9, bow, roof=flat(TRIM, 0.3, PAL['roofFlat'], 0.25, 0.12), color=TRIM, base=False)
+    # pub wing: middle part and the lower pub itself
+    arched = lambda xs, w, sill, spring, rise, square=(): lambda K, s: arches(K, s, [x for x in xs if s.x0 < x < s.x1], w, sill, spring, rise, square)
+    K.add(box(25, 41.7, 35.4, 45), 6.1, plain(), {1: arched((2.6, 6.8), 2.5, 0.2, 3.3, 0.6)}, roof=roof())
+    n = 16.7   # north wall: x runs from the bay (east) to the entrance
+    K.add(box(25, 41.7, 45, 53.87), 5.5, plain(), {1: arched((2.4, 6.0), 2.5, 0.2, 3.3, 0.6), 2: arched((n - 9.9, n - 6.2), 2.9, 0.35, 3.4, 0.75, (n - 2.6,))}, roof=roof())
+    low = box(19.6, 25, 39.2, 49.5)
+    K.add(low, 3.35, plain(), {2: roger_sign}, roof=both(roof(0.22), picket))
+    porch = box(21.9, 25, 49.5, 53.6)
+    K.add(porch, 3.95, pub_porch, roof=crown(), color=TRIM)
+    c, R = (360.9, 164.2), 3.3   # partly outside the map outline
+    octo = ring(*c, R, 8, math.pi / 8 + math.radians(4.1))
+    K.add(octo, 4.75, pub_bay, roof=crown())
+    K.solids += [(low, 4.3), (porch, 3.9), (octo, 4.7)]
+
+    def extra():
+        W = kit.frame(*K.local([t(0, 14), t(0, 0)]))
+        arts_entrance(K, W)
+        machines = [(35.4, 31.3, 1.1, 2.6, 7.0, 1.9), (35.6, 15.6, 1.1, 2.6, 7.0, 1.9), (25.0, 18.6, 1.0, 1.2, 7.0, 1.3), (12.9, 21.6, 0.5, 0.5, 7.0, 0.9), (12.6, 31.9, 0.6, 0.5, 7.0, 0.8),
+                    (4.2, 28.4, 0.6, 0.9, 4.7, 1.0), (4.9, 24.0, 0.6, 0.8, 4.7, 1.2), (12.8, 9.4, 0.8, 0.6, 5.4, 1.0), (15, 7.5, 0.7, 0.7, 5.4, 1.3), (11.2, 4.0, 0.5, 0.8, 5.4, 1.1), (18.5, 3.6, 0.8, 0.9, 5.4, 1.3), (4.4, 3.8, 0.5, 0.8, 5.4, 1.1), (18.6, 9.2, 0.6, 0.6, 5.4, 0.9),
+                    (36.2, 2.6, 0.7, 0.9, 5.8, 1.0), (29.5, 43.2, 1.7, 0.6, 6.1, 1.3), (34.0, 39.6, 0.8, 1.4, 6.1, 1.5), (28.8, 37.0, 0.4, 0.5, 6.1, 0.9), (30.0, 49.4, 0.4, 0.4, 5.5, 0.5)]
+        for x, y, a, d, z, h in machines:
+            p = K.local([t(x, y)])[0]
+            R = at(*p, z - 0.37) @ Matrix.Rotation(math.radians(4.26), 4, 'Z')
+            unit(K, R, a, d, h)
+            if d > 2 and K.near:  # fans on the two large ones
+                for i in (-1, 1):
+                    for j in (-1.0, 0.4):
+                        K.b.revolve(R @ at(i * 0.5, j + 0.9, h), [(0.42, 0), (0.42, 0.12), (0.36, 0.12), (0.0, 0.05)], IRON, 10)
+    K.extra = extra
+
+
+def arches(K, s, xs, w, sill, spring, rise, square):
+    sq = [x for x in square if s.x0 < x < s.x1]
+    brick_wall(K, s, [(x - w / 2, x + w / 2, sill, spring + rise, False) for x in xs] + [(x - 1.05, x + 1.05, sill, spring + 0.2, False) for x in sq], jambs=False)
+    for x in xs:
+        segment(K, s, x, w, sill, spring, rise, s.color, 0.05 + 0.3 * K.rnd.random())
+    for x in sq:  # square-headed one by the entrance
+        y = RECESS_W if K.near else -FAR_STEP
+        panel(K, s.M, x - 1.05, x + 1.05, sill, spring + 0.2, TRIM, RECESS_W) if K.near else K.b.quad(s.M, [(x - 1.05, y, sill), (x + 1.05, y, sill), (x + 1.05, y, spring + 0.2), (x - 1.05, y, spring + 0.2)], TRIM)
+        for a in (-0.98, 0.06):
+            grid(K, s.M, x + a, x + a + 0.92, sill + 0.6, 2.5, 3, 4, y - 0.01 if K.near else 0, 0.1)
+            grid(K, s.M, x + a, x + a + 0.92, 2.65, spring + 0.1, 3, 2, y - 0.01 if K.near else 0, 0.1)
+    for z in (s.z1 - 0.75, s.z1 - 0.55) if K.near else ():  # projecting courses, 7/05
+        band(K, s, z, 0.07, shade(s.color, 0.8), 0.03)
+
+
+def roger_sign(K, s):
+    """Low wing beside the entrance: brick with the grey board of 7/02."""
+    brick_wall(K, s)
+    if s.x1 - s.x0 < 2.0:
+        return
+    m = s.x1 - 1.35   # clear of the vestibule
+    y = 0.0 if K.near else -FAR_STEP
+    grey = tint('5b5e63')
+    K.b.box(s.M, m - 1.05, m + 1.05, y - 0.07, y, 1.25, 3.0, grey, 'Y')
+    if K.near:
+        M = s.M @ at(m, -0.03)
+        for e in (-1, 1):  # moustache
+            K.b.quad(M, [(0, -0.05, 2.62), (e * 0.36, -0.05, 2.5), (e * 0.62, -0.05, 2.62), (e * 0.3, -0.05, 2.84)][::e], TRIM)
+        sign(K, M @ at(0, 0, 2.08), "ROGER'S", 0.3, TRIM)
+        sign(K, M @ at(0, 0, 1.78), 'PUB &', 0.17, TRIM)
+        sign(K, M @ at(0, 0, 1.48), 'GRILLE', 0.17, TRIM)
+
+
+def picket(K, v, runs, dz):
+    """Black rail round the deck on the low wing."""
+    if not K.near:
+        return
+    for pts, _ in runs:
+        for p, q in zip(pts, pts[1:]):
+            M, L = kit.frame(p, q), math.dist(p, q)
+            for z in (0.12, 0.85):
+                K.b.box(M, 0, L, 0.08, 0.12, v.h + z - 0.02, v.h + z + 0.02, IRON, 'xX')
+            for i in range(round(L / 0.2) + 1):
+                x = i * L / round(L / 0.2)
+                K.b.quad(M, [(x - 0.012, 0.1, v.h), (x + 0.012, 0.1, v.h), (x + 0.012, 0.1, v.h + 0.85), (x - 0.012, 0.1, v.h + 0.85)], IRON)
+
+
+# ---------------------------------------------------------------------------
 # id: (file name, builder, label height, basis, difference from campus-meta.json)
 
 BUILDINGS = {
@@ -751,7 +1337,9 @@ BUILDINGS = {
     42650789: ('pietz', pietz, 12.6, 'photos', 'dark brown brick, flat roof'),
     42650790: ('van-winkle', van_winkle, 12.5, 'photos', 'gabled roofs, white bays, tan bands'),
     42650799: ('central-services', central_services, 7.1, 'provisional', 'low pitched roof on the map drawing'),
-    217052446: ('longfellow', longfellow, 10.0, 'provisional', 'pale pitched halls on the map drawing'),
+    42650796: ('glavin-family-chapel', chapel, round(CHAPEL_H, 2), 'photos', 'glass on two sides, curved lobby'),
+    42650798: ('trim-dining-hall', trim_hall, 7.0, 'photos (pub), aerial (main hall, provisional)', 'main hall is low and flat, not a tall arched hall'),
+    217052446: ('longfellow', longfellow, 9.0, 'provisional', 'pale ribbed-metal sheds, not stone; low gable roofs'),
     217052388: ('skating-center', skating, 10.8, 'photos (front), map drawing (rest)', 'white metal over brick, green trim, gable roof'),
     42650806: ('upper-deck', parking_deck, 4.5, 'provisional', ''),
     1044516965: ('rink-annex', rink_annex, 4.2, 'provisional', ''),
@@ -801,7 +1389,7 @@ def build(way, blend=False):
     for near in (True, False):
         K = Building(slug if near else f'{slug}-far', origin, near)
         make(K, f)
-        if way not in (217052367, 217052474, 42650806):
+        if way not in (217052367, 217052474, 42650806, 42650796, 42650798):
             auto_doors(K, footway_ends())
         K.finish()
         for name in ('extra', 'dorm'):

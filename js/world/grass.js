@@ -85,7 +85,8 @@ export function buildGrass(campus, collision) {
         float isLeaf = step(r1, 0.028);
         float d = distance(root, cameraPosition);
         float reach = iTuft.z < ${SPARSE} ? ${RADIUS.toFixed(1)} : mix(${RADIUS.toFixed(1)}, ${FULL.toFixed(1)}, (iTuft.z - ${SPARSE}) / ${(1 - SPARSE).toFixed(2)});
-        float size = (1.0 - smoothstep(reach * 0.72, reach, d)) * step(0.8, texture2D(uGMask, gUv(map)).r);
+        // the mask runs from 1 (lawn) to 0 (paving): each tuft stops at its own value, so the edge of a walk is ragged
+        float size = (1.0 - smoothstep(reach * 0.72, reach, d)) * step(mix(0.12, 0.8, r2), texture2D(uGMask, gUv(map)).r);
         size *= mix(step(land.g * 0.6, r2), aFirst, isLeaf); // thin grass under the woods; a fallen leaf is a single blade
         float a = iTuft.w * 6.2832, c = cos(a), sn = sin(a);
         float wide = 1.0 + 1.3 * d / ${RADIUS.toFixed(1)}; // keeps far blades about a pixel wide
@@ -97,7 +98,8 @@ export function buildGrass(campus, collision) {
         vec3 transformed = vec3(iTuft.x, 0.0, iTuft.y) + p;
         vec3 blade = grassColor(map, land) * mix(0.86, 1.22 + 0.32 * r2, aTip);
         vTint = mix(blade, uLeaves[int(r2 * 2.999)], isLeaf);
-        vGlow = lampLight(vTint, land.b);`);
+        float backlight = max(0.0, dot(normalize(root - cameraPosition), uSunDir));
+        vGlow = lampLight(vTint, land.b) + vTint * (0.22 * backlight * backlight * aTip * uSunUp);`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying vec3 vGlow;')
       .replace('#include <color_fragment>', 'diffuseColor.rgb = vTint;')

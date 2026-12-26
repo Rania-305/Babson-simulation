@@ -2,7 +2,7 @@
 // plain map-space geometry (meters, x = east, y = north).
 import { project } from '../config.js';
 import { bbox, distToPolygon, distToSegment, pointInPolygon, polygonArea, polygonCentroid, ensureCCW } from './geom.js';
-import { addStairs, surveyStairs } from './stairs.js';
+import { surveyStairs } from './stairs.js';
 import { loadSurvey } from './survey.js';
 import { buildTerrain } from './terrain.js';
 
@@ -200,9 +200,8 @@ export async function loadCampus(onProgress = () => {}) {
   // The Globe stands on level ground too. Leveling also sets `base`, the ground floor's height, on each of these.
   const globe = meta.globe && { ...meta.globe };
   if (globe) globe.pts = roads.find((r) => r.highway === 'pedestrian' && r.pts.length > 3 && pointInPolygon(globe.x, globe.y, r.pts))?.pts ?? [globe];
-  const walks = surveyStairs(roads, survey, globe);
-  const terrain = buildTerrain(elevation, globe ? [...buildings, globe] : buildings, walks);
-  const ways = addStairs(walks, terrain, buildings);
+  const ways = surveyStairs(roads, survey, globe);
+  const terrain = buildTerrain(elevation, globe ? [...buildings, globe] : buildings, ways);
   areas.push(...stallStrips(survey, ways, areas, buildings));
 
   // world bounds: everything we have data for, trimmed to a sensible play area

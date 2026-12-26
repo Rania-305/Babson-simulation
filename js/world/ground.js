@@ -88,6 +88,7 @@ export function groundField(campus) {
   const maskTex = tex(mask, m.w, m.h, THREE.RedFormat), landTex = tex(land, lawn.w, lawn.h, THREE.RGBAFormat);
   f = {
     uniforms: {
+      uSunDir: daylight.sunDir, uSunUp: daylight.sunUp, uHorizon: daylight.horizon,
       ...campus.terrain.uniforms,
       uGMask: { value: maskTex }, uGLand: { value: landTex },
       uGRect: { value: new THREE.Vector4(b.minX, b.minY, w, h) },
@@ -120,6 +121,8 @@ export function groundField(campus) {
 
 // map = vec2(x east, y north) in meters
 export const FIELD_GLSL = /* glsl */ `${TERRAIN_GLSL}
+uniform vec3 uSunDir, uHorizon;
+uniform float uSunUp;
 uniform sampler2D uGMask; uniform sampler2D uGLand; uniform vec4 uGRect; uniform float uGTime; uniform float uLampGlow; uniform vec3 uLampColor;
 float gHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float gNoise(vec2 p) {
@@ -166,20 +169,28 @@ function groundMaterial(field, colorGLSL, layer, extra = {}) {
         float fine = 1.0 - smoothstep(18.0, 60.0, length(vViewPosition)); // small detail fades out before it can shimmer
         ${colorGLSL}`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += lampLight(diffuseColor.rgb, land.b);');
+    if ([GLSL_ASPHALT, GLSL_PAVER, GLSL_CONCRETE].includes(colorGLSL)) {
+      s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
+        vec3 eye = normalize(vViewPosition);
+        float grazing = 1.0 - clamp(abs(dot(normal, eye)), 0.0, 1.0);
+        float sheen = grazing * grazing * grazing;
+        outgoingLight += uHorizon * sheen * 0.046 * (0.6 + 0.4 * land.r);
+        #include <opaque_fragment>`);
+    }
   };
   mat.customProgramCacheKey = () => 'ground:' + colorGLSL;
   return mat;
 }
 
-// The mask runs from 1 (open grass) to 0 (paved) just outside every edge: a dark, trodden rim there sets the grass off.
+// The mask runs from 1 (open grass) to 0 (paved) just outside every edge: a slightly darker rim there settles the edge into the lawn.
 const GLSL_BASE = `diffuseColor.rgb = grassColor(map, land); diffuseColor.rgb *= 1.0 - 0.10 * fine * gNoise(map * vec2(6.0, 4.0));
   vec2 muv = gUv(map), min01 = step(abs(muv - 0.5), vec2(0.5));
-  diffuseColor.rgb *= 1.0 - 0.34 * min01.x * min01.y * (1.0 - smoothstep(0.45, 0.8, texture2D(uGMask, muv).r));`;
+  diffuseColor.rgb *= 1.0 - 0.16 * min01.x * min01.y * (1.0 - smoothstep(0.45, 0.8, texture2D(uGMask, muv).r));`;
 // Concrete slabs, 1.5 m long, with a sawn joint across the walk. A joint narrower than a pixel gets fainter instead of flickering.
 const GLSL_CONCRETE = `float sl = vWalk.x / 1.5, px = max(fwidth(vWalk.x), 0.001), seen = 1.0 - smoothstep(0.3, 1.1, px);
-  float joint = (1.0 - smoothstep(0.025, 0.025 + px, abs(fract(sl + 0.5) - 0.5) * 1.5)) * min(1.0, 0.07 / px);
+  float joint = (1.0 - smoothstep(0.012, 0.012 + px, abs(fract(sl + 0.5) - 0.5) * 1.5)) * min(1.0, 0.04 / px);
   diffuseColor.rgb *= 0.95 + 0.08 * gNoise(map / 3.1) + fine * 0.07 * (gNoise(map * 7.0) - 0.5);
-  diffuseColor.rgb *= 1.0 + seen * (0.13 * (gHash(vec2(floor(sl), vWalk.y)) - 0.5) - 0.5 * joint);`;
+  diffuseColor.rgb *= 1.0 + seen * (0.07 * (gHash(vec2(floor(sl), vWalk.y)) - 0.5) - 0.3 * joint);`;
 // vWalk.y darkens risers and sides so the treads stand out in any light
 const GLSL_STEPS = 'diffuseColor.rgb *= vWalk.y * (0.97 + 0.08 * gNoise(map / 2.0) + fine * 0.07 * (gNoise(map * 7.0) - 0.5));';
 const GLSL_KERB = 'diffuseColor.rgb *= 0.92 + 0.12 * gNoise(map / 1.7) + fine * 0.16 * (gNoise(map * 9.0) - 0.5);';
@@ -266,7 +277,9 @@ export function buildGround(campus) {
   // brushed steel at the quad and the Globe (Building-refs/photos/53/06, 16/11), black iron elsewhere (25/06, 51/03)
   for (const [rails, color] of [[paved.rails, PALETTE.shutter], [paved.steel, 0xc9c8c2]]) {
     if (!rails.length) continue;
-    const m = new THREE.Mesh(mergeGeometries(rails), new THREE.MeshLambertMaterial({ color }));
+    const m = new THREE.Mesh(mergeGeometries(rails), new THREE.MeshPhysicalMaterial({
+      color, roughness: 0.38, metalness: 0.3, clearcoat: 0.28, clearcoatRoughness: 0.22,
+    }));
     m.castShadow = m.receiveShadow = true; m.name = 'handrails';
     group.add(m);
   }

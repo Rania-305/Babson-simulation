@@ -267,10 +267,251 @@ function philippines(g) {
   for (const [x, y] of [[9, 15.6], [86, 60], [9, 104.4]]) star(g, gold, x, y, 6.5, Math.atan2(y - 60, x - cx));
 }
 
+// A disc of radius R with a second one (radius r, dx nearer the fly) cut out of it.
+function crescent(g, color, x, y, R, dx, r) {
+  const a = Math.acos((R * R - r * r + dx * dx) / (2 * dx * R)), b = Math.acos((R * R - r * r - dx * dx) / (2 * dx * r));
+  g.fillStyle = color;
+  g.beginPath();
+  g.arc(x, y, R, a, TAU - a);
+  g.arc(x + dx, y, r, TAU - b, b, true);
+  g.fill();
+}
+
+// Five-pointed star drawn as one interlaced line.
+function pentagram(g, color, width, x, y, r) {
+  g.strokeStyle = color;
+  g.lineWidth = width;
+  g.beginPath();
+  for (let i = 0; i < 5; i++) g.lineTo(x + r * Math.cos(UP + i * TAU * 0.4), y + r * Math.sin(UP + i * TAU * 0.4));
+  g.closePath();
+  g.stroke();
+}
+
+// Off-center crosses on one color, each [color, center x, upright's width, bar's height].
+const nordic = (ground, ...crosses) => g => {
+  fill(g, ground);
+  for (const [color, x, w, h] of crosses) { rect(g, color, x - w / 2, 0, w, 120); rect(g, color, 0, 60 - h / 2, 180, h); }
+};
+
+function spain(g) {
+  const red = '#aa151b';
+  stripes(g, [red, '#f1bf00', red], { weights: [1, 2, 1] });
+  for (const x of [40, 67]) { rect(g, '#d9d9d9', x, 52, 4, 24); rect(g, red, x - 1, 62, 6, 3); } // pillars
+  poly(g, red, [47, 50], [64, 50], [64, 70], [55.5, 77], [47, 70]);
+  rect(g, '#ffffff', 55.5, 51.5, 7, 10);
+  rect(g, '#f1bf00', 48.5, 63, 7, 7);
+  poly(g, '#c8860a', [47, 48], [45, 41], [51, 44], [55.5, 38], [60, 44], [66, 41], [64, 48]);
+}
+
+function portugal(g) {
+  fill(g, '#da291c');
+  rect(g, '#046a38', 0, 0, 72, 120);
+  g.strokeStyle = '#ffe900';
+  g.lineWidth = 4;
+  for (const [rx, ry] of [[25, 25], [25, 9], [9, 25]]) { g.beginPath(); g.ellipse(72, 60, rx, ry, 0, 0, TAU); g.stroke(); }
+  poly(g, '#da291c', [57, 44], [87, 44], [87, 66], [72, 79], [57, 66]);
+  poly(g, '#ffffff', [62, 49], [82, 49], [82, 64], [72, 73], [62, 64]);
+  for (const [x, y] of [[72, 53], [66, 59], [72, 59], [78, 59], [72, 66]]) disc(g, '#002d72', x, y, 2.2);
+}
+
+function chile(g) {
+  stripes(g, ['#ffffff', '#da291c']);
+  rect(g, '#0032a0', 0, 0, 60, 60);
+  star(g, '#ffffff', 30, 31, 16);
+}
+
+function venezuela(g) {
+  stripes(g, ['#ffcc00', '#00247d', '#cf142b']);
+  for (let i = 0; i < 8; i++) {
+    const a = (200 + 20 * i) * Math.PI / 180;
+    star(g, '#ffffff', 90 + 29 * Math.cos(a), 81 + 29 * Math.sin(a), 4.6, a);
+  }
+}
+
+function panama(g) {
+  const red = '#da121a', blue = '#072357';
+  fill(g, '#ffffff');
+  rect(g, red, 90, 0, 90, 60);
+  rect(g, blue, 0, 60, 90, 60);
+  star(g, blue, 45, 32, 17);
+  star(g, red, 135, 92, 17);
+}
+
+function cuba(g) {
+  stripes(g, ['#002a8f', '#ffffff', '#002a8f', '#ffffff', '#002a8f']);
+  poly(g, '#cb1515', [0, 0], [104, 60], [0, 120]);
+  star(g, '#ffffff', 35, 60, 20);
+}
+
+function stLucia(g) {
+  fill(g, '#66ccff');
+  poly(g, '#ffffff', [90, 10], [131, 110], [49, 110]);
+  poly(g, '#000000', [90, 23], [125, 110], [55, 110]);
+  poly(g, '#fcd116', [90, 60], [131, 110], [49, 110]);
+}
+
+function mexico(g) {
+  stripes(g, ['#006341', '#ffffff', '#c8102e'], upright);
+  const brown = '#7a4a21';
+  g.strokeStyle = '#4c7a34'; // wreath
+  g.lineWidth = 3.5;
+  g.beginPath();
+  g.arc(90, 60, 20, 0.15 * Math.PI, 0.85 * Math.PI);
+  g.stroke();
+  poly(g, brown, [84, 48], [89, 41], [95, 43], [97, 50], [104, 44], [108, 56], [101, 68], [92, 72], [84, 66], [76, 70], [73, 58], [79, 50], [84, 56]);
+  line(g, '#4c7a34', 2.4, [79, 46], [84, 43], [80, 39], [86, 37]); // snake
+  poly(g, '#3f8f7f', [80, 74], [100, 74], [96, 79], [84, 79]);
+}
+
+function ethiopia(g) {
+  stripes(g, ['#078930', '#fcdd09', '#da121a']);
+  disc(g, '#0f47af', 90, 60, 32);
+  pentagram(g, '#fcdd09', 2.6, 90, 61, 25);
+}
+
+function tunisia(g) {
+  fill(g, '#e70013');
+  disc(g, '#ffffff', 90, 60, 30);
+  crescent(g, '#e70013', 90, 60, 22, 6, 18);
+  star(g, '#e70013', 97, 60, 12, Math.PI);
+}
+
+function algeria(g) {
+  stripes(g, ['#006233', '#ffffff'], upright);
+  crescent(g, '#d21034', 90, 60, 30, 7.5, 24);
+  star(g, '#d21034', 103, 60, 14, Math.PI);
+}
+
+function tanzania(g) {
+  fill(g, '#00a3dd');
+  poly(g, '#1eb53a', [0, 0], [180, 0], [0, 120]);
+  line(g, '#fcd116', 47, [-36, 144], [216, -24]);
+  line(g, '#000000', 34, [-36, 144], [216, -24]);
+}
+
+function singapore(g) {
+  stripes(g, ['#ee2536', '#ffffff']);
+  crescent(g, '#ffffff', 36, 30, 21, 9, 21);
+  for (let i = 0; i < 5; i++) star(g, '#ffffff', 55 + 10.5 * Math.cos(UP + i * TAU / 5), 30 + 10.5 * Math.sin(UP + i * TAU / 5), 4.4);
+}
+
+function malaysia(g) {
+  stripes(g, Array.from({ length: 14 }, (_, i) => i % 2 ? '#ffffff' : '#cc0001'));
+  rect(g, '#010066', 0, 0, 90, 120 * 8 / 14);
+  crescent(g, '#ffcc00', 36, 34.3, 25, 8, 21);
+  star(g, '#ffcc00', 58, 34.3, 17, UP, 14, 0.55);
+}
+
+function qatar(g) {
+  fill(g, '#8a1538');
+  // Nine points along the edge of the white band.
+  const teeth = Array.from({ length: 19 }, (_, i) => [i % 2 ? 66 : 48, i * 120 / 18]);
+  poly(g, '#ffffff', [0, 0], ...teeth, [0, 120]);
+}
+
+function jordan(g) {
+  stripes(g, ['#000000', '#ffffff', '#007a3d']);
+  poly(g, '#ce1126', [0, 0], [90, 60], [0, 120]);
+  star(g, '#ffffff', 30, 60, 9, UP, 7, 0.45);
+}
+
+// Blue ensign: the Union Jack in the upper hoist quarter.
+function ensign(g, blue) {
+  fill(g, blue);
+  g.save();
+  g.beginPath();
+  g.rect(0, 0, 90, 60);
+  g.clip();
+  g.scale(0.5, 0.5);
+  uk(g);
+  g.restore();
+}
+
+function australia(g) {
+  ensign(g, '#012169');
+  for (const [x, y, r] of [[45, 90, 18], [135, 100, 8.6], [113, 54, 8.6], [135, 20, 8.6], [155, 45, 8.6]]) star(g, '#ffffff', x, y, r, UP, 7, 0.45);
+  star(g, '#ffffff', 144, 65, 5);
+}
+
+function newZealand(g) {
+  ensign(g, '#012169');
+  for (const [x, y, r] of [[135, 24, 8], [153, 48, 7], [115, 54, 8], [135, 96, 9]]) {
+    star(g, '#ffffff', x, y, r + 3);
+    star(g, '#c8102e', x, y, r);
+  }
+}
+
+// The state arms, simplified: gold Algonquian figure and white star on a blue shield, arm and sword above, motto below.
+function massachusetts(g) {
+  const blue = '#1f4e9e', gold = '#e0a92e';
+  fill(g, '#ffffff');
+  g.fillStyle = blue;
+  g.beginPath();
+  g.moveTo(66, 30);
+  g.lineTo(114, 30);
+  g.bezierCurveTo(116, 62, 110, 80, 90, 92);
+  g.bezierCurveTo(70, 80, 64, 62, 66, 30);
+  g.fill();
+  disc(g, gold, 90, 41, 3.6);
+  poly(g, gold, [84, 46], [96, 46], [95, 57], [97, 69], [83, 69], [85, 57]);
+  line(g, gold, 3.4, [87, 68], [86, 82]);
+  line(g, gold, 3.4, [93, 68], [94, 82]);
+  line(g, gold, 2.6, [85, 48], [78, 55], [76, 60]); // arm with the bow
+  line(g, gold, 2.6, [95, 48], [102, 54], [101, 62]); // arm with the arrow, point down
+  line(g, gold, 1.4, [77, 40], [73, 50], [73, 66], [77, 76]);
+  line(g, gold, 1.4, [101, 54], [101, 74]);
+  star(g, '#ffffff', 106, 39, 4.6);
+  rect(g, blue, 78, 25, 24, 3.4); // wreath under the crest
+  line(g, gold, 4.4, [84, 24], [93, 20], [90, 13]);
+  line(g, '#8a8f98', 1.8, [76, 11], [106, 11]);
+  // Motto ribbon, curving up around the shield's point.
+  g.strokeStyle = blue;
+  g.lineWidth = 9;
+  g.beginPath();
+  g.moveTo(47, 66);
+  g.bezierCurveTo(54, 112, 126, 112, 133, 66);
+  g.stroke();
+  g.save();
+  g.strokeStyle = gold;
+  g.lineWidth = 2.6;
+  g.setLineDash([3, 1.8]); // too small to read, so dashes stand in for the letters
+  g.stroke();
+  g.restore();
+}
+
+// White with the college's green globe-and-B mark over its name (Building-refs/photos/16/04).
+function babson(g) {
+  const green = '#14534a';
+  fill(g, '#ffffff');
+  disc(g, green, 90, 40, 23);
+  g.save();
+  g.clip(); // still the disc's path
+  rect(g, '#ffffff', 66, 16, 22, 48);
+  g.strokeStyle = green;
+  g.lineWidth = 2;
+  for (const rx of [10, 22]) { // meridians
+    g.beginPath();
+    g.ellipse(90, 40, rx, 22, 0, 0, TAU);
+    g.stroke();
+  }
+  for (const y of [29, 40, 51]) line(g, green, 2, [66, y], [88, y]);
+  g.restore();
+  g.save();
+  g.textAlign = 'center';
+  g.textBaseline = 'alphabetic';
+  g.fillStyle = '#ffffff';
+  g.font = 'bold 36px Georgia, "Times New Roman", serif';
+  g.fillText('B', 97, 53);
+  g.fillStyle = '#22282b';
+  g.font = '36px Georgia, "Times New Roman", serif';
+  g.fillText('BABSON', 90, 99, 156);
+  g.restore();
+}
+
 const flat = (colors, opts) => g => stripes(g, colors, opts);
 const upright = { vertical: true };
 
-// The first four were asked for by name; the USA flies at the front.
+// The owner asked for the first four and the last two by name. flags.js decides which fly at the front.
 export const FLAGS = [
   ['usa', 'United States', usa],
   ['guyana', 'Guyana', guyana],
@@ -301,6 +542,52 @@ export const FLAGS = [
   ['sweden', 'Sweden', g => { fill(g, '#006aa7'); rect(g, '#fecc02', 56, 0, 24, 120); rect(g, '#fecc02', 0, 48, 180, 24); }],
   ['switzerland', 'Switzerland', g => { fill(g, '#da291c'); rect(g, '#ffffff', 78.75, 22.5, 22.5, 75); rect(g, '#ffffff', 52.5, 48.75, 75, 22.5); }],
   ['ukraine', 'Ukraine', flat(['#0057b7', '#ffd700'])],
+  ['ireland', 'Ireland', flat(['#169b62', '#ffffff', '#ff883e'], upright)],
+  ['belgium', 'Belgium', flat(['#000000', '#fdda24', '#ef3340'], upright)],
+  ['netherlands', 'Netherlands', flat(['#ae1c28', '#ffffff', '#21468b'])],
+  ['austria', 'Austria', flat(['#ef3340', '#ffffff', '#ef3340'])],
+  ['poland', 'Poland', flat(['#ffffff', '#dc143c'])],
+  ['denmark', 'Denmark', nordic('#c8102e', ['#ffffff', 68, 19, 17])],
+  ['norway', 'Norway', nordic('#ba0c2f', ['#ffffff', 65.5, 33, 30], ['#00205b', 65.5, 16.5, 15])],
+  ['finland', 'Finland', nordic('#ffffff', ['#002f6c', 65, 30, 32.7])],
+  ['iceland', 'Iceland', nordic('#02529c', ['#ffffff', 65, 29, 27], ['#dc1e35', 65, 14.5, 13.5])],
+  ['spain', 'Spain', spain],
+  ['portugal', 'Portugal', portugal],
+  ['estonia', 'Estonia', flat(['#0072ce', '#000000', '#ffffff'])],
+  ['czechia', 'Czechia', g => { stripes(g, ['#ffffff', '#d7141a']); poly(g, '#11457e', [0, 0], [90, 60], [0, 120]); }],
+  ['chile', 'Chile', chile],
+  ['peru', 'Peru', flat(['#d91023', '#ffffff', '#d91023'], upright)],
+  ['bolivia', 'Bolivia', flat(['#d52b1e', '#f9e300', '#007934'])],
+  ['venezuela', 'Venezuela', venezuela],
+  ['panama', 'Panama', panama],
+  ['costarica', 'Costa Rica', flat(['#002b7f', '#ffffff', '#ce1126', '#ffffff', '#002b7f'], { weights: [1, 1, 2, 1, 1] })],
+  ['cuba', 'Cuba', cuba],
+  ['bahamas', 'The Bahamas', g => { stripes(g, ['#00778b', '#ffc72c', '#00778b']); poly(g, '#000000', [0, 0], [104, 60], [0, 120]); }],
+  ['stlucia', 'Saint Lucia', stLucia],
+  ['suriname', 'Suriname', g => { stripes(g, ['#377e3f', '#ffffff', '#b40a2d', '#ffffff', '#377e3f'], { weights: [2, 1, 4, 1, 2] }); star(g, '#ecc81d', 90, 62, 23); }],
+  ['mexico', 'Mexico', mexico],
+  ['senegal', 'Senegal', g => { stripes(g, ['#00853f', '#fdef42', '#e31b23'], upright); star(g, '#00853f', 90, 62, 20); }],
+  ['cameroon', 'Cameroon', g => { stripes(g, ['#007a5e', '#ce1126', '#fcd116'], upright); star(g, '#fcd116', 90, 62, 18); }],
+  ['ethiopia', 'Ethiopia', ethiopia],
+  ['morocco', 'Morocco', g => { fill(g, '#c1272d'); pentagram(g, '#006233', 5, 90, 63, 29); }],
+  ['tunisia', 'Tunisia', tunisia],
+  ['algeria', 'Algeria', algeria],
+  ['botswana', 'Botswana', flat(['#75aadb', '#ffffff', '#000000', '#ffffff', '#75aadb'], { weights: [9, 1, 4, 1, 9] })],
+  ['tanzania', 'Tanzania', tanzania],
+  ['madagascar', 'Madagascar', g => { stripes(g, ['#fc3d32', '#007e3a']); rect(g, '#ffffff', 0, 0, 60, 120); }],
+  ['somalia', 'Somalia', g => { fill(g, '#4189dd'); star(g, '#ffffff', 90, 63, 29); }],
+  ['thailand', 'Thailand', flat(['#a51931', '#f4f5f8', '#2d2a4a', '#f4f5f8', '#a51931'], { weights: [1, 1, 2, 1, 1] })],
+  ['singapore', 'Singapore', singapore],
+  ['malaysia', 'Malaysia', malaysia],
+  ['laos', 'Laos', g => { stripes(g, ['#ce1126', '#002868', '#ce1126'], { weights: [1, 2, 1] }); disc(g, '#ffffff', 90, 60, 24); }],
+  ['qatar', 'Qatar', qatar],
+  ['uae', 'United Arab Emirates', g => { stripes(g, ['#00732f', '#ffffff', '#000000']); rect(g, '#ff0000', 0, 0, 45, 120); }],
+  ['kuwait', 'Kuwait', g => { stripes(g, ['#007a3d', '#ffffff', '#ce1126']); poly(g, '#000000', [0, 0], [45, 40], [45, 80], [0, 120]); }],
+  ['jordan', 'Jordan', jordan],
+  ['australia', 'Australia', australia],
+  ['newzealand', 'New Zealand', newZealand],
+  ['massachusetts', 'Massachusetts', massachusetts],
+  ['babson', 'Babson College', babson],
 ].map(([id, name, paint]) => ({
   id, name,
   draw(g, w, h) {

@@ -43,13 +43,14 @@ def inside(p, poly):
 class Volume:
     """pts: CCW outline in map metres. face: facade for all walls, faces: {edge index: facade}."""
 
-    def __init__(self, pts, h, face=None, faces=None, roof=None, z0=0.0, color=BRICK, base=True, doors=None, ghost=False):
+    def __init__(self, pts, h, face=None, faces=None, roof=None, z0=0.0, color=BRICK, base=True, doors=None, ghost=False, lining=True):
         self.pts = [tuple(p) for p in pts]
         if campus_data.area(self.pts) < 0:
             raise ValueError(f'volume outline is clockwise: {self.pts[:3]}')
         self.h, self.z0, self.face, self.faces, self.roof = h, z0, face, faces or {}, roof
         self.color, self.base, self.doors = color, base, doors or {}
         self.ghost = ghost  # drawn, but does not hide other walls
+        self.lining = lining  # False where recesses are deeper than the lining behind the glass
 
 
 class Wall:
@@ -69,6 +70,7 @@ class Building:
         self.b = kit.Builder(slug)
         self.rnd = random.Random(slug)
         self.volumes, self.lights, self.frames = [], [], []
+        self.solids = []  # (outline in map metres, height): parts outside the map footprint that stop the player
 
     def local(self, pts):
         return [(x - self.o[0], y - self.o[1]) for x, y in pts]
@@ -120,7 +122,7 @@ class Building:
             for w in ws:
                 f = v.faces.get(w.edge, v.face) or plain()
                 f(self, w)
-                if self.near:  # solid lining behind the glass, so sunlight does not cross the building
+                if self.near and v.lining:  # solid lining behind the glass, so sunlight does not cross the building
                     a, c, y = w.x0 + 0.06, w.x1 - 0.06, 0.3
                     q = [(a, y, w.z0), (c, y, w.z0), (c, y, w.z1 - 0.4), (a, y, w.z1 - 0.4)]
                     self.b.add(q, [[0, 1, 2], [0, 2, 3]], IRON, 'paint', w.M)
@@ -172,6 +174,8 @@ class Building:
         kit.reset()
         root = bpy.data.objects.new(self.slug, None)
         root.location = (*self.o, 0)
+        if self.solids:
+            root["solid"] = json.dumps([{"pts": [[round(c, 2) for c in p] for p in pts], "h": h} for pts, h in self.solids])
         bpy.context.scene.collection.objects.link(root)
         baker = Baker([b], self.lights, strength=0.72 if self.near else 0.4)
         whole = kit.refine
@@ -518,6 +522,9 @@ GLYPHS = {**kit.GLYPHS,
           'K': (0.7, [_L((0.085, 0), (0.085, 1)), _L((0.1, 0.4), (0.6, 1)), _L((0.28, 0.6), (0.62, 0))]),
           'T': (0.7, [_L((0.35, 0), (0.35, 1)), _L((0, 0.915), (0.7, 0.915))]),
           'P': (0.6, [_L((0.085, 0), (0.085, 1)), _L((0, 0.915), (0.33, 0.915)), _L((0, 0.44), (0.33, 0.44)), ('arc', 0.31, 0.68, 0.28, 0.32, -90, 90)]),
+          'V': (0.8, [_L((0.07, 1), (0.4, 0)), _L((0.73, 1), (0.4, 0))]),
+          "'": (0.17, [_L((0.085, 0.72), (0.085, 1))]),
+          '&': (0.8, [_L((0.2, 0.8), (0.72, 0)), ('arc', 0.33, 0.77, 0.21, 0.23, -20, 220), ('arc', 0.32, 0.27, 0.31, 0.27, 60, 330), _L((0.55, 0.12), (0.76, 0.45))]),
           '.': (0.17, [_L((0.085, 0), (0.085, 0.17))])}
 
 
@@ -610,7 +617,7 @@ def _quad4(K, v, corners):
     return [Vector((*p, 0)) for p in (K.local(corners) if corners else v.pts)]
 
 
-def gable(rise, over=0.4, color=PAL['slate'], corners=None, wall=None, fascia=TRIM, end_wall=True):
+def gable(rise, over=0.4, color=PAL['slate'], corners=None, wall=None, fascia=TRIM, end_wall=True, cap=True):
     """Gable roof over the quad a, b, c, d (ridge parallel to a-b)."""
     def r(K, v, runs, dz):
         a, b, c, d = _quad4(K, v, corners)
@@ -636,7 +643,8 @@ def gable(rise, over=0.4, color=PAL['slate'], corners=None, wall=None, fascia=TR
             for p, q in ((A, B), (C, D), (B, R1), (R1, C), (D, R0), (R0, A)):
                 e = side * over if (p, q) == (A, B) else -side * over if (p, q) == (C, D) else (-along if q in (R1, C) or p in (R1,) else along) * over
                 K.b.quad(None, [tuple(q - t), tuple(p - t), tuple(p - t + e), tuple(q - t + e)], fascia)
-            kit.ridge_cap(K.b, R0, R1)
+            if cap:
+                kit.ridge_cap(K.b, R0, R1)
         if end_wall:
             for p, q, R in ((b, c, R1), (d, a, R0)):
                 M = kit.frame(tuple(p[:2]), tuple(q[:2]))

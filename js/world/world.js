@@ -30,9 +30,8 @@ export function createRenderer(container, { pixel: pixelOptions } = {}) {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.info.autoReset = false; // count a whole frame, not just the last filter pass
-  renderer.domElement.style.imageRendering = 'pixelated';
   container.appendChild(renderer.domElement);
   const pixel = new PixelPipeline(renderer, pixelOptions);
 
@@ -53,8 +52,7 @@ export function createRenderer(container, { pixel: pixelOptions } = {}) {
     pixel.setSize(w, h);
     renderer.domElement.style.width = `${w / ratio}px`;
     renderer.domElement.style.height = `${h / ratio}px`;
-    // the low-res image can overhang the canvas by part of a block; cameras and labels use its full size
-    const cssW = (pixel.width * pixel.scale) / ratio, cssH = (pixel.height * pixel.scale) / ratio;
+    const cssW = w / ratio, cssH = h / ratio;
     labelRenderer.setSize(cssW, cssH);
     for (const fn of listeners) fn(cssW, cssH);
   };

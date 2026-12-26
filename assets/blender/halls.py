@@ -16,12 +16,30 @@ from assemble import BRICK, CLAPBOARD, CREAM, GREY, TAN, House, at, rect, wing
 from kit import GRANITE, IRON, PAL, TRIM, shade
 
 GREEN = PAL['babsonGreen']
-GRANITE_BLOCKS = ('brick', shade(TAN, 1.15), (0.3, 0.25))  # pale granite ashlar
 PLASTER = ('paint', TRIM, (1, 1))
 SMOOTH = ('paint', PAL['house'], (1, 1))
 SAGE = ('paint', tuple(0.62 * a + 0.38 * b for a, b in zip(PAL['cupola'], PAL['house'])), (1, 1))
 BROWN = tuple(0.12 * a + 0.88 * b for a, b in zip(PAL['brick'], PAL['shutter']))
 METAL = shade(PAL['aluminum'], 0.62)  # weathered zinc roofs
+
+
+def rgb(v):
+    """0xRRGGBB, as in PALETTE, for colors read off one photo."""
+    return tuple(campus_data._srgb_to_linear((v >> s & 255) / 255) for s in (16, 8, 0))
+
+
+WARM_SHINGLE = rgb(0x8c857b)  # 57/01
+GREY_SLATE = rgb(0x767d7c)  # 58/01, 70/01, 76/01
+GREEN_DOOR = rgb(0x1f3b30)  # 58/03
+PALE = rgb(0xd2cfc6)  # coping, 60/01
+MEMBRANE = rgb(0xdcddd9)  # white flat roofs, aerials 18 and 19
+STUCCO = ('paint', rgb(0xe2d9c0), (1, 1))  # 76/01
+TUDOR = rgb(0x2c2320)  # near-black brown trim, 70/01
+HUNTER = ('paint', rgb(0x5e6d5d), (1, 1))  # green end wall, 70/01
+DECK = rgb(0x474c52)  # aerial 11
+SEA_GREEN = rgb(0x86b09f)  # aerial 19
+CREAM_PAINT = rgb(0xe8dfc8)
+ANNEX = ('paint', CREAM_PAINT, (1, 1))
 
 
 # ---- roof profiles: half span incl. overhang -> [(v, rise)] ----------------
@@ -144,6 +162,15 @@ def column(b, M, h, r):
         b.revolve(M, [(r, 0), (r * 0.85, h)], TRIM, 6)
     else:
         kit.column(b, M, h, r)
+
+
+def slim_column(b, M, h, r):
+    """Porch column of a small house: a tenth of the triangles of kit.column."""
+    if b.far:
+        return column(b, M, h, r)
+    b.box(M, -r * 1.4, r * 1.4, -r * 1.4, r * 1.4, 0, 0.12, TRIM, 'z')
+    b.revolve(M, [(r * 1.2, 0.12), (r * 1.2, 0.2), (r, 0.24), (r * 0.84, h - 0.2), (r * 1.15, h - 0.12)], TRIM, 12)
+    b.box(M, -r * 1.3, r * 1.3, -r * 1.3, r * 1.3, h - 0.12, h, TRIM, 'Z')
 
 
 def unit(h, x, y, z, w=2.6, d=1.6, t=1.3):
@@ -354,13 +381,39 @@ def cruickshank(h):
         h.b.box(M, 1.0 + i * 1.3, 1.95 + i * 1.3, -0.12, -0.06, 3.7, 6.5 - i * 0.2, PAL[c], 'Y')
 
 
-def nichols(h):  # PROVISIONAL: map drawing only (brick, long low-pitched roof, one chimney)
-    Z = 5.6
-    w = h.win(w=1.3, h=1.9, cols=3, rows=4)
-    h.tier([(-24.8, 8.9), (0.4, 8.9), (0.4, 0), (24.8, 0), (24.8, 29.1), (-24.8, 29.1)], Z, rows=[(1.6, w)], bay=4.2, doors=[door(12.6, 0, 1.6, 2.3, head='flat')])
-    h.roof((-24.8, 24.8, 8.9, 29.1), Z + 0.02, gable(0.4))
-    h.roof((0.4, 24.8, 0, 19), Z + 0.02, gable(0.3), axis='y', ends=(True, False))
-    h.chimney(4.5, 14, Z + 1, Z + 5.4, 1.6, 1.0)
+def group_windows(h, p, q, z, items):
+    """Windows of different widths on one wall: items = [(metres from p, window key)]."""
+    M = kit.frame(p, q)
+    for x, key in items:
+        h.b.place(key, M @ at(x, 0, z))
+
+
+def nichols(h):
+    """One storey of brown-red brick under a white flat roof (photo 60/01, aerial 18). The two walls of the
+    entrance court are read off the photo; the others repeat its window groups and are PROVISIONAL."""
+    b, Z = h.b, 3.9
+    brick = ('brick', shade(BRICK[1], 0.78), (1, 1))
+    kw = dict(h=1.55, cols=3, rows=4, key=None, sill=TRIM)
+    three, four = h.win(w=3.2, leaves=(1, 1, 1), **kw), h.win(w=4.3, leaves=(1, 1, 1, 1), **kw)
+    body = [(-24.7, 8.95), (0.4, 8.95), (0.4, 0.05), (24.7, 0.05), (24.7, 29.0), (-24.7, 29.0)]
+    h.tier(body, Z, wall=brick, top='coping', trim=PALE, deck=MEMBRANE)
+    walls = list(zip(body, body[1:] + body[:1]))
+    for (p, q), items in zip(walls, ([(3.6, four), (10.1, four), (18.9, three)], [(5.0, three)], [(4.0, four), (12.15, three), (20.3, four)],
+                                     [(3.6 + 5.45 * i, three if i % 2 else four) for i in range(5)], [(4.2 + 6.83 * i, three if i % 2 else four) for i in range(7)],
+                                     [(3.4 + 6.6 * i, three if i % 2 else four) for i in range(3)])):
+        group_windows(h, p, q, 1.2, items)
+    # brick entrance block with a deep dark recess; it stands in the court, outside the footprint
+    c, y0 = -10.2, 6.4
+    porch = [(c - 1.7, y0), (c - 1.15, y0), (c - 1.15, y0 + 1.3), (c + 1.15, y0 + 1.3), (c + 1.15, y0), (c + 1.7, y0), (c + 1.7, 9.2), (c - 1.7, 9.2)]
+    h.tier(porch, 2.95, wall=brick, top=None, base=None, doors=[glass_door(c, y0 + 1.3, 1.5, 2.2)])
+    h.tier((c - 1.7, c + 1.7, y0, 9.2), 4.1, z0=2.95, wall=brick, top='coping', trim=IRON, deck=PAL['shingle'], light=0)
+    b.quad(None, [(c - 1.15, y0, 2.95), (c - 1.15, y0 + 1.3, 2.95), (c + 1.15, y0 + 1.3, 2.95), (c + 1.15, y0, 2.95)], IRON)
+    b.quad(kit.frame((c, y0 + 1.3), (c + 1, y0 + 1.3)), [(-1.15, -0.03, 2.4), (1.15, -0.03, 2.4), (1.15, -0.03, 2.95), (-1.15, -0.03, 2.95)], IRON)
+    b.quad(kit.frame((c, y0 + 1.3), (c + 1, y0 + 1.3)), [(-1.15, -0.02, 0), (1.15, -0.02, 0), (1.15, -0.02, 2.4), (-1.15, -0.02, 2.4)], IRON)
+    h.solids.append((rect(c - 1.7, c + 1.7, y0, 9.2), 4.1))
+    h.chimney(6.2, 9.6, Z - 0.3, 10.2, 1.35, 1.35)
+    for x, y in ((-9.4, 20.5), (9.0, 21.2), (11.0, 21.2), (17.0, 21.0)):
+        unit(h, x, y, Z - 0.4, 1.8, 1.3, 1.0)
 
 
 def westgate(h):  # PROVISIONAL: map drawing only (small brick house, gabled)
@@ -371,37 +424,6 @@ def westgate(h):  # PROVISIONAL: map drawing only (small brick house, gabled)
     h.tier((-7, 6.8, 6.9, 9.5), 3.2, rows=[(0.9, w)], bay=3.2)
     h.roof((-7, 6.8, 4.4, 9.5), 3.22, lambda W: [(-W, W * 0.9), (W, 0)], wall=None, over=0.45)
     h.chimney(-8.6, 3.5, Z + 1.5, Z + 4.3, 1.4, 0.9)
-
-
-def trim(h):
-    """Pub wing (north) from photos 7/01-13. The main hall is PROVISIONAL: only its flat roof
-    and bowed east wall are known from the map."""
-    big = h.win(w=2.5, h=3.3, cols=5, rows=6, top=0.55, key=None, sill=TRIM)
-    H = 6.6
-    main = h.nodes(2, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18)
-    h.tier(main, H, rows=[(0.9, big)], bay=5.2, top='coping', edges={3: None, 4: None, 5: None}, doors=[glass_door(-10.3, 44.1, 2.4, 2.7, TRIM, 1.6), glass_door(-22.8, 23.5, 2.4, 2.7, TRIM, 1.2)])
-    pub = (2.2, 19.0, 43.8, 64.4)
-    h.tier(pub, 5.6, rows=[(0.7, big)], bay=4.0, top='coping', edges={2: {'xs': (5.75, 8.7, 11.65)}}, belts=(5.0,),
-           doors=[(4.3, 64.4, pub_door, 1.9, 4.5)])
-    # white glazed bay on a brick base at the terrace corner; it stands partly outside the footprint
-    c, R = (18.2, 63.6), 3.3
-    octo = [(c[0] + R * math.cos(math.pi / 8 + k * math.pi / 4), c[1] + R * math.sin(math.pi / 8 + k * math.pi / 4)) for k in range(8)]
-    h.tier(octo, 0.8, top=None)
-    h.tier(octo, 4.9, z0=0.8, wall=PLASTER, rows=[(1.5, h.win(w=1.7, h=2.7, cols=4, rows=5, key=None, sill=TRIM))], bay=2.4, margin=0.2)
-    h.deck(octo, 4.93, PAL['shingle'])
-    h.solids.append((octo, 4.9))
-
-
-def pub_door(b, M):
-    b.box(M, -1.8, 1.8, -0.5, 0, 0, 3.9, TRIM, 'zY')
-    b.box(M, -2.1, 2.1, -0.9, 0, 3.9, 4.35, TRIM, 'Y')
-    G = M @ at(0, -0.52)
-    for x0, x1, z0, z1 in ((-1.4, -1.0, 0.3, 2.4), (-0.85, -0.06, 0.4, 2.4), (0.06, 0.85, 0.4, 2.4), (1.0, 1.4, 0.3, 2.4), (-1.4, 1.4, 2.65, 3.6)):
-        b.quad(G, [(x0, 0, z0), (x1, 0, z0), (x1, 0, z1), (x0, 0, z1)], PAL['window'], 'pane')
-        if not b.far:
-            for k in range(1, 4):
-                z = z0 + (z1 - z0) * k / 4
-                b.quad(G, [(x0, -0.02, z - 0.02), (x1, -0.02, z - 0.02), (x1, -0.02, z + 0.02), (x0, -0.02, z + 0.02)], TRIM)
 
 
 def knight(h):
@@ -509,61 +531,177 @@ def forest(h):
     h.tier(link, 3.2, wall=CLAPBOARD, top='coping')
 
 
-def forest_annex(h):  # PROVISIONAL: map drawing only (white, green metal roof, flat link)
-    w = h.win(w=1.05, h=1.6, cols=2, rows=4, key=None, sill=TRIM)
-    main = h.nodes(18, 19, 20, 0, 1, 2, 3, 16, 17)
-    h.tier(main, 4.4, wall=CLAPBOARD, rows=[(1.2, w)], bay=3.3, doors=[door(5.0, 0.4, head='flat')])
-    h.roof((-4.9, 14.6, 0.3, 8.0), 4.42, gable(0.55), wall=CLAPBOARD, color=shade(PAL['cupola'], 1.5), seam=True)
-    h.tier(h.nodes(3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16), 3.4, wall=CLAPBOARD, rows=[(1.0, w)], bay=3.6, top='coping')
+def metal_roof(h, F, r, z, run, pitch, color, over=0.45, deck=None):
+    """Standing-seam roof sloping up on all four sides to a flat deck (or to a ridge, if `run` reaches the middle)."""
+    x0, x1, y0, y1 = r[0] - over, r[1] + over, r[2] - over, r[3] + over
+    i = min(run + over, (x1 - x0) / 2, (y1 - y0) / 2)
+    t = z + i * pitch
+    g = lambda x, y, zz: tuple(F @ kit.Vector((x, y, zz)))
+    e, c = rect(x0, x1, y0, y1), rect(x0 + i, x1 - i, y0 + i, y1 - i)
+    for k in range(4):
+        n = (k + 1) % 4
+        q = [g(*e[k], z), g(*e[n], z), g(*c[n], t), g(*c[k], t)]
+        h.b.slope(q if math.dist(c[k], c[n]) > 0.01 else q[:3], color, seam=True)
+        h.b.quad(None, [g(*e[k], z - 0.22), g(*e[n], z - 0.22), g(*e[n], z), g(*e[k], z)], TRIM)
+    h.b.quad(F, [(x, y, z - 0.2) for x, y in e[::-1]], TRIM)  # soffit
+    if x1 - x0 - 2 * i > 0.1 and y1 - y0 - 2 * i > 0.1:
+        h.b.quad(F, [(x, y, t - 0.02) for x, y in c], (*(deck or PAL['roofFlat']), 0.94))
+    h.top = max(h.top, t)
 
 
-# ---- white and small buildings ---------------------------------------------
+def forest_annex(h):
+    """Low cream building under a sea-green metal roof with a taller east end (seen in a street panorama, notes/halls.md;
+    roof plan from aerial 19). Height of the east end, windows of the flat-roofed link and the door are PROVISIONAL."""
+    b = h.b
+    p, q, s = h.nodes(18, 19, 20)
+    F = kit.frame(p, q)  # along the front wall, which is not quite square to the rest
+    r = (0, math.dist(p, q), 0, (F.inverted() @ kit.Vector((*s, 0))).y)
+    P = lambda *q: [tuple((F @ kit.Vector((*p, 0)))[:2]) for p in rect(*q)]
+    x0, x1, y0, y1 = r[0] + 0.1, r[1] - 0.1, r[2] + 0.05, r[3] - 0.05
+    xe = x1 - 5.0  # west side of the taller end
+    pair = h.win(w=1.25, h=1.15, cols=1, rows=2, leaves=(1, 1), key=None, sill=TRIM)
+    door_at = tuple((F @ kit.Vector((x0 + 9.0, y0, 0)))[:2])
+    h.tier(P(x0, xe, y0, y1), 3.3, wall=ANNEX, rows=[(1.25, pair)], bay=2.9, margin=0.8, top=None, doors=[door(*door_at, head='flat')])
+    h.tier(P(xe, x1, y0, y1), 4.9, wall=ANNEX, rows=[(1.25, pair), (3.3, pair)], bay=2.4, margin=0.6, top=None)
+    metal_roof(h, F, (x0, xe + 0.4, y0, y1), 3.35, 2.4, 0.62, SEA_GREEN, deck=MEMBRANE)
+    metal_roof(h, F, (xe, x1, y0, y1), 4.95, 9, 0.55, SEA_GREEN)
+    # louvred vent with a metal cap on the ridge of the taller end
+    C = F @ at((xe + x1) / 2, (y0 + y1) / 2)
+    b.box(C, -0.6, 0.6, -0.6, 0.6, 6.0, 7.35, CREAM_PAINT, 'zZ')
+    for k in range(4):
+        S = C @ Matrix.Rotation(k * math.pi / 2, 4, 'Z')
+        b.quad(S, [(-0.4, -0.63, 6.7), (0.4, -0.63, 6.7), (0.4, -0.63, 7.2), (-0.4, -0.63, 7.2)], shade(SEA_GREEN, 0.45))
+        b.slope([tuple(S @ kit.Vector(p)) for p in ((-0.8, -0.8, 7.35), (0.8, -0.8, 7.35), (0, 0, 8.0))], SEA_GREEN)
+        b.quad(S, [(-0.8, -0.8, 7.25), (0.8, -0.8, 7.25), (0.8, -0.8, 7.35), (-0.8, -0.8, 7.35)], TRIM)
+    h.top = 8.0
+    link = h.nodes(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17)
+    h.tier(link, 3.2, wall=ANNEX, rows=[(1.2, pair)], bay=3.4, top='coping', deck=MEMBRANE)
 
-def millea(h):  # PROVISIONAL: map drawing only (white, gabled, two wings)
-    w = h.win(w=1.05, h=1.6, cols=2, rows=4, key=None, sill=TRIM)
-    rows = [(0.9, w), (3.6, w)]
-    h.tier([(-12.1, 1.45), (0.5, 1.45), (0.5, 0), (9.7, 0), (9.7, 15), (0.5, 15), (0.5, 10.9), (-12.1, 10.9)], 5.4, wall=CLAPBOARD, rows=rows, bay=3.0, doors=[door(2.4, 0, head='flat')])
-    r = h.roof((-12.1, 5, 1.45, 10.9), 5.42, gable(0.62), wall=CLAPBOARD, ends=(True, False))
-    s = h.roof((0.5, 9.7, 0, 15), 5.42, gable(0.62), axis='y', wall=CLAPBOARD)
-    for q, e in ((r, -1), (s, -1), (s, 1)):
-        h.gable_window(q, e, 5.42 + 0.7, w)
-    h.tier((9.6, 12.1, 4.5, 11.1), 3.0, wall=CLAPBOARD, rows=[(0.9, w)], bay=2.6)
-    h.deck(rect(9.6, 12.1, 4.5, 11.1), 3.04, PAL['shingle'])
+
+# ---- brick cottages under a gambrel ----------------------------------------
+
+def hooded_door(h, x, y, side=0, leaf=TRIM, post=TRIM, face=TRIM, roof=None, w=1.0, hw=1.05, depth=1.35, z=0.3, step=GRANITE, seam=False):
+    """Door on a stoop under a small gabled roof on two posts. side = quarter turns from the front wall (1 = right, 3 = left).
+    The stoop stands outside the footprint, so it becomes an obstacle of its own."""
+    _, _, inner, _, _ = door(0, 0, w, 2.1, head='flat', leaf=leaf, transom=0.05, case=0.12, step=False)
+    H, rise, W = z + 2.45, hw * 0.62, hw + 0.2
+
+    def make(b, M):
+        inner(b, M @ at(z=z - 0.12))
+        b.box(M, -hw, hw, -depth, 0, 0, z, step, 'zY')
+        b.box(M, -hw * 0.8, hw * 0.8, -depth - 0.35, -depth, 0, z / 2, step, 'zY')
+        for s in (-1, 1):
+            b.box(M @ at(s * (hw - 0.1), -depth + 0.1), -0.08, 0.08, -0.08, 0.08, z, H, post, 'zZ')
+            b.box(M, *sorted((s * (hw - 0.18), s * (hw - 0.02))), -depth + 0.02, 0, H, H + 0.2, post, 'YZ')
+            q = [(s * W, -depth - 0.2, H + 0.12), (s * W, 0, H + 0.12), (0, 0, H + 0.12 + rise), (0, -depth - 0.2, H + 0.12 + rise)]
+            b.slope([tuple(M @ kit.Vector(p)) for p in q[::s]], roof, seam=seam)
+            q = [(s * W, -depth - 0.2, H - 0.02), (0, -depth - 0.2, H - 0.02 + rise), (0, -depth - 0.2, H + 0.14 + rise), (s * W, -depth - 0.2, H + 0.14)]
+            b.quad(M, q[::-s], post)  # rake board
+        b.quad(M, [(-hw, -depth + 0.02, H), (hw, -depth + 0.02, H), (hw, -depth + 0.02, H + 0.2), (0, -depth + 0.02, H + 0.12 + rise), (-hw, -depth + 0.02, H + 0.2)], face)
+        b.quad(M, [(-hw, 0, H + 0.02), (hw, 0, H + 0.02), (hw, -depth, H + 0.02), (-hw, -depth, H + 0.02)], face)
+    R = at(x, y) @ Matrix.Rotation(side * math.pi / 2, 4, 'Z')
+    h.solids.append(([tuple((R @ kit.Vector((*p, 0)))[:2]) for p in rect(-hw, hw, -depth, 0)], H + rise))
+    return x, y, make, hw + 0.15, H + rise
 
 
-def post_office(h):  # PROVISIONAL: map drawing only (small, white, one storey)
-    w = h.win(w=1.1, h=1.6, cols=2, rows=4, key=None, sill=TRIM)
-    h.tier((-7.5, 7.5, 0, 9.5), 3.6, wall=CLAPBOARD, rows=[(1.0, w)], bay=2.9, doors=[door(0, 0, head='flat', leaf=GREEN)])
-    r = h.roof((-7.5, 7.5, 0, 9.5), 3.62, gable(0.55), wall=CLAPBOARD)
+def eaves(h, x0, x1, y0, y1, z, back=(0,)):
+    """White cornice along the front and the back wall that returns a little way round the corners.
+    back = x positions where the back cornice stops and starts again (start, end pairs for a wing)."""
+    prof = [(0, z - 0.5), (0.08, z - 0.48), (0.34, z - 0.12), (0.36, z + 0.03), (0, z + 0.05)] if h.far else \
+        [(0, z - 0.62), (0.05, z - 0.62), (0.05, z - 0.34), (0.1, z - 0.3), (0.3, z - 0.14), (0.36, z - 0.12), (0.36, z + 0.03), (0, z + 0.05)]
+    h.b.sweep([(x0, y0 + 0.55), (x0, y0), (x1, y0), (x1, y0 + 0.55)], prof, TRIM, False)
+    if len(back) == 2:
+        h.b.sweep([(x1, y1 - 0.55), (x1, y1), (back[1], y1)], prof, TRIM, False)
+        h.b.sweep([(back[0], y1), (x0, y1), (x0, y1 - 0.55)], prof, TRIM, False)
+    else:
+        h.b.sweep([(x1, y1 - 0.55), (x1, y1), (x0, y1), (x0, y1 - 0.55)], prof, TRIM, False)
 
 
-def chapel(h):
-    """Glavin Chapel: granite box, south side all glass, steeple sculpture at the south-east corner."""
-    b, H = h.b, 11.0
-    x0, x1, y1 = -6.7, 6.7, 13.9
-    h.tier((x0, x1, 0, y1), H, wall=GRANITE_BLOCKS, base=None, top='coping', trim=TAN, doors=[glass_door(x1, y1 - 2.4, 1.9, 2.6, TRIM, 1.2)], light=0.42)
-    # glass wall
-    p, q = (x0, y1 - 0.5), (x0, 0.5)
-    M, L = kit.frame(p, q), math.dist(p, q)
-    b.quad(M, [(0, -0.05, 0.25), (L, -0.05, 0.25), (L, -0.05, H - 1.2), (0, -0.05, H - 1.2)], PAL['glass'], 'glass')
-    mullions(b, p, q, 0.25, H - 1.2, 9, 7, w=0.1, d=0.18)
-    # pointed slit window
-    S = kit.frame((x0, 0), (x1, 0)) @ at(7.6)
-    pts = lambda w, z0, z1, t, y: [(-w, y, z0), (w, y, z0), (w, y, z1), (0, y, z1 + t), (-w, y, z1)]
-    b.quad(S, pts(0.95, 3.2, 8.8, 1.1, -0.06), TAN)
-    b.quad(S, pts(0.6, 3.5, 8.6, 0.8, -0.09), shade(PAL['granite'], 0.8))
-    b.quad(S, pts(0.28, 3.6, 8.5, 0.4, -0.12), PAL['glass'], 'glass')
-    # steeple: metal cone on the corner carrying a white sail and arc
-    n = 6 if h.far else 14
-    C = at(x0 + 0.75, 0.1)
-    b.revolve(C, [(0.12, 4.6), (0.8, H + 1.3), (0.62, H + 1.3), (0.5, H + 0.6)], METAL, n)
-    b.box(C, -0.06, 0.06, -0.06, 0.06, H + 0.6, H + 6.2, TRIM, 'z')
-    v = [(0.06, H + 1.6), (0.95, H + 2.6), (0.12, H + 5.9)]
-    b.add([(x, y, z) for y in (-0.05, 0.05) for x, z in v], [[0, 1, 2], [5, 4, 3], [0, 3, 4, 1], [1, 4, 5, 2], [2, 5, 3, 0]], TRIM, 'paint', C)
-    kit.ring_sector(b, C @ at(-0.1, 0, H + 3.0), (0.95, 1.6), (1.15, 1.8), math.pi * 0.55, math.pi * 1.5, -0.05, 0.05, TRIM, 5 if h.far else 12)
-    h.top = H
-    h.lights += [((x0 - 3, -3, 1), 0.7, 12)]
+def white_porch(h, x0, x1, y0, y1, top, cols, r, wall=()):
+    """Flat-roofed porch: brick floor and steps, round columns, white back wall. wall = [(x, z, part or door)] on that wall."""
+    b, f = h.b, 0.34
+    tread = shade(PAL['brickDark'], 0.8)
+    b.box(at(), x0, x1, y0, y1, 0, f, tread, 'zY')
+    b.box(at(), x0 + 0.1, x1 - 0.1, y0 - 0.35, y0, 0, f / 2, tread, 'zY')
+    b.box(at(), x0 + 0.05, x1 - 0.05, y1 - 0.06, y1 + 0.02, f, top - 0.5, TRIM, 'zZY')
+    M = kit.frame((x0, y1 - 0.06), (x1, y1 - 0.06))
+    for x, z, what in wall:
+        if isinstance(what, str):
+            b.place(what, M @ at(x - x0, 0, f + z))
+        else:
+            what[2](b, M @ at(x - x0, 0, f))
+            h.lights.append(((x, y1 - 1.6, 2.7), 0.6, 2.4))
+    for x in cols:
+        slim_column(b, at(x, y0 + 0.3, f), top - 0.55 - f, r)
+    h.tier((x0 - 0.05, x1 + 0.05, y0 + 0.05, y1 + 0.1), top, z0=top - 0.55, wall=PLASTER, edges={2: None}, light=0)
+    b.quad(None, [(x0, y0 + 0.05, top - 0.55), (x0, y1, top - 0.55), (x1, y1, top - 0.55), (x1, y0 + 0.05, top - 0.55)], TRIM)
+    h.deck(rect(x0, x1, y0, y1), top + 0.06, PAL['shingle'])
 
+
+def millea(h):
+    """Brick under a warm grey gambrel, white porch on four columns towards Forest Street (photo 57/01, aerial 18).
+    The end walls and the rear wing are PROVISIONAL copies of the front."""
+    Z, x0, x1, y0, y1 = 3.5, -7.5, 7.5, 2.4, 11.55
+    kw = dict(rows=4, key=None, sill=TRIM)
+    one, triple = h.win(w=1.05, h=1.85, cols=2, **kw), h.win(w=2.3, h=1.85, cols=1, leaves=(1, 2, 1), **kw)
+    small, broad = h.win(w=0.95, h=1.25, cols=2, **kw), h.win(w=2.0, h=1.25, cols=1, leaves=(1, 1.8, 1), **kw)
+    wing = (-6.1, 3.35, 11.0, 24.15)
+    side = hooded_door(h, x0, 9.6, 3, leaf=GREEN, roof=WARM_SHINGLE, step=shade(PAL['brickDark'], 0.8))
+    h.tier((x0, x1, y0, y1), Z, rows=[(0.95, one)], bay=3.0, top=None, doors=[side],
+           edges={0: {'xs': (2.2, 12.8), 'rows': [(0.95, triple)]}, 1: {'xs': (2.1, 7.0)}, 3: {'xs': (1.9, 4.6, 7.2)}})
+    h.tier(wing, Z, rows=[(0.95, one)], bay=2.9, top=None)
+    prof = gambrel(2.1, 3.15, 4.7)
+    kr = dict(over=0.36, gable_over=0.14, color=WARM_SHINGLE, foot=Z)
+    main = h.roof((x0, x1, y0, y1), Z + 0.03, prof, **kr)
+    rear = h.roof((wing[0], wing[1], 7.0, wing[3]), Z + 0.03, prof, axis='y', ends=(False, True), **kr)
+    eaves(h, x0, x1, y0, y1, Z, (wing[0], wing[1]))
+    for x, s in ((wing[0], -1), (wing[1], 1)):  # eaves of the rear wing
+        q = [(x, y1), (x, wing[3]), (x - s * 0.55, wing[3])]
+        h.b.sweep(q if s > 0 else q[::-1], [(0, Z - 0.5), (0.08, Z - 0.48), (0.34, Z - 0.12), (0.36, Z + 0.03), (0, Z + 0.05)], TRIM, False)
+    for u, w, sash in ((-4.9, 1.45, small), (0.25, 2.5, broad), (4.9, 1.45, small)):
+        h.dormers(main, -1, [u], 'shed', inset=0.35, w=w, h=1.65, sash=sash, cap=WARM_SHINGLE)
+    for e in (-1, 1):
+        h.gable_window(main, e, Z + 0.75, one, (-1.9, 1.9))
+    h.gable_window(rear, 1, Z + 0.75, one, (-1.9, 1.9))
+    white_porch(h, -3.0, 3.5, 0.4, y0, Z + 0.12, (-2.7, -0.72, 1.24, 3.2), 0.17,
+                [(-1.5, 0.75, one), (2.1, 0.75, one), (0.3, 0, door(0, 0, 1.05, 2.1, head='flat', leaf=shade(TRIM, 0.5), transom=0.3, step=False))])
+    if not h.far:  # blind fan over the door
+        kit.ring_sector(h.b, kit.frame((0.3, y0 - 0.06), (1, y0 - 0.06)) @ at(z=2.92), (0.62, 0.0), (0.75, 0.0 + 0.3), 0, math.pi, -0.06, 0, PAL['coping'], 8)
+    h.chimney(4.6, 7.4, Z + 3.6, Z + 5.9, 1.3, 0.9)
+
+
+def post_office(h):
+    """Brick gambrel with white clapboard dormers, bay windows and a columned porch towards Forest Street
+    (photos 58/01-03, aerial 18). The back and the north-west end are PROVISIONAL."""
+    b, Z, x0, x1, y0, y1 = h.b, 3.5, -7.45, 7.45, 0.85, 9.5
+    kw = dict(rows=4, key=None, sill=TRIM)
+    big, up = h.win(w=1.25, h=1.95, cols=4, **kw), h.win(w=1.0, h=1.45, cols=3, **kw)
+    small, broad = h.win(w=0.8, h=1.25, cols=2, **kw), h.win(w=1.75, h=1.25, cols=1, leaves=(1, 1.7, 1), **kw)
+    side = hooded_door(h, x0, 8.3, 3, leaf=GREEN_DOOR, roof=shade(METAL, 1.1), seam=True, step=shade(PAL['brickDark'], 0.8), hw=0.95)
+    h.tier((x0, x1, y0, y1), Z, rows=[(0.95, big)], bay=3.0, top=None, doors=[side],
+           edges={0: None, 1: {'xs': (2.4, 6.2)}, 3: {'xs': (3.75, 6.15)}})
+    main = h.roof((x0, x1, y0, y1), Z + 0.03, gambrel(2.05, 3.2, 4.6), over=0.36, gable_over=0.14, color=GREY_SLATE, foot=Z)
+    eaves(h, x0, x1, y0, y1, Z)
+    for u, w, sash in ((-4.9, 1.2, small), (0.0, 2.2, broad), (4.9, 1.2, small)):
+        h.dormers(main, -1, [u], 'shed', inset=0.35, w=w, h=1.7, sash=sash, wall=CLAPBOARD, cap=GREY_SLATE)
+    louvre = h.win(w=0.9, h=0.62, cols=1, rows=1, top=0.42, key=None, sill=TRIM, glass='paint')
+    for e in (-1, 1):
+        h.gable_window(main, e, Z + 0.75, up, (-1.35, 1.35))
+        h.gable_window(main, e, Z + 3.05, louvre)
+    green = lambda: door(0, 0, 1.0, 2.1, head='flat', leaf=GREEN_DOOR, transom=0.42, step=False, case=0.14)
+    white_porch(h, -3.3, 3.3, -1.35, y0, Z + 0.02, (-3.0, -1.0, 1.0, 3.0), 0.16, [(-2.2, 0, green()), (0.6, 0, green())])
+    h.solids.append((rect(-3.3, 3.3, -1.35, y0), Z))
+    b.box(at(), -1.2, 1.2, -1.36, -1.29, Z - 0.42, Z - 0.22, GREEN, 'Y')  # sign board on the porch beam
+    # white bay windows on brick feet beside the porch
+    front, cant = h.win(w=1.5, h=1.75, cols=3, **kw), h.win(w=0.55, h=1.75, cols=2, **kw)
+    for c in (-5.05, 5.05):
+        bay = [(c - 1.45, y0 + 0.1), (c - 1.45, y0), (c - 0.95, y0 - 0.72), (c + 0.95, y0 - 0.72), (c + 1.45, y0), (c + 1.45, y0 + 0.1)]
+        h.tier(bay, 0.45, top=None, base=None, light=0)
+        h.tier(bay, 2.92, z0=0.45, wall=PLASTER, top=None, edges={0: None, 4: None, 5: None, 1: {'xs': (0.44,), 'rows': [(1.0, cant)]}, 2: {'xs': (0.95,), 'rows': [(1.0, front)]}, 3: {'xs': (0.44,), 'rows': [(1.0, cant)]}})
+        h.deck(bay, 2.95, METAL)
+
+
+# ---- small buildings -------------------------------------------------------
 
 def woodland(h, blocks, ends=SMOOTH, doors=()):
     """Two-storey boxes under single-slope roofs, tall dark slot windows, brown edges (photo 79/01)."""
@@ -580,6 +718,70 @@ def woodland(h, blocks, ends=SMOOTH, doors=()):
 
 def house_door(x, y=0.0):
     return door(x, y, 1.0, 2.1, head='flat', leaf=BROWN, transom=0.0 + 0.05, case=0.12)
+
+
+def half_timber(h, a, c, y, z0, z1, posts):
+    """Dark boards on the stucco between the gables: corner posts, a beam at the upper floor and posts between the windows."""
+    M = kit.frame((a, y), (c, y))
+    L = c - a
+    for x0, x1, lo, hi in [(0, 0.22, 0, z1), (L - 0.22, L, 0, z1), (0, L, z0, z0 + 0.22), (0, L, z1 - 0.3, z1)] + [(x - 0.09, x + 0.09, z0, z1) for x in posts]:
+        h.b.box(M, x0, x1, -0.06, 0, lo, hi, TUDOR, 'YzZ')
+
+
+def twin_gables(x0, x1, depth, at_x=0.0, bays=(), timber=False, sides=None, roof=None, centre=None, back_dormer=False, chimneys=()):
+    """Woodland Hill 1, 2, 6 and 8: cream stucco with near-black trim, two steep front gables and a hooded door between
+    them (photos 70/01, 76/01; panorama notes in notes/halls.md). Roof plan from aerial 11: the gables run through to
+    the back, the middle rises to a dark flat deck. Back and end windows are PROVISIONAL.
+    bays = (x0, x1, y0, y1) of flat-roofed one-storey bays; sides = finish of the end walls; centre = roof color between the gables"""
+    def spec(h):
+        Z, over, pitch = 5.5, 0.38, 1.08
+        w = (x1 - x0) * 0.335
+        a, c = x0 + w, x1 - w
+        kw = dict(cols=2, key=None, sill=TUDOR, frame=TUDOR)
+        four, pair = h.win(w=2.7, h=1.5, rows=4, leaves=(1, 1, 1, 1), **kw), h.win(w=1.35, h=1.35, rows=4, leaves=(1, 1), **kw)
+        attic, single = h.win(w=1.3, h=1.1, rows=3, leaves=(1, 1), **kw), h.win(w=0.72, h=1.1, rows=4, **kw)
+        broad = h.win(w=2.7, h=1.2, rows=4, leaves=(1, 1, 1, 1), **kw)
+        slit = h.win(w=0.5, h=0.95, rows=3, **kw)
+        ends = {'wall': sides or STUCCO, 'rows': [(1.0, pair), (3.75, pair)], 'bay': 4.4}
+        for l, r, out in ((x0, a, 3), (c, x1, 1)):
+            h.tier((l, r, 0, depth), Z, wall=STUCCO, base=TUDOR, top=None, rows=[(1.0, four), (3.65, four)],
+                   edges={0: {'xs': (w / 2,)}, 2: {'xs': (w / 2,), 'rows': [(1.0, pair), (3.75, pair)]}, out: ends, 4 - out: {'xs': ()}})
+        porch = hooded_door(h, at_x, 0.5, leaf=TUDOR, post=TUDOR, face=TUDOR, roof=PAL['shingle'], depth=1.5)
+        mid, L = at_x - a, c - a
+        upper = [L / 2 + (i - 1.5) * L * 0.225 for i in range(4)]
+        h.tier((a - 0.05, c + 0.05, 0.5, depth - 0.5), Z, wall=STUCCO, base=TUDOR, top=None, doors=[porch],
+               rows=[(1.0, pair), (3.75, pair)], bay=2.6, edges={0: None, 1: None, 3: None})
+        F = kit.frame((a, 0.5), (c, 0.5))
+        for x in upper if timber else (L / 2,):
+            h.b.place(single if timber else broad, F @ at(x, 0, 3.8))
+        for x in (mid - 1.75, mid + 1.75):
+            h.b.place(slit, F @ at(x, 0, 1.35))
+        if timber:
+            half_timber(h, a, c, 0.5, 2.98, Z, [(p + q) / 2 for p, q in zip(upper, upper[1:])])
+        slate, z = roof or GREY_SLATE, Z - over * pitch + 0.1
+        kr = dict(over=over, wall=STUCCO, trim=TUDOR, soffit=TUDOR, foot=Z)
+        for l, r in ((x0, a), (c, x1)):
+            g = h.roof((l, r, 0, depth), z, gable(pitch), axis='y', gable_over=0.32, color=slate, **kr)
+            for e in (-1, 1):
+                h.gable_window(g, e, Z + 0.55, attic)
+        run = 3.0
+        top = (w / 2 + over) * pitch - 0.12  # just under the ridges of the gables
+        m = h.roof(((x0 + a) / 2, (c + x1) / 2, 0.5, depth - 0.5), z, lambda W: [(-W, 0), (-W + run, top), (W - run, top), (W, 0)],
+                   ends=(False, False), color=centre or slate, flat=DECK, **kr)
+        h.dormers(m, -1, [at_x - (x0 + x1) / 2], 'flat', inset=0.95, w=1.7, h=1.2, sash=h.win(w=1.2, h=0.9, rows=3, leaves=(1, 1), **kw), wall=('paint', shade(slate, 0.75), (1, 1)), trim=TUDOR, cap=TUDOR, eave=0.32)
+        if back_dormer:
+            h.dormers(m, 1, [at_x - (x0 + x1) / 2], 'flat', inset=0.95, w=1.7, h=1.2, sash=h.win(w=1.2, h=0.9, rows=3, leaves=(1, 1), **kw), wall=('paint', shade(slate, 0.75), (1, 1)), trim=TUDOR, cap=TUDOR, eave=0.32)
+        triple = h.win(w=1.7, h=1.5, rows=4, leaves=(1, 1, 1), cols=1, key=None, sill=TUDOR, frame=TUDOR)
+        for bx0, bx1, by0, by1 in bays:
+            t = h.tier((bx0, bx1, by0, by1), 2.95, wall=STUCCO, base=TUDOR, top=None, rows=[(1.0, triple)], margin=0.4,
+                       edges={i: {'xs': (math.dist(p, q) / 2,)} for i, (p, q) in enumerate(((((bx0, by0), (bx1, by0))), ((bx1, by0), (bx1, by1)), ((bx1, by1), (bx0, by1)), ((bx0, by1), (bx0, by0)))) if i != 2})
+            t.opt['edges'][2] = None
+            e0, e1 = (bx0 - 0.3, bx1) if bx0 < x0 else (bx0, bx1 + 0.3)
+            h.b.box(at(), e0, e1, by0 - 0.3, by1 + 0.3, 2.95, 3.2, TUDOR, 'Z')
+            h.deck(rect(e0, e1, by0 - 0.3, by1 + 0.3), 3.2, DECK)
+        for cx, cy, color in chimneys:
+            h.chimney(cx, cy, Z + 0.8, Z + 4.4, 1.0, 1.4, color=color)
+    return spec
 
 
 def simple_woodland(*blocks, at_x):  # PROVISIONAL: same family as no. 9; drawn on the map as small steep-roofed blocks
@@ -667,12 +869,11 @@ def press_box(h):  # PROVISIONAL: no photo; plain
 
 
 # map number -> (OSM way id, compass bearing of the front, spec)
+# Trim (7) and the chapel (27) are built by assemble_modern.py.
 HALLS = {
     '2': (42650801, 200, forest),
     '3': (42650800, 162, forest_annex),
-    '7': (42650798, 176, trim),
     '15': (42650787, 316, coleman),
-    '27': (42650796, 92, chapel),
     '33': (42650783, 5, conference),
     '39': (42650804, 135, bryant),
     '40': (42650805, 181, westgate),
@@ -682,19 +883,19 @@ HALLS = {
     '54': (42650817, 316, park_manor_central),
     '55': (42650809, 225, park_manor_north),
     '56': (42650822, 32, publishers),
-    '57': (42650808, 122, millea),
-    '58': (42650826, 213, post_office),
+    '57': (42650808, 32, millea),
+    '58': (42650826, 33, post_office),
     '59': (42650825, 44, cruickshank),
     '60': (42650807, 46, nichols),
-    '70': (217053234, 49, simple_woodland((-8.3, 8.1, 0, 11.1), (-10.6, -8.3, 7.3, 11.1), (8.1, 10.6, 7.7, 11.1), at_x=0)),
-    '71': (217053282, 48, simple_woodland((-7, 7, 0, 12.4), at_x=0)),
+    '70': (217053234, 229, twin_gables(-8.15, 8.2, 11.05, bays=((-10.55, -8.15, 0, 3.4), (8.2, 10.55, 0, 3.8)), timber=True, sides=HUNTER, chimneys=((-4.3, 6.3, None), (7.0, 6.0, rgb(0x5d6c62))))),
+    '71': (217053282, 228, twin_gables(-6.95, 6.95, 12.4, at_x=-0.6, sides=('slate', rgb(0x4d5b50), (1, 1)), centre=rgb(0x7d6a59), chimneys=((-3.4, 7.0, None), (5.6, 7.0, None)))),
     '72': (217053321, 49, simple_woodland((-13.4, -6.8, 0, 14.6), (-6.8, 6.8, 3.7, 14.6), (6.8, 12.8, 0.9, 14.6), (12.8, 17.1, 3.8, 8.9), (-17.1, -13.4, 2.5, 7.3), at_x=0)),
     '73': (217053386, 319, simple_woodland((-10.4, 10.4, 0, 9.8), at_x=0)),
     '74': (217053426, 51, simple_woodland((-10.7, 0.4, 1.2, 11.5), (0.4, 10.7, 0, 13.4), at_x=5.5)),
     '75': (217053459, 49, simple_woodland((-5.5, 5.5, 0, 10.7), at_x=0)),
-    '76': (217053357, 49, simple_woodland((-6.3, 9.3, 0, 11.7), (-9.3, -6.3, 0, 4.2), at_x=1.5)),
+    '76': (217053357, 49, twin_gables(-6.3, 7.4, 11.65, at_x=0.6, bays=((-9.3, -6.3, 0, 4.2), (7.4, 9.25, 0, 4.2)), timber=True, back_dormer=True, chimneys=((-3.4, 5.0, STUCCO[1]), (5.9, 4.6, STUCCO[1])))),
     '77': (217053379, 46, simple_woodland((-6.8, 6.8, 1.65, 11.9), at_x=3.4)),
-    '78': (217053316, 49, simple_woodland((-8.3, 8.3, 0, 11.3), at_x=0)),
+    '78': (217053316, 49, twin_gables(-8.25, 8.25, 11.3, sides=HUNTER, back_dormer=True, chimneys=((-4.6, 4.6, None), (6.4, 4.6, None)))),
     '79': (217053198, 49, woodland9),
     '80': (217053263, 50, simple_woodland((-0.7, 18.5, 0, 14.8), (-12.4, -0.7, 1.15, 14.8), (-18.6, -12.4, 6.1, 14.8), at_x=9)),
     '83a': ('extra-83-0', 240, woodside(0)),

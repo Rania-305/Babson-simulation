@@ -103,13 +103,16 @@ The campus mascot landmark. Model it as a smooth sphere with clean, readable con
 
 ### 4.4 Ground, nature & props
 - **Grass:** a base green `#77984f` with soft patchy variation and short grass tufts near the camera. The Quad and lawns are slightly brighter and better kept than the fields at the edge of campus.
-- **Paths:** every paved walkway is light grey concrete `#aaa9a4` in jointed slabs, raised slightly above the grass. Warm tan `#b59d77` is only for woodland trails, and brick paver `#9c5a46` is for plazas.
+- **Paths:** every paved walkway is light grey concrete `#aaa9a4` in finely jointed slabs, about 5 cm above the lawn (`WALK_TOP` in `js/config.js`), with grass growing up to the edge. Warm tan `#b59d77` is only for woodland trails, and brick paver `#9c5a46` is for plazas.
 - **Roads & parking:** asphalt greys with simple lane markings. Streets have raised granite curbs `#9b9a97` that open at crosswalks, driveways, and junctions.
-- **Relief:** the ground follows real USGS elevation and is leveled under buildings and graded along roads and walks, so paving never ripples. Mapped stairways, and paved walks steeper than about 16% away from streets, have real treads; longer flights get iron handrails.
-- **Furniture:** slatted wood `#8a6240` and black iron benches that face the walk, Babson-green litter bins, steel hoop bike racks near larger halls, and a green sign with number and name for every numbered building. Signs glow faintly after dark.
-- **Trees (early fall):** modeled trunks and branches with leafy, clustered canopies in 3–4 species shapes (round maple, tall oak, conical pine). Canopy colors are mixed per tree: greens with **scattered red `#b8432f`, orange `#d9822b`, and gold `#e0b040` clusters**. This is the signature seasonal detail. Pines stay green.
+- **Relief:** the ground follows real USGS elevation and is leveled under buildings and graded along roads and walks, so paving never ripples. Stairways have real treads and stand only where the map, the aerial survey or photos show them; every other walk is a ramp, however steep; longer flights get iron handrails.
+- **Furniture:** benches that face the walk, stone slab seats, Adirondack chairs and terrace tables, black litter bins in pairs, bike racks near larger halls, and a black sign with white lettering for every numbered building. Signs glow faintly after dark. Positions come from the aerial survey (`assets/survey/campus-survey.json`) and photos; rules fill in only where neither shows anything.
+- **Vehicles:** smooth, simple cars, pickups and vans in everyday colors, parked in the surveyed stalls about as full as in the 2025 aerials. A few campus vehicles stand at hand-picked places. Nothing drives yet.
+- **Walls:** granite seat walls at the Globe; fieldstone terrace walls with flat stone caps on the quad.
+- **Landmark grounds:** the surroundings of Trim and Glavin Chapel are placed by hand from photos (`js/world/sites.js`).
+- **Trees (early fall):** modeled trunks and branches with leafy, clustered canopies in 3–4 species shapes (round maple, tall oak, conical pine). Canopy colors are mixed per tree: greens with **scattered red `#b8432f`, orange `#d9822b`, and gold `#e0b040` clusters**. This is the signature seasonal detail. Pines stay green. On campus, trees stand where the aerial survey found them.
 - **Water** (Fuller Brook, ponds): a smooth surface with a slow color shimmer, reflecting the sky color.
-- **Props:** lamp posts (with a glowing lantern), benches, bike racks, trash cans, Adirondack chairs on the Quad, Babson-green banners on lamp posts. All are Blender models from one shared prop kit.
+- **Props:** the lamp posts and trees are Blender models. Furniture, vehicles, walls and statues are built in code and share instanced materials.
 
 ### 4.5 Off-campus neighborhood
 The surrounding houses and roads are **simplified and slightly desaturated**, with lower detail and more fog. This keeps the eye on campus and sets a natural visual boundary.

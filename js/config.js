@@ -20,6 +20,9 @@ export const PLAYER = {
   turnRate: 12,
 };
 
+// Top of the sidewalk slabs above the lawn, in meters. Stairs, terraces and hand-laid paving line up with it.
+export const WALK_TOP = 0.05;
+
 export const SAVE = {
   key: 'babsonsim.saves.v1',
   version: 1,

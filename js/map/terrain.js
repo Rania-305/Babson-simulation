@@ -2,6 +2,7 @@
 // Heights are scene y in meters; 0 is the datum in the file. Every surface agrees on one shape:
 // grid cells split into two flat triangles along the diagonal from south-west to north-east.
 import * as THREE from 'three';
+import { WALK_TOP } from '../config.js';
 import { bbox, distToPolygon } from './geom.js';
 import { flightLevels } from './stairs.js';
 
@@ -14,7 +15,6 @@ const ROUNDS = 40; // smoothing passes; evens out bumps shorter than about 20 m
 const MAX_CUT = 1.2; // never move a line further than this
 const BED = 4.2; // graded ground this far beside a line, so every grid cell under it is even
 const BANK = 10; // natural ground again from here on
-const SLAB = 0.135; // paving above the ground (WALK_LOW + WALK_RISE in pavement.js)
 
 function decode(data) {
   const bytes = Uint8Array.from(atob(data.heights), (c) => c.charCodeAt(0));
@@ -104,7 +104,7 @@ export function buildTerrain(data, buildings, roads = []) {
     r.ends = [low, high];
     if (high - low < 0.3) return;
     const reach = new Map(); // grid index -> [lowest, highest] it may go; close to a building hardly at all
-    const levels = flightLevels(r, low, high), rules = []; // heights here are ground heights, SLAB below the paving
+    const levels = flightLevels(r, low, high), rules = []; // heights here are ground heights, WALK_TOP below the paving
     const rule = (x, y, z, kind) => { // kind: 0 exactly z, -1 at most z, 1 at least z
       const u = (x - x0) / step, v = (y - y0) / step, i = Math.floor(u), j = Math.floor(v), fx = u - i, fy = v - j, k = j * cols + i;
       const ids = [k, fx >= fy ? k + 1 : k + cols, k + cols + 1], w = [1 - Math.max(fx, fy), Math.abs(fx - fy), Math.min(fx, fy)];
@@ -117,7 +117,7 @@ export function buildTerrain(data, buildings, roads = []) {
       const m = Math.max(1, Math.ceil((v.to - v.from) / 0.5));
       for (let i = 0; i <= m; i++) for (const o of across) {
         const s = v.from + ((v.to - v.from) * i) / m;
-        rule(a.x + ux * s - uy * o, a.y + uy * s + ux * o, v.z + SLAB - 0.05, -1);
+        rule(a.x + ux * s - uy * o, a.y + uy * s + ux * o, v.z + WALK_TOP - 0.05, -1);
       }
       if (r.cross !== undefined && v.landing && v.flight === r.cross) for (const o of [-hw - 0.7, hw + 0.7]) {
         const s = (v.from + v.to) / 2;

@@ -144,10 +144,10 @@ export function buildSky(scene, { hour = 10, dayMinutes = DAY_MINUTES.game, runn
   const color = () => ({ value: new THREE.Color() });
   const num = (value = 0) => ({ value });
   const u = {
-    top: color(), horizon: color(), fogColor: color(), sunColor: color(), moonColor: { value: KEYS.night.key },
+    top: daylight.top, horizon: daylight.horizon, fogColor: color(), sunColor: color(), moonColor: { value: KEYS.night.key },
     cloudLit: color(), cloudShade: color(), hillNear: color(), hillFar: color(),
-    sunDir: { value: new THREE.Vector3() }, moonDir: { value: new THREE.Vector3() },
-    haze: num(1), curve: num(1), cloud: num(), drift: num(), sunUp: num(), moonUp: num(),
+    sunDir: daylight.sunDir, moonDir: { value: new THREE.Vector3() },
+    haze: num(1), curve: num(1), cloud: daylight.cloud, drift: num(), sunUp: daylight.sunUp, moonUp: num(),
   };
   const dome = new THREE.Mesh(new THREE.SphereGeometry(R, 32, 16), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, uniforms: u, vertexShader: DOME_VERT, fragmentShader: DOME_FRAG,
@@ -207,7 +207,8 @@ export function buildSky(scene, { hour = 10, dayMinutes = DAY_MINUTES.game, runn
     u.haze.value = now.haze; u.curve.value = now.curve; u.cloud.value = now.cloud;
     const fog = scene.fog;
     fog.color.lerpColors(now.horizon, now.top, now.fog);
-    fog.near = now.near * api.fogScale; fog.far = now.far * api.fogScale;
+    fog.near = now.near * 0.55 * api.fogScale;
+    fog.far = now.far * 0.78 * api.fogScale;
     u.fogColor.value.copy(fog.color);
 
     // sky fill: the sky's own hue at full brightness, softened toward white

@@ -48,7 +48,7 @@ async function preview() {
   stage.id = 'stage';
   stage.style.cssText = `width:${1920/devicePixelRatio}px;height:${1080/devicePixelRatio}px`;
   document.body.append(stage);
-  const view = createRenderer(stage);
+  const view = createRenderer(stage, { pixel: { height: 540 } });
   const world = await buildWorld(campus, s => info.textContent = s, {sky:{hour:9, running:false}});
   const {scene, sky} = world;
   const camera = new THREE.PerspectiveCamera(42,16/9,0.1,5000);

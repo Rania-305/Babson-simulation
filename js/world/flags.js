@@ -4,9 +4,11 @@ import { distToSegment, segmentIntersectT } from '../map/geom.js';
 import { FLAGS } from './flag-designs.js';
 import { groundField, isPlaza, smoothLine, walkLine } from './ground.js';
 
-const FRONT = { x: 193.2, y: 229.3 }; // the USA flag, west of the plaza's mouth on College Drive (16/04)
+// Three taller poles west of the plaza's mouth on College Drive (16/04), spaced so no flag hides another from the street.
+const FRONT = [{ id: 'usa', x: 194.9, y: 227.3 }, { id: 'massachusetts', x: 192.4, y: 229.2 }, { id: 'babson', x: 190.1, y: 231.1 }];
+const ONCE = new Set(['guyana']); // never repeated, even if there are more poles than countries
 const ROADSIDE = 2.5; // meters kept clear along streets, so no pole stands in the strip between kerb and sidewalk
-const CELL_W = 192, CELL_H = 128, COLS = 6; // one flag in the texture, in pixels, and flags per row
+const CELL_W = 192, CELL_H = 128, COLS = 9; // one flag in the texture, in pixels, and flags per row
 
 // All flags share one texture, so the cloth stays a single draw call.
 function flagTexture() {
@@ -39,6 +41,7 @@ export function buildFlags(campus, collision) {
   }));
   function place(x, y, size = 1) {
     if (field.grassAt(x, y) < 0.6 || !inPark(x, y) || posts.some(p => Math.hypot(x - p.x, y - p.y) < 2.8)) return;
+    if (size === 1 && FRONT.some((p) => Math.hypot(x - p.x, y - p.y) < 6)) return; // nothing hides the front flags from the street
     for (const it of collision.query(x - 2, y - 2, x + 2, y + 2)) {
       if (it.type === 'circle' && Math.hypot(x - it.x, y - it.y) < it.r + 1.1) return;
     }
@@ -46,7 +49,7 @@ export function buildFlags(campus, collision) {
     collision.addCircle(x, y, 0.13 * size, 6 * size);
   }
 
-  place(FRONT.x, FRONT.y, 1.5); // first, so the others keep clear of it
+  for (const p of FRONT) place(p.x, p.y, 1.5); // first, so the others keep clear of it
   // Loose groves in the beds rather than one ring (16/05, 16/06), open where the three brick approaches cut through.
   for (let i = 0; i < 24; i++) {
     const a = i * Math.PI / 12;
@@ -61,10 +64,21 @@ export function buildFlags(campus, collision) {
       for (const side of [-1, 1]) place(x - side * dy * off, y + side * dx * off);
     });
   }
-  // Flags are handed out from the front backwards: the USA once, then the others in turn.
-  const fromFront = (p) => Math.hypot(p.x - FRONT.x, p.y - FRONT.y);
+  // The front poles have their own flags; the rest are handed out from the front backwards.
+  const front = (p) => FRONT.find((f) => f.x === p.x && f.y === p.y);
+  const fromFront = (p) => (front(p) ? 0 : Math.hypot(p.x - FRONT[0].x, p.y - FRONT[0].y));
   posts.sort((a, b) => fromFront(a) - fromFront(b));
-  posts.forEach((p, i) => { p.flag = i ? 1 + (i - 1) % (FLAGS.length - 1) : 0; });
+  const world = FLAGS.filter((f) => !FRONT.some((p) => p.id === f.id)), turns = world.filter((f) => !ONCE.has(f.id));
+  // One pole per country while they last. The three the owner asked for come first; steps of 25 through the rest
+  // keep countries that are listed together, and often look alike, on poles far apart.
+  const others = world.splice(3);
+  others.forEach((_, i) => world.push(others[i * 25 % others.length]));
+  let next = 0;
+  for (const p of posts) {
+    const id = front(p)?.id;
+    p.flag = FLAGS.indexOf(id ? FLAGS.find((f) => f.id === id) : world[next] ?? turns[(next - world.length) % turns.length]);
+    if (!id) next++;
+  }
   group.userData.posts = posts.map(({ x, y, flag }) => ({ x, y, id: FLAGS[flag].id }));
 
   const iron = new THREE.MeshStandardMaterial({ color: 0x4a3a2e, metalness: 0.35 });
@@ -75,7 +89,7 @@ export function buildFlags(campus, collision) {
     const scaled = (h) => new THREE.Matrix4().makeScale(size, size, size).setPosition(x, base + h * size, -y);
     poles.setMatrixAt(i, scaled(3));
     caps.setMatrixAt(i, scaled(6));
-    const angle = i ? 0.45 + 0.55 * Math.sin(i * 7) : 0.15; // the front flag lies flat to College Drive
+    const angle = size === 1 ? 0.45 + 0.55 * Math.sin(i * 7) : 0.15; // the front flags lie flat to College Drive
     // Pin the hoist to the post and let the folded free edge hang lower.
     function point(u, v) {
       const out = 0.05 + u * 1.4, fold = u * 0.15 * Math.sin(10 * u + i + v);

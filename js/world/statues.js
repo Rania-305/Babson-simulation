@@ -95,9 +95,9 @@ export function placeLandmarks(campus, collision, site) {
   const [ROGER, BEAVER, MARKER, HYDRANT, GOAL, SCORES, NET, DUGOUT, BASE] = [0, 1, 2, 3, 4, 5, 6, 7, 8];
 
   if (campus.globe) {
-    // The aerial shows him at (198.4, 227.8), but the game starts at (199, 229): there he would block the opening
-    // view of the Globe, so he stands 1.7 m to the southeast, beside the camera's line. His back is to the Globe.
-    const x = 199.8, y = 226.8;
+    // In the middle of the small round forecourt, as in the aerial (16/03), with his back to the Globe. The game starts
+    // beside him at (199, 229), and the opening camera looks past his east side.
+    const x = 198.3, y = 227.8;
     stand(ROGER, x, y, -0.25, -1, collision.groundAt(x, y));
     collision.addCircle(x, y, 0.72, 2.8); count.statues++;
     for (const [mx, my] of [[193.6, 226.4], [203, 226]]) {

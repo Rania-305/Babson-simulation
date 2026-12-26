@@ -1,12 +1,10 @@
-// Pixel filter (DESIGN.md §2.3): the 3D scene is drawn into a small HDR target, bloomed and
-// tone mapped at that size, then enlarged by a whole number of device pixels.
-// Everything upstream works in linear HDR. Tone mapping and sRGB encoding happen once, in GRADE.
+// Adaptive HDR rendering. Grade once in linear light, then anti-alias in display space.
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { daylight } from './daylight.js';
 
 export const PIXEL_DEFAULTS = {
-  height: 540, // target internal height in low-res pixels
+  height: 900, adaptive: true,
   exposure: 1,
   bloom: true,
   bloomLevels: 3, // half-size blur steps; each one roughly doubles the glow radius
@@ -16,11 +14,7 @@ export const PIXEL_DEFAULTS = {
   bloomStrength: { day: 0.12, night: 0.65 },
 };
 
-// Whole-number enlargement whose internal height lands closest to the target.
-export function pickScale(deviceHeight, target) {
-  const lo = Math.max(1, Math.floor(deviceHeight / target)), hi = lo + 1;
-  return Math.abs(deviceHeight / hi - target) < Math.abs(deviceHeight / lo - target) ? hi : lo;
-}
+const HEIGHTS = [720, 900, 1080];
 
 const VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
@@ -57,12 +51,41 @@ void main() {
 
 const GRADE = `
 #include <tonemapping_pars_fragment>
+uniform float night, historyWeight;
+uniform sampler2D tLighting, tHistory;
+uniform sampler2D tScene; uniform sampler2D tBloom; uniform float strength; varying vec2 vUv;
+float bayer2(vec2 p) { p = mod(floor(p), 2.0); return mod(2.0 * p.x + 3.0 * p.y, 4.0) / 4.0; }
+void main() {
+  vec3 c = texelFetch(tScene, ivec2(gl_FragCoord.xy), 0).rgb;
+  vec4 lighting = texture2D(tLighting, vUv);
+  c = c * lighting.a + lighting.rgb;
+  if (strength > 0.0) c += texture2D(tBloom, vUv).rgb * strength;
+  c = NeutralToneMapping(c);
+  // Split tones after highlight compression, still in linear light.
+  float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  vec3 shade = mix(vec3(0.965, 1.0, 1.055), vec3(0.94, 1.02, 1.12), night);
+  c *= mix(shade, vec3(1.035, 1.005, 0.965), smoothstep(0.025, 0.46, luma));
+  vec3 s = sRGBTransferOETF(vec4(clamp(c, 0.0, 1.0), 1.0)).rgb;
+  if (historyWeight > 0.0) {
+    vec3 prev = texture2D(tHistory, vUv).rgb;
+    float change = length(s - prev);
+    s = mix(s, prev, historyWeight * (1.0 - smoothstep(0.12, 0.42, change)));
+  }
+  // under one 8-bit step of ordered dither, to break up banding in dark skies
+  float d = bayer2(gl_FragCoord.xy) + bayer2(gl_FragCoord.xy * 0.5) * 0.25 - 0.47;
+  gl_FragColor = vec4(s + d / 255.0, 1.0);
+}`;
+
+const LIGHTING = `
 #include <packing>
 uniform sampler2D tDepth, tShadow;
+uniform bool useOcclusion;
+uniform int steps;
 uniform mat4 inverseProjection, viewToShadow;
 uniform vec3 sunView, scatter;
-uniform float night;
-uniform sampler2D tScene; uniform sampler2D tBloom; uniform float strength; varying vec2 vUv;
+uniform vec2 planes, pixel;
+uniform float focal;
+varying vec2 vUv;
 float bayer2(vec2 p) { p = mod(floor(p), 2.0); return mod(2.0 * p.x + 3.0 * p.y, 4.0) / 4.0; }
 vec3 sunlightInAir() {
   if (scatter.r <= 0.0) return vec3(0.0);
@@ -73,46 +96,80 @@ vec3 sunlightInAir() {
   vec3 dir = normalize(ray);
   float forwardLight = pow(max(dot(dir, sunView), 0.0), 5.0);
   // March only through visible air. The directional shadow projection is orthographic.
-  vec3 stride = mat3(viewToShadow) * dir * (reach / 12.0);
+  vec3 stride = mat3(viewToShadow) * dir * (reach / float(steps));
   vec3 p = viewToShadow[3].xyz + stride * (0.125 + bayer2(gl_FragCoord.xy));
   float lit = 0.0;
-  for (int i = 0; i < 12; i++) {
+  for (int i = 0; i < steps; i++) {
     float depth = unpackRGBAToDepth(texture2D(tShadow, p.xy));
     lit += step(p.z, depth);
     p += stride;
   }
-  return scatter * (0.12 + forwardLight) * lit * (reach / 720.0);
+  return scatter * (0.12 + forwardLight) * lit * (reach / (60.0 * float(steps)));
+}
+float distanceAt(vec2 uv) {
+  return planes.x * planes.y / mix(planes.y, planes.x, texture2D(tDepth, uv).r);
 }
 void main() {
-  vec3 c = texelFetch(tScene, ivec2(gl_FragCoord.xy), 0).rgb;
-  if (strength > 0.0) c += texture2D(tBloom, vUv).rgb * strength;
-  c = NeutralToneMapping(c + sunlightInAir());
-  // Split tones after highlight compression, still in linear light.
-  float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  vec3 shade = mix(vec3(0.965, 1.0, 1.055), vec3(0.94, 1.02, 1.12), night);
-  c *= mix(shade, vec3(1.035, 1.005, 0.965), smoothstep(0.025, 0.46, luma));
-  vec3 s = sRGBTransferOETF(vec4(clamp(c, 0.0, 1.0), 1.0)).rgb;
-  // under one 8-bit step of ordered dither, to break up banding in dark skies
-  float d = bayer2(gl_FragCoord.xy) + bayer2(gl_FragCoord.xy * 0.5) * 0.25 - 0.47;
-  gl_FragColor = vec4(s + d / 255.0, 1.0);
+  float z = distanceAt(vUv);
+  float occlusion = 0.0;
+  if (useOcclusion && z < 65.0) {
+    // Opposing taps cancel a flat slope. Reject distant silhouettes across depth breaks.
+    vec2 axis = vec2(1.0, 0.0);
+    for (int i = 0; i < 4; i++) {
+      vec2 offset = axis * pixel * clamp(focal * (0.10 + 0.055 * float(i)) / z, 1.5, 22.0);
+      float a = z - distanceAt(vUv + offset), b = z - distanceAt(vUv - offset);
+      occlusion += smoothstep(0.015, 0.24, a+b) * (1.0 - smoothstep(0.35, 1.1, max(abs(a), abs(b))));
+      axis = mat2(0.707, 0.707, -0.707, 0.707) * axis;
+    }
+  }
+  gl_FragColor = vec4(sunlightInAir(), 1.0 - 0.065 * occlusion * (1.0 - smoothstep(35.0, 65.0, z)));
 }`;
 
-const ENLARGE = `
-uniform sampler2D tLow; uniform float scale; uniform float bottom;
+// FXAA follows the local luminance edge and rejects samples outside its contrast range.
+const RESOLVE = `
+uniform sampler2D tLow;
+uniform vec2 pixel;
+varying vec2 vUv;
+float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 void main() {
-  gl_FragColor = texelFetch(tLow, ivec2(floor((gl_FragCoord.xy + vec2(0.0, bottom)) / scale)), 0);
+  vec3 center = texture2D(tLow, vUv).rgb;
+  float m = luma(center);
+  vec2 d = pixel * 0.5;
+  float a = luma(texture2D(tLow, vUv - d).rgb);
+  float b = luma(texture2D(tLow, vUv + vec2(d.x,-d.y)).rgb);
+  float c = luma(texture2D(tLow, vUv + vec2(-d.x,d.y)).rgb);
+  float e = luma(texture2D(tLow, vUv + d).rgb);
+  float lo = min(m, min(min(a,b), min(c,e))), hi = max(m, max(max(a,b), max(c,e)));
+  if (hi - lo > max(0.035, hi * 0.12)) {
+    vec2 dir = vec2(c + e - a - b, a + c - b - e);
+    float bias = max(0.008, (a+b+c+e) * 0.03125);
+    dir = pixel * clamp(dir / (min(abs(dir.x), abs(dir.y)) + bias), -6.0, 6.0);
+    vec3 inner = 0.5 * (texture2D(tLow, vUv - dir / 6.0).rgb + texture2D(tLow, vUv + dir / 6.0).rgb);
+    vec3 outer = inner * 0.5 + 0.25 * (texture2D(tLow, vUv - dir * 0.5).rgb + texture2D(tLow, vUv + dir * 0.5).rgb);
+    center = luma(outer) < lo || luma(outer) > hi ? inner : outer;
+  }
+  gl_FragColor = vec4(center, 1.0);
 }`;
 
 export class PixelPipeline {
   constructor(renderer, options = {}) {
     this.renderer = renderer;
     this.options = { ...PIXEL_DEFAULTS, ...options };
-    this.scale = 1; this.width = 1; this.height = 1; // low-res size
+    this.tier = options.height >= 1080 ? 2 : options.height <= 720 ? 0 : 1;
+    this.retryAfter = 0;
+    this.last = this.elapsed = this.frames = this.fast = 0;
+    if (options.height !== undefined) this.options.adaptive = false;
+    this.width = 1; this.height = 1; // low-res size
     this.deviceWidth = 1; this.deviceHeight = 1;
     const hdr = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
     this.sceneTarget = new THREE.WebGLRenderTarget(1, 1, hdr);
     this.sceneTarget.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
-    this.gradeTarget = new THREE.WebGLRenderTarget(1, 1, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
+    this.gradeTarget = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
+    this.history = this.gradeTarget.clone();
+    this.previous = new THREE.Matrix4();
+    this.projection = new THREE.Matrix4();
+    this.samples = 0;
+    this.lighting = new THREE.WebGLRenderTarget(1, 1, { ...hdr, depthBuffer: false });
     const blurTarget = () => new THREE.WebGLRenderTarget(1, 1, { ...hdr, depthBuffer: false });
     this.down = []; this.up = [];
     for (let i = 0; i <= this.options.bloomLevels; i++) this.down.push(blurTarget());
@@ -122,39 +179,74 @@ export class PixelPipeline {
     this.bright = pass({ tSrc: u(this.sceneTarget.texture), threshold: u(1) }, BRIGHT);
     this.downPass = pass({ tSrc: u(null), texel: u(new THREE.Vector2()) }, DOWN);
     this.upPass = pass({ tSrc: u(null), tBase: u(null), texel: u(new THREE.Vector2()) }, UP);
-    this.grade = pass({
-      tScene: u(this.sceneTarget.texture), tBloom: u((this.up[0] ?? this.down[0]).texture),
-      strength: u(0), toneMappingExposure: u(1), night: daylight.night,
+    const pixel = u(new THREE.Vector2());
+    this.lightPass = pass({
+      pixel, planes: u(new THREE.Vector2()), focal: u(1), useOcclusion: u(false), steps: u(8),
       tDepth: u(this.sceneTarget.depthTexture), tShadow: u(null),
       inverseProjection: u(new THREE.Matrix4()), viewToShadow: u(new THREE.Matrix4()),
       sunView: u(new THREE.Vector3()), scatter: u(new THREE.Color(0)),
+    }, LIGHTING);
+    this.grade = pass({
+      tLighting: u(this.lighting.texture), tHistory: u(null), historyWeight: u(0),
+      tScene: u(this.sceneTarget.texture), tBloom: u((this.up[0] ?? this.down[0]).texture),
+      strength: u(0), toneMappingExposure: u(1), night: daylight.night,
     }, GRADE);
-    this.enlarge = pass({ tLow: u(this.gradeTarget.texture), scale: u(1), bottom: u(0) }, ENLARGE);
+    this.resolve = pass({ tLow: u(this.gradeTarget.texture), pixel }, RESOLVE);
   }
 
   // Canvas size in physical device pixels.
   setSize(deviceWidth, deviceHeight) {
     this.deviceWidth = deviceWidth; this.deviceHeight = deviceHeight;
-    this.scale = pickScale(deviceHeight, this.options.height);
-    // round up: the last row and column may be cut off by the canvas edge, but no block is ever squeezed
-    this.width = Math.ceil(deviceWidth / this.scale);
-    this.height = Math.ceil(deviceHeight / this.scale);
     this.renderer.setPixelRatio(1);
-    this.renderer.setSize(deviceWidth, deviceHeight, false);
+
+    this.resizeTargets();
+  }
+
+  resizeTargets() {
+    const target = this.options.adaptive ? HEIGHTS[this.tier] : this.options.height;
+    this.height = Math.max(1, Math.min(this.deviceHeight, target));
+    this.width = Math.max(1, Math.round(this.deviceWidth * this.height / this.deviceHeight));
+    // Let the browser scale the filtered image on Retina displays.
+    this.renderer.setSize(this.width, this.height, false);
+    this.samples = 0;
+    const divisor = [4, 2, 1][this.tier];
+    this.lighting.setSize(Math.ceil(this.width / divisor), Math.ceil(this.height / divisor));
+    this.resolve.material.uniforms.pixel.value.set(1 / this.width, 1 / this.height);
     this.sceneTarget.setSize(this.width, this.height);
+    this.history.setSize(this.width, this.height);
     this.gradeTarget.setSize(this.width, this.height);
     let w = this.width, h = this.height;
     this.down.forEach((t, i) => {
       w = Math.max(1, Math.ceil(w / 2)); h = Math.max(1, Math.ceil(h / 2));
       t.setSize(w, h); this.up[i]?.setSize(w, h);
     });
-    this.enlarge.material.uniforms.scale.value = this.scale;
-    // anchor blocks to the top-left corner (GL counts rows from the bottom)
-    this.enlarge.material.uniforms.bottom.value = this.height * this.scale - deviceHeight;
+  }
+
+  // Slow frames lower quality quickly. Require sustained headroom to raise it again.
+  adapt(now) {
+    const dt = now - this.last;
+    this.last = now;
+    if (!this.options.adaptive || document.hidden || dt <= 0 || dt > 500) return;
+    this.elapsed += dt;
+    if (++this.frames < 45) return;
+    const mean = this.elapsed / this.frames;
+    this.elapsed = this.frames = 0;
+    this.fast = mean < 17.2 ? this.fast + 1 : 0;
+    const promote = this.fast >= 5 && now >= this.retryAfter;
+    const next = THREE.MathUtils.clamp(this.tier + (mean > 19 ? -1 : promote ? 1 : 0), 0, 2);
+    if (next === this.tier) return;
+    if (next < this.tier) this.retryAfter = now + 30000;
+    this.tier = next;
+    this.fast = 0;
+    this.resizeTargets();
   }
 
   // Change { height, bloom, exposure, … } at runtime.
   setOptions(options) {
+    if (options.height !== undefined) {
+      this.options.adaptive = false;
+      this.tier = options.height >= 1080 ? 2 : options.height <= 720 ? 0 : 1;
+    }
     Object.assign(this.options, options);
     this.setSize(this.deviceWidth, this.deviceHeight);
   }
@@ -182,12 +274,30 @@ export class PixelPipeline {
 
   render(scene, camera) {
     const { renderer, options } = this;
+    this.adapt(performance.now());
+    // Accumulate four subpixel phases only at rest. Motion immediately returns to FXAA.
+    camera.updateWorldMatrix(true, false);
+    const temporal = this.tier === 2 && camera.isPerspectiveCamera &&
+      this.previous.equals(camera.matrixWorld) && this.projection.equals(camera.projectionMatrix);
+    if (!temporal) this.samples = 0;
+    this.previous.copy(camera.matrixWorld);
+    this.projection.copy(camera.projectionMatrix);
+    if (temporal) {
+      const phase = this.samples % 4, p = camera.projectionMatrix.elements;
+      p[8] += ((phase & 1) ? 0.5 : -0.5) / this.width;
+      p[9] += ((phase & 2) ? 0.5 : -0.5) / this.height;
+      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+    }
     renderer.setRenderTarget(this.sceneTarget);
     renderer.render(scene, camera); // fog is applied by the scene's materials
     const s = options.bloomStrength, dark = Math.min(1, daylight.night.value / 0.6); // full night bloom from dusk on
     const strength = options.bloom ? THREE.MathUtils.lerp(s.day, s.night, dark) : 0;
     if (strength > 0) this.renderBloom(dark);
-    const g = this.grade.material.uniforms;
+    const g = this.lightPass.material.uniforms;
+    g.steps.value = [4, 8, 12][this.tier];
+    g.useOcclusion.value = this.tier > 0 && camera.isPerspectiveCamera;
+    g.planes.value.set(camera.near, camera.far);
+    g.focal.value = camera.projectionMatrix.elements[5] * this.height * 0.5;
     const sun = scene.userData.sunlight;
     g.scatter.value.setScalar(0);
     if (sun?.up.value && sun.light.shadow.map && camera.isPerspectiveCamera) {
@@ -199,8 +309,22 @@ export class PixelPipeline {
       const lowSun = 1 - THREE.MathUtils.smoothstep(direction.value.y, 0.1, 0.7);
       g.scatter.value.copy(light.color).multiplyScalar(light.intensity * (0.022 + 0.065 * lowSun));
     }
-    g.strength.value = strength; g.toneMappingExposure.value = options.exposure;
+    if (temporal) {
+      camera.projectionMatrix.copy(this.projection);
+      camera.projectionMatrixInverse.copy(this.projection).invert();
+    }
+    this.draw(this.lightPass, this.lighting);
+    const grade = this.grade.material.uniforms;
+    grade.strength.value = strength;
+    grade.toneMappingExposure.value = options.exposure;
+    grade.historyWeight.value = temporal ? Math.min(0.75, this.samples / (this.samples + 1)) : 0;
+    if (temporal) {
+      this.samples++;
+      [this.gradeTarget, this.history] = [this.history, this.gradeTarget];
+    }
+    grade.tHistory.value = this.history.texture;
+    this.resolve.material.uniforms.tLow.value = this.gradeTarget.texture;
     this.draw(this.grade, this.gradeTarget);
-    this.draw(this.enlarge, null);
+    this.draw(this.resolve, null);
   }
 }

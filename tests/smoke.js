@@ -108,13 +108,30 @@ async function run() {
     const across = posts.filter((p) => streets.some((r) => r.pts.some((b, i) => i && segmentIntersectT(campus.globe.x, campus.globe.y, p.x, p.y, r.pts[i - 1].x, r.pts[i - 1].y, b.x, b.y) !== null)));
     log(across.length === 0, `flags stay in Globe Park, none across a street (${across.length} are)`);
     const flown = new Set(posts.map((p) => p.id));
-    log(posts[0].id === "usa" && Math.hypot(posts[0].x - 193.2, posts[0].y - 229.3) < 0.1, "USA flag flies at the front of Globe Park");
+    const times = (id) => posts.filter((p) => p.id === id).length, front = posts.slice(0, 3);
+    log(["usa", "massachusetts", "babson"].every((id, i) => front[i].id === id && times(id) === 1 && Math.hypot(front[i].x - 194.9, front[i].y - 227.3) < 7), "USA, Massachusetts and Babson flags fly once each, at the front of Globe Park");
+    log(flown.size === posts.length, `no flag flies twice (${posts.length} poles, ${flown.size} flags)`);
+    log(times("guyana") === 1, `one Guyanese flag (${times("guyana")})`);
     log(["guyana", "india", "pakistan"].every((id) => flown.has(id)) && !flown.has("israel"), `${flown.size} different flags fly: ${[...flown].join(", ")}`);
   }
   log(world.treeCount > 3000, `trees planted: ${world.treeCount}`);
   const placed = world.furnitureCount;
   log(placed.benches > 30 && placed.bins > 10 && placed.racks > 10 && placed.signs >= 45, `furniture: ${Object.entries(placed).map(([k, n]) => `${n} ${k}`).join(', ')}`);
-  log(campus.roads.filter((r) => r.highway === 'steps').length > 14, `stairways: ${campus.roads.filter((r) => r.highway === 'steps').length} (14 on the map, the rest where walks are too steep)`);
+  log(world.vehicleCount > 500 && world.wallCount > 5 && world.siteCount > 0, `scenery: ${world.vehicleCount} vehicles, ${world.wallCount} walls, ${world.siteCount} pieces around Trim and the chapel`);
+  {
+    // 14 on the map, 12 of the survey, 2 seen on close-ups; the plaza in front of Horn Library and the walks at Trim have none
+    const stairs = campus.roads.filter((r) => r.highway === 'steps'), at = ([x, y], d) => stairs.filter((r) => r.pts.some((p) => Math.hypot(p.x - x, p.y - y) < d)).length;
+    const trim = campus.buildings.find((b) => b.num === '7').centroid;
+    log(stairs.length === 28 && !at([70, 308], 12) && !at([108, 253], 12) && !at([trim.x, trim.y], 45), `stairways: ${stairs.length}, none in front of Horn or Trim`);
+    // the ground just before and past a stairway meets its first and last tread: no jump higher than a tall step
+    const jump = (a, b) => {
+      const L = Math.hypot(b.x - a.x, b.y - a.y), g = [];
+      for (let s = -1; s < 1; s += 0.05) g.push(world.collision.groundAt(a.x + ((b.x - a.x) / L) * s, a.y + ((b.y - a.y) / L) * s));
+      return Math.max(...g.slice(1).map((z, i) => Math.abs(z - g[i])));
+    };
+    const worst = Math.max(...stairs.map((r) => Math.max(jump(r.pts[0], r.pts[1]), jump(r.pts.at(-1), r.pts.at(-2)))));
+    log(worst < 0.35, `stairways meet the ground at both ends: highest step ${worst.toFixed(2)} m`);
+  }
   log((performance.now() - t0) < 20000, `load + build time ${(performance.now() - t0).toFixed(0)} ms`);
 
   const { collision } = world, { terrain } = campus;

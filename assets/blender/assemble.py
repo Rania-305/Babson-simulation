@@ -72,10 +72,13 @@ def rect(x0, x1, y0, y1):
 # ---------------------------------------------------------------------------
 # Windows (linked parts, origin = middle of the sill on the wall)
 
-def window(far, w, h, cols=2, rows=4, case=0.12, key=TAN, sill=TAN, trim=TRIM, arch=False, top=0.0, glass='pane', lean=False):
+def window(far, w, h, cols=2, rows=4, case=0.12, key=TAN, sill=TAN, trim=TRIM, arch=False, top=0.0, glass='pane', lean=False,
+           leaves=(1,), frame=None):
     """Multi-pane window. top = rise of a curved head; arch = blind brick arch above.
-    lean = flat frame, for buildings with hundreds of plain windows."""
-    b = kit.Builder(f'win_{round(w * 100)}x{round(h * 100)}_{cols}x{rows}{"a" if arch else ""}{"c" if top else ""}', far)
+    lean = flat frame, for buildings with hundreds of plain windows.
+    leaves = relative widths of sashes set side by side (cols counts per sash); frame = color of the outer casing
+    when it differs from the sashes."""
+    b = kit.Builder(f'win_{round(w * 100)}x{round(h * 100)}_{cols}x{rows}{"a" if arch else ""}{"c" if top else ""}{len(leaves) if len(leaves) > 1 else ""}', far)
     M, hw = Matrix(), w / 2
     # curved head: circle through both jambs with the given rise
     R = (hw * hw + top * top) / (2 * top) if top else 0
@@ -85,9 +88,15 @@ def window(far, w, h, cols=2, rows=4, case=0.12, key=TAN, sill=TAN, trim=TRIM, a
     def outline(e, y):  # opening grown by e, as one polygon
         xs = [(hw + e) * (1 - 2 * i / n) for i in range(n + 1)]
         return [(-hw - e, y, -e), (hw + e, y, -e)] + [(x, y, head(x, e)) for x in xs]
+    cuts = [-hw + w * sum(leaves[:i]) / sum(leaves) for i in range(len(leaves) + 1)]
+    upright = lambda x, r, y: b.quad(M, [(x - r, y, 0), (x + r, y, 0), (x + r, y, h), (x - r, y, h)], trim)
     if far:
-        b.quad(M, outline(case, -0.07), trim)
+        b.quad(M, outline(case, -0.07), frame or trim)
+        if frame:
+            b.quad(M, outline(0.02, -0.1), trim)
         b.quad(M, outline(-0.04, -0.13), PAL['window'], glass)
+        for x in cuts[1:-1]:
+            upright(x, 0.08, -0.16)
         return b
     if lean:
         b.quad(M, outline(case, -0.04), trim)
@@ -99,18 +108,26 @@ def window(far, w, h, cols=2, rows=4, case=0.12, key=TAN, sill=TAN, trim=TRIM, a
         return b
     b.quad(M, outline(0, -0.02), PAL['window'], glass)
     jamb = head(hw) if top else h
-    b.box(M, -hw - case, -hw, -0.10, 0, 0, jamb, trim, 'YzZ')
-    b.box(M, hw, hw + case, -0.10, 0, 0, jamb, trim, 'YzZ')
+    b.box(M, -hw - case, -hw, -0.10, 0, 0, jamb, frame or trim, 'YzZ')
+    b.box(M, hw, hw + case, -0.10, 0, 0, jamb, frame or trim, 'YzZ')
     if top:
         a = math.asin(min(1, hw / R))
         kit.ring_sector(b, at(z=h - R), R, R + case, math.pi / 2 - a, math.pi / 2 + a, -0.10, 0, trim, 12)
     else:
-        b.box(M, -hw - case, hw + case, -0.10, 0, h, h + case, trim, 'Y')
+        b.box(M, -hw - case, hw + case, -0.10, 0, h, h + case, frame or trim, 'Y')
     b.box(M, -hw - case - 0.06, hw + case + 0.06, -0.16, 0, -0.13, 0, sill, 'Y')
     bar = 0.05
-    for i in range(1, cols):
-        x = -hw + w * i / cols
-        b.quad(M, [(x - bar / 2, -0.045, 0), (x + bar / 2, -0.045, 0), (x + bar / 2, -0.045, head(x)), (x - bar / 2, -0.045, head(x))], trim)
+    for x0, x1 in zip(cuts, cuts[1:]):
+        for i in range(1, cols):
+            x = x0 + (x1 - x0) * i / cols
+            b.quad(M, [(x - bar / 2, -0.045, 0), (x + bar / 2, -0.045, 0), (x + bar / 2, -0.045, head(x)), (x - bar / 2, -0.045, head(x))], trim)
+    for x in cuts[1:-1]:
+        upright(x, 0.07 if frame else 0.11, -0.08)
+    if frame:  # sash edges inside the dark casing
+        for s in (-1, 1):
+            upright(s * (hw - 0.03), 0.03, -0.055)
+            z = h / 2 + s * (h / 2 - 0.03)
+            b.quad(M, [(-hw, -0.055, z - 0.03), (hw, -0.055, z - 0.03), (hw, -0.055, z + 0.03), (-hw, -0.055, z + 0.03)], trim)
     for j in range(1, rows):
         z, t = h * j / rows, bar * (1.6 if j * 2 == rows else 1) / 2  # thicker meeting rail
         if top and z > jamb:
@@ -190,15 +207,16 @@ class House:
     # ---- walls ----------------------------------------------------------
 
     def tier(self, poly, z1, z0=0.0, wall=BRICK, rows=(), bay=3.0, edges=None, top='cornice', base=GRANITE, belts=(),
-             quoins=(), doors=(), margin=1.1, light=0.3, trim=TRIM):
+             quoins=(), doors=(), margin=1.1, light=0.3, trim=TRIM, deck=None):
         """Walls from z0 to z1 along an outline.
         rows   [(sill height, window key)] repeated every `bay` metres
         edges  {edge index: dict(xs, rows, bay) or None for a blank wall}
         doors  [(x, y, function(builder, frame), half width, height)], put on the nearest wall
-        quoins corners (indices) that get tan corner blocks"""
+        quoins corners (indices) that get tan corner blocks
+        deck   color of the flat roof behind a coping"""
         poly = poly if len(poly) != 4 or not isinstance(poly[0], (int, float)) else rect(*poly)
         t = Tier(poly, z1, z0, dict(wall=wall, rows=rows, bay=bay, edges=edges or {}, top=top, base=base, belts=belts,
-                                    quoins=quoins, doors=doors, margin=margin, light=light, trim=trim))
+                                    quoins=quoins, doors=doors, margin=margin, light=light, trim=trim, deck=deck))
         self.tiers.append(t)
         self.top = max(self.top, z1)
         return t
@@ -277,7 +295,7 @@ class House:
             mat, color, uv = (o['edges'].get(i) or {}).get('wall', o['wall'])
             for x0, x1 in segs:
                 b.wall(M, x0, x1, t.z0, t.z1, color, mat, 14 if far else 2.2, uv)
-                if o['base'] and t.z0 == 0 and not far:
+                if o['base'] and t.z0 == 0 and (not far or o['base'] != GRANITE):  # a colored foot also shows from afar
                     b.box(M, x0 - 0.05, x1 + 0.05, -0.06, 0, 0, 0.42, o['base'], 'zY')
                 k = max(1, round((x1 - x0) / 8))
                 if o['light']:
@@ -312,7 +330,7 @@ class House:
                           [(0, z - 0.6), (0.05, z - 0.6), (0.05, z - 0.3), (0.1, z - 0.26), (0.34, z - 0.12), (0.42, z - 0.1), (0.42, z + 0.03), (0, z + 0.05)], o['trim'])
         elif o['top'] == 'coping':  # parapet: the deck sits a little below it
             self.moulding(t, [(0, z - 0.3), (0.1, z - 0.26), (0.1, z), (-0.28, z), (-0.28, z - 0.45)], o['trim'], z0=z - 0.2)
-            self.deck(t.poly, z - 0.4)
+            self.deck(t.poly, z - 0.4, o['deck'])
 
     def quoin(self, e0, e1, z0, z1):
         """Alternating tan blocks wrapped round the corner between two walls."""
@@ -333,13 +351,17 @@ class House:
 
     # ---- roofs ----------------------------------------------------------
 
-    def roof(self, r, z, prof, axis='x', ends=(True, True), wall=BRICK, over=0.5, gable_over=0.3, color=None, trim=TRIM, seam=False, F=None, high=None):
+    def roof(self, r, z, prof, axis='x', ends=(True, True), wall=BRICK, over=0.5, gable_over=0.3, color=None, trim=TRIM, seam=False, F=None, high=None,
+             flat=None, soffit=None, foot=None):
         """Roof with a constant cross-section over a rectangle.
         axis  ridge direction; along 'x' the slopes face front and back
         prof  function(half span including the overhang) -> [(v, rise)] from eave to eave
         ends  which gable ends are open walls (first = low x, or low y for axis 'y')
         F     sub-frame for rectangles at an angle
-        high  finish of the wall under the high side of a shed roof, if not `wall`"""
+        high  finish of the wall under the high side of a shed roof, if not `wall`
+        flat  color of level parts of the profile; soffit  color of the underside of both eaves
+        foot  height where the walls below stop, if the eaves hang lower; the gables are then split into strips,
+        so their baked light joins that of the wall"""
         x0, x1, y0, y1 = r
         b, far = self.b, self.far
         hl, hw = ((x1 - x0) / 2, (y1 - y0) / 2)[::1 if axis == 'x' else -1]
@@ -353,12 +375,15 @@ class House:
         for (v0, h0), (v1, h1) in zip(P, P[1:]):
             for i in range(n):
                 a, c = u0 + (u1 - u0) * i / n, u0 + (u1 - u0) * (i + 1) / n
-                b.slope([g(a, v0, z + h0), g(c, v0, z + h0), g(c, v1, z + h1), g(a, v1, z + h1)], color, seam=seam)
+                b.slope([g(a, v0, z + h0), g(c, v0, z + h0), g(c, v1, z + h1), g(a, v1, z + h1)], flat if flat and abs(h1 - h0) < 0.01 else color, seam=seam)
         # dark edge under both eaves
         edge = shade(color or PAL['slate'], 0.7)
         for (v, h), s in ((P[0], 1), (P[-1], -1)):
             q = [g(u0, v, z + h - 0.12), g(u1, v, z + h - 0.12), g(u1, v, z + h), g(u0, v, z + h)]
             b.quad(None, q if s > 0 else q[::-1], edge)
+            if soffit:
+                q = [g(u0, -s * hw, z + h - 0.12), g(u1, -s * hw, z + h - 0.12), g(u1, v, z + h - 0.12), g(u0, v, z + h - 0.12)]
+                b.quad(None, q if s > 0 else q[::-1], soffit)
         if not far:
             for (_, a), (v, h), (_, c) in zip(P, P[1:], P[2:]):
                 if h > a and h > c:
@@ -373,7 +398,15 @@ class House:
                 M = R @ kit.frame((hl, -hw), (hl, hw)) if s > 0 else R @ kit.frame((-hl, hw), (-hl, -hw))
                 pts = [(0, 0, z), (2 * hw, 0, z)] + [((hw - p[0]) if s < 0 else (p[0] + hw), 0, z + p[1] - 0.02) for p in (line[::-1] if s > 0 else line)]
                 k = kit.TEX_SIZE.get(mat, 1)
-                b.add(pts, [list(range(len(pts)))], col, mat, M, [[(p[0] / k * uv[0] + 0.3, p[2] / k * uv[1]) for p in pts]])
+                if foot is not None:
+                    top = pts[2:][::-1]  # left to right
+                    n = 2 if far else 3
+                    line = [tuple(p[i] + (q[i] - p[i]) * j / n for i in range(3)) for p, q in zip(top, top[1:]) for j in range(n)] + [top[-1]]
+                    for p, q in zip(line, line[1:]):
+                        s4 = [(p[0], 0, foot), (q[0], 0, foot), q, p]
+                        b.add(s4, [[0, 1, 2, 3]], col, mat, M, [[(v[0] / k * uv[0] + 0.3, v[2] / k * uv[1]) for v in s4]])
+                else:
+                    b.add(pts, [list(range(len(pts)))], col, mat, M, [[(p[0] / k * uv[0] + 0.3, p[2] / k * uv[1]) for p in pts]])
                 for w, e in ((-hw, (-hl, hl)), (hw, (hl, -hl))):  # wall under the high side of a shed roof
                     rise = roof.height(w) - z
                     if s > 0 and rise > 0.6:
@@ -412,29 +445,45 @@ class House:
         for u in us:
             self.b.place(key, M @ at(u, 0, z))
 
-    def dormers(self, roof, side, us, kind='hip', inset=0.9, w=1.35, h=1.55, wall=None):
-        """Dormers on one slope. side -1 = low v (the front, for axis 'x'); us = ridge-wise positions."""
+    def dormers(self, roof, side, us, kind='hip', inset=0.9, w=1.35, h=1.55, wall=None, sash=None, trim=TRIM, cap=None, eave=0.16):
+        """Dormers on one slope. side -1 = low v (the front, for axis 'x'); us = ridge-wise positions.
+        kind 'shed' falls forward from the slope above. wall = finish of the cheeks, sash = window key,
+        trim = color of the face, cap = roof color, eave = how far the roof stands out"""
         b = self.b
         v = side * (roof.hw - inset)
         z = roof.height(v)
-        sash = self.win(w=0.85, h=1.2, cols=2, rows=4, key=None, sill=TRIM, case=0.1)
-        rise = {'hip': 0.45, 'gable': w * 0.42, 'arc': 0.4, 'flat': 0.12}[kind]
+        sash = sash or self.win(w=0.85, h=1.2, cols=2, rows=4, key=None, sill=TRIM, case=0.1)
+        rise = {'hip': 0.45, 'gable': w * 0.42, 'arc': 0.4, 'flat': 0.12, 'shed': 0.45}[kind]
         depth = 0.3
         while depth < roof.hw and roof.height(v - side * depth) < z + h + rise + 0.1:
             depth += 0.1
-        hw, o = w / 2, 0.16
+        hw, o = w / 2, eave
         for u in us:
             M = roof.R @ at(u, v, z) @ Matrix.Rotation(0 if side < 0 else math.pi, 4, 'Z')
             cheek = wall[1] if wall else TRIM
-            b.box(M, -hw, hw, 0, depth, -0.5, h, cheek, 'zZYy')
-            b.quad(M, [(-hw, 0, -0.5), (hw, 0, -0.5), (hw, 0, h), (-hw, 0, h)], TRIM)
+            if kind == 'shed':
+                mat, _, uv = wall or ('paint', TRIM, (1, 1))
+                k = kit.TEX_SIZE.get(mat, 1)
+                for s in (-1, 1):
+                    q = [(s * hw, 0, -0.5), (s * hw, 0, h), (s * hw, depth, h + rise), (s * hw, depth, -0.5)][::-s]
+                    b.quad(M, q, cheek, mat, [(kit.SIDING_U if not uv[0] else p[1] / k * uv[0], p[2] / k * uv[1]) for p in q])
+            else:
+                b.box(M, -hw, hw, 0, depth, -0.5, h, cheek, 'zZYy')
+            b.quad(M, [(-hw, 0, -0.5), (hw, 0, -0.5), (hw, 0, h), (-hw, 0, h)], trim)
             b.place(sash, M @ at(0, 0, 0.2))
             W, y0 = hw + o, -0.2
             up = lambda q: [tuple(M @ Vector(p)) for p in q]
-            if self.far:  # two slopes are enough at a distance
+            if kind == 'shed':
+                fall = rise * y0 / depth
+                b.slope(up([(-W, y0, h + fall + 0.08), (W, y0, h + fall + 0.08), (W, depth, h + rise + 0.08), (-W, depth, h + rise + 0.08)]), cap)
+                b.quad(M, [(-W, y0, h + fall - 0.1), (W, y0, h + fall - 0.1), (W, y0, h + fall + 0.08), (-W, y0, h + fall + 0.08)], trim)
+                for s in () if self.far else (-1, 1):  # white edge down the side of the roof
+                    q = [(s * W, y0, h + fall - 0.1), (s * W, depth, h + rise - 0.1), (s * W, depth, h + rise + 0.08), (s * W, y0, h + fall + 0.08)]
+                    b.quad(M, q[::s], trim)
+            elif self.far:  # two slopes are enough at a distance
                 for q in ([(-W, y0, h), (0, y0, h + rise), (0, depth, h + rise), (-W, depth, h)], [(0, y0, h + rise), (W, y0, h), (W, depth, h), (0, depth, h + rise)]):
-                    b.slope(up([q[0], q[1], q[2], q[3]]))
-                b.quad(M, [(-W, y0, h), (W, y0, h), (0, y0, h + rise)], TRIM)
+                    b.slope(up([q[0], q[1], q[2], q[3]]), cap)
+                b.quad(M, [(-W, y0, h), (W, y0, h), (0, y0, h + rise)], trim)
             elif kind == 'hip':
                 R = [(-W, y0, h), (W, y0, h), (0.25, 0.6, h + rise), (-0.25, 0.6, h + rise)]
                 b.slope(up(R))
@@ -446,15 +495,19 @@ class House:
                 arc = lambda x: rise * (1 - abs(x) / W if kind == 'gable' else math.sqrt(max(0, 1 - (x / W) ** 2)) if kind == 'arc' else 1)
                 xs = [-W + 2 * W * i / n for i in range(n + 1)]
                 for xa, xb in zip(xs, xs[1:]):
-                    b.slope(up([(xa, y0, h + arc(xa) + 0.08), (xb, y0, h + arc(xb) + 0.08), (xb, depth, h + arc(xb) + 0.08), (xa, depth, h + arc(xa) + 0.08)]))
-                    b.quad(M, [(xa, y0, h + arc(xa) - 0.06), (xb, y0, h + arc(xb) - 0.06), (xb, y0, h + arc(xb) + 0.08), (xa, y0, h + arc(xa) + 0.08)], TRIM)
-                b.quad(M, [(-W, -0.02, h - 0.05), (W, -0.02, h - 0.05)] + [(x, -0.02, h + arc(x)) for x in xs[::-1]], TRIM)
+                    b.slope(up([(xa, y0, h + arc(xa) + 0.08), (xb, y0, h + arc(xb) + 0.08), (xb, depth, h + arc(xb) + 0.08), (xa, depth, h + arc(xa) + 0.08)]), cap)
+                    b.quad(M, [(xa, y0, h + arc(xa) - 0.06), (xb, y0, h + arc(xb) - 0.06), (xb, y0, h + arc(xb) + 0.08), (xa, y0, h + arc(xa) + 0.08)], trim)
+                b.quad(M, [(-W, -0.02, h - 0.05), (W, -0.02, h - 0.05)] + [(x, -0.02, h + arc(x)) for x in xs[::-1]], trim)
             if not self.far:
-                b.box(M, -W, W, y0, 0, h - 0.12, h, TRIM, 'YZ')
+                b.box(M, -W, W, y0, 0, h - 0.12, h, trim, 'YZ')
 
-    def chimney(self, x, y, z0, z1, w=1.7, d=1.0, F=None):
+    def chimney(self, x, y, z0, z1, w=1.7, d=1.0, F=None, color=None):
         M = (F or Matrix()) @ at(x, y)
         self.top = max(self.top, z1)
+        if color:  # painted stack
+            self.b.box(M, -w / 2, w / 2, -d / 2, d / 2, z0, z1, color, 'zZ')
+            self.b.box(M, -w / 2 - 0.1, w / 2 + 0.1, -d / 2 - 0.1, d / 2 + 0.1, z1 - 0.2, z1 + 0.05, GRANITE)
+            return
         if not self.far:
             return kit.chimney(self.b, M, z0, z1, w, d)
         c = rect(-w / 2, w / 2, -d / 2, d / 2)

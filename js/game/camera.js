@@ -52,6 +52,7 @@ export class ThirdPersonCamera {
     this.dist = 8;
     this.wantDist = 8;
     this.sensitivity = 0.0024;
+    this.orbitDelta = new THREE.Vector2();
     this.target = new THREE.Vector3();
     this.smoothed = new THREE.Vector3();
     this.curDist = 8;
@@ -70,8 +71,8 @@ export class ThirdPersonCamera {
     window.addEventListener('mousemove', (e) => {
       if (!this.enabled) return;
       if (document.pointerLockElement !== dom && !this.dragging) return;
-      this.yaw -= e.movementX * this.sensitivity;
-      this.pitch = THREE.MathUtils.clamp(this.pitch + e.movementY * this.sensitivity, -0.15, 1.35);
+      this.orbitDelta.x -= e.movementX * this.sensitivity;
+      this.orbitDelta.y += e.movementY * this.sensitivity;
     });
     dom.addEventListener('wheel', (e) => {
       e.preventDefault();
@@ -125,6 +126,13 @@ export class ThirdPersonCamera {
   }
 
   update(dt, focus, instant = false) {
+    // Ease only pointer input, before computing clearance and the movement heading.
+    if (instant) this.orbitDelta.set(0, 0);
+    const turn = 1 - Math.exp(-32 * dt);
+    this.yaw += this.orbitDelta.x * turn;
+    this.pitch = clamp(this.pitch + this.orbitDelta.y * turn, -0.15, 1.35);
+    this.orbitDelta.multiplyScalar(1 - turn);
+    if (this.orbitDelta.lengthSq() < 1e-10) this.orbitDelta.set(0, 0);
     this.target.copy(focus);
     if (instant) this.smoothed.copy(this.target);
     else this.smoothed.lerp(this.target, 1 - Math.exp(-8 * dt)); // gentle lag behind the player
@@ -167,7 +175,7 @@ export class ThirdPersonCamera {
     // right above the head, where aiming straight at it would spin the view. There, tilt a little less, to see ahead.
     const c = this.camera.position, fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
     const want = Math.min(1.35, Math.atan2(y - t.y, (t.x - c.x) * fx + (t.z - c.z) * fz) - 0.2 * tight) - this.pitch;
-    this.tilt = instant ? want : this.tilt + (want - this.tilt) * (1 - Math.exp(-14 * dt)); // eased; the mouse's own pitch is not
+    this.tilt = instant ? want : this.tilt + (want - this.tilt) * (1 - Math.exp(-14 * dt));
     const down = this.pitch + this.tilt, ahead = Math.cos(down);
     this.camera.lookAt(c.x + fx * ahead, y - Math.sin(down), c.z + fz * ahead);
   }
