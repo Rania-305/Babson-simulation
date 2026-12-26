@@ -4,7 +4,7 @@
 
 ## 1. Summary
 
-**Babson Simulator** is a 3D, low-poly, open-world browser game set on a to-scale recreation of Babson's whole campus. It has **three game modes**, all launched from the homepage (`index.html`) and sharing the same campus, characters, and engine:
+**Babson Simulator** is a 3D, open-world browser game with smooth, stylized models and a crisp pixel finish, set on a to-scale recreation of Babson's whole campus. It has **three game modes**, all launched from the homepage (`index.html`) and sharing the same campus, characters, and engine:
 
 - **Campus Simulation** (built first): a free-roam life sim. You walk around campus, talk to NPCs, play mini-games, earn cash, and level up through class years. You can fly once you're an upperclassman.
 - **Founder Mode** (built second): a story campaign. You pick a startup idea and a founder style, then climb from *Freshman With an Idea* to *Graduating CEO* through pitches, co-founders, and funding rounds.
@@ -25,7 +25,7 @@
 | Structure | Homepage → **Campus Simulation**, **Founder Mode**, or **Babson Romance** |
 | Build order | Campus Simulation first, then Founder Mode, then Babson Romance, all on the same engine |
 | Babson Romance | Third mode: one fall semester; play as a guy or a girl and pick who you're into; satire with heart; PG-13 (fade to black); multiple endings (see §6) |
-| Visual style | 3D low-poly, third-person camera |
+| Visual style | Smooth, stylized 3D models made in Blender, shown through a low-resolution pixel filter; third-person camera (details in DESIGN.md) |
 | Campus | **Every building on campus**, to scale, built from real building footprints |
 | Season | Fixed: early fall (confirmed) |
 | NPC dialogue | Scripted dialogue trees with choices that affect stats and relationships |
@@ -33,7 +33,7 @@
 | Mini-games (v1) | Pitch Battle, Campus Race, Group Project Wrangler, Pickleball @ LGRAC, Spikeball on the Quad |
 | Extras | Character customization, day/night + schedule, shop & upgrades, quest log & achievements |
 | Online | Fully local for now; save export/import as backup |
-| Art | Free CC0 low-poly packs (Kenney, Quaternius) plus generated buildings |
+| Art | Our own Blender models: hand-modeled key buildings, plus a shared kit of parts for everything else |
 | Devices | Desktop keyboard + mouse; mobile later |
 | Priority | Highest quality, as fast as possible |
 
@@ -295,11 +295,11 @@ The mini-games are shared by all three modes. They launch from in-world location
 ## 9. World & Systems
 
 ### 9.1 The campus map
-- **Every building on campus, to scale.** Footprints, paths, roads, parking, and green space come from **OpenStreetMap** data for Babson. They're extruded into low-poly 3D and baked into a game data file at build time.
+- **Every building on campus, to scale.** Footprints, paths, roads, parking, and green space come from **OpenStreetMap** data for Babson. The footprints set each building's position, size, and collision. The buildings themselves are Blender models or are assembled from a shared Blender kit (walls, windows, doors, roofs, trim).
 - **Three levels of detail:**
-  1. **Gameplay buildings** get detailed exteriors and interiors: Arthur M. Blank Center (pitch room), Horn Library, LGRAC (courts), Trim (dining), plus the player's dorm.
-  2. **Signature landmarks** get hand-tuned exteriors (real roof shapes, colors, signature features): the Babson Globe, Olin Hall, Tomasso Hall, Reynolds Campus Center, Webster Center, Herring Entrepreneurial Leadership Village, the Quad, and others the client names.
-  3. **All other buildings** (residence halls, academic and admin buildings) get accurate footprints and heights with correct materials and colors (brick, glass, and so on), but exteriors only.
+  1. **Gameplay buildings** get hand-modeled Blender exteriors and interiors: Arthur M. Blank Center (pitch room), Horn Library, LGRAC (courts), Trim (dining), plus the player's dorm.
+  2. **Signature landmarks** get hand-modeled Blender exteriors (real roof shapes, colors, signature features): the Babson Globe, Olin Hall, Tomasso Hall, Reynolds Campus Center, Webster Center, Herring Entrepreneurial Leadership Village, the Quad, and others the client names.
+  3. **All other buildings** (residence halls, academic and admin buildings) are assembled from the Blender kit on accurate footprints and heights, with correct materials and colors (brick, glass, and so on). Exteriors only.
 - Every building gets a name label and a Campus Map journal entry.
 
 **References needed from client:**
@@ -351,7 +351,7 @@ The mini-games are shared by all three modes. They launch from in-world location
 | Physics / collision | Custom 2D collision for walking (M0); Rapier (WASM) when ball physics arrive (M1/M2) | The campus is flat, so walking collision is simple and fast; real physics is only needed for pickleball and Spikeball |
 | UI / HUD / menus | HTML/CSS overlay (Preact) | Dialogue, shop, and menus are faster to build in DOM than in 3D |
 | Map data | OpenStreetMap → baked JSON at build time | Real-scale footprints for every building without hand-modeling |
-| Assets | Kenney / Quaternius CC0 glTF models | Consistent low-poly look, free, no licensing issues |
+| Assets | Blender models exported as GLB, loaded with Three.js's own GLTFLoader | One consistent look that we own; no new library or build step |
 | Audio | Howler.js + CC0 music/SFX | Simple and reliable cross-browser audio |
 | Dialogue / quests | Data files (JSON/YAML), not code | Easy to add NPCs and mode-specific content without touching the engine |
 | Hosting | Static site (GitHub Pages) | Free and zero-maintenance; works because there's no backend |
@@ -369,9 +369,11 @@ Approach: **vertical slice first.** We get one complete, polished loop playable 
 | Milestone | What you can play |
 |---|---|
 | **M0 — Foundations** ✅ | Playable Campus Simulation with a full campus generated from map data, third-person movement, collision, a minimap, a full campus map, and place discovery. The homepage includes a campus flyover, save slots, save export/import, and a Founder Mode preview. |
+| **M0.5 — Art Slice** | The Globe and one brick hall rebuilt from Blender models, with new trees, evening lighting, the pixel filter, and one rigged student. The rest of campus keeps its current look until this is approved and holds 60 fps on a typical student laptop. |
+| **M0.6 — Campus Art Rollout** | The Blender kit applied to every building, plus new trees, paths, and props across campus. Hand-modeled landmarks continue through M3. |
 | **M1 — Campus Sim Slice** | Character creator, 3 NPCs with dialogue, Campus Race, Spikeball, HUD with cash/XP/level |
 | **M2 — Mini-Game Pass** | Pitch Battle, Group Project Wrangler, Pickleball |
-| **M3 — Campus Sim Complete** | Class-year progression, flying, shop, quest log, achievements, day/night, NPC schedules, collectibles, fast travel, landmark detail pass, audio |
+| **M3 — Campus Sim Complete** | Class-year progression, flying, shop, quest log, achievements, day/night, NPC schedules, collectibles, fast travel, remaining hand-modeled landmarks, audio |
 | **M4 — Campus Sim Launch** | Playtest with Babson students, balancing, bug fixing, deploy to the web |
 | **M5 — Founder Mode** | Idea and founder-style picker, 6-stage story campaign, multiple endings, Founder-only content |
 | **M6 — Babson Romance** | Who-you're-into setup, 12-week semester, stats and Ick meters, turn-based conversations, phone UI, 4 party scenes plus dates, 6 love interests, all endings |
@@ -391,7 +393,9 @@ Approach: **vertical slice first.** We get one complete, polished loop playable 
 
 ## 13. Risks & Considerations
 - **Real-scale campus can feel slow.** Sprint, scooter, fast travel, and flying address this. We'll tune distances in playtests.
-- **Every building means many buildings.** Using three levels of detail keeps the art workload and performance manageable.
+- **Every building means many buildings.** Only the gameplay buildings and landmarks are modeled by hand. The shared kit covers the rest, and three levels of detail keep performance manageable.
+- **Reference photos.** The photo pack in `Building-refs/` has no photo for 31 of its 60 entries. Hand-modeled buildings need photos first, ideally our own.
+- **AI 3D tools (such as World Labs Atlas).** Used only for reference and mood tests, not for shipped models. Check who owns the output on the plan being used, and use only photos we took.
 - **Babson name, logos, and real people.** Using the Babson name and well-known landmarks for a student project is generally fine. Official logos, and anything that looks like an official college product, should be cleared with the college before wide public release. NPCs will be fictional to avoid portraying real faculty or students.
 - **Romance and hookup content.** The topic is sensitive, so the rules are fixed: PG-13 with fades to black; consent is clear on screen; pressuring someone is always a red flag, never a winning strategy; drinking is never a stat buff; and love interests are fictional archetypes, not real people or groups. A content review with student playtesters before release is recommended.
 - **OpenStreetMap license.** It's free to use but requires credit ("© OpenStreetMap contributors") on the credits screen.
