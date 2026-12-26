@@ -57,12 +57,41 @@ void main() {
 
 const GRADE = `
 #include <tonemapping_pars_fragment>
+#include <packing>
+uniform sampler2D tDepth, tShadow;
+uniform mat4 inverseProjection, viewToShadow;
+uniform vec3 sunView, scatter;
+uniform float night;
 uniform sampler2D tScene; uniform sampler2D tBloom; uniform float strength; varying vec2 vUv;
 float bayer2(vec2 p) { p = mod(floor(p), 2.0); return mod(2.0 * p.x + 3.0 * p.y, 4.0) / 4.0; }
+vec3 sunlightInAir() {
+  if (scatter.r <= 0.0) return vec3(0.0);
+  float z = texture2D(tDepth, vUv).r;
+  vec4 endPoint = inverseProjection * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
+  vec3 ray = endPoint.xyz / endPoint.w;
+  float reach = min(length(ray), 60.0);
+  vec3 dir = normalize(ray);
+  float forwardLight = pow(max(dot(dir, sunView), 0.0), 5.0);
+  // March only through visible air. The directional shadow projection is orthographic.
+  vec3 stride = mat3(viewToShadow) * dir * (reach / 12.0);
+  vec3 p = viewToShadow[3].xyz + stride * (0.125 + bayer2(gl_FragCoord.xy));
+  float lit = 0.0;
+  for (int i = 0; i < 12; i++) {
+    float depth = unpackRGBAToDepth(texture2D(tShadow, p.xy));
+    lit += step(p.z, depth);
+    p += stride;
+  }
+  return scatter * (0.12 + forwardLight) * lit * (reach / 720.0);
+}
 void main() {
   vec3 c = texelFetch(tScene, ivec2(gl_FragCoord.xy), 0).rgb;
   if (strength > 0.0) c += texture2D(tBloom, vUv).rgb * strength;
-  vec3 s = sRGBTransferOETF(vec4(clamp(NeutralToneMapping(c), 0.0, 1.0), 1.0)).rgb;
+  c = NeutralToneMapping(c + sunlightInAir());
+  // Split tones after highlight compression, still in linear light.
+  float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  vec3 shade = mix(vec3(0.965, 1.0, 1.055), vec3(0.94, 1.02, 1.12), night);
+  c *= mix(shade, vec3(1.035, 1.005, 0.965), smoothstep(0.025, 0.46, luma));
+  vec3 s = sRGBTransferOETF(vec4(clamp(c, 0.0, 1.0), 1.0)).rgb;
   // under one 8-bit step of ordered dither, to break up banding in dark skies
   float d = bayer2(gl_FragCoord.xy) + bayer2(gl_FragCoord.xy * 0.5) * 0.25 - 0.47;
   gl_FragColor = vec4(s + d / 255.0, 1.0);
@@ -82,6 +111,7 @@ export class PixelPipeline {
     this.deviceWidth = 1; this.deviceHeight = 1;
     const hdr = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
     this.sceneTarget = new THREE.WebGLRenderTarget(1, 1, hdr);
+    this.sceneTarget.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
     this.gradeTarget = new THREE.WebGLRenderTarget(1, 1, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
     const blurTarget = () => new THREE.WebGLRenderTarget(1, 1, { ...hdr, depthBuffer: false });
     this.down = []; this.up = [];
@@ -92,7 +122,13 @@ export class PixelPipeline {
     this.bright = pass({ tSrc: u(this.sceneTarget.texture), threshold: u(1) }, BRIGHT);
     this.downPass = pass({ tSrc: u(null), texel: u(new THREE.Vector2()) }, DOWN);
     this.upPass = pass({ tSrc: u(null), tBase: u(null), texel: u(new THREE.Vector2()) }, UP);
-    this.grade = pass({ tScene: u(this.sceneTarget.texture), tBloom: u((this.up[0] ?? this.down[0]).texture), strength: u(0), toneMappingExposure: u(1) }, GRADE);
+    this.grade = pass({
+      tScene: u(this.sceneTarget.texture), tBloom: u((this.up[0] ?? this.down[0]).texture),
+      strength: u(0), toneMappingExposure: u(1), night: daylight.night,
+      tDepth: u(this.sceneTarget.depthTexture), tShadow: u(null),
+      inverseProjection: u(new THREE.Matrix4()), viewToShadow: u(new THREE.Matrix4()),
+      sunView: u(new THREE.Vector3()), scatter: u(new THREE.Color(0)),
+    }, GRADE);
     this.enlarge = pass({ tLow: u(this.gradeTarget.texture), scale: u(1), bottom: u(0) }, ENLARGE);
   }
 
@@ -152,6 +188,17 @@ export class PixelPipeline {
     const strength = options.bloom ? THREE.MathUtils.lerp(s.day, s.night, dark) : 0;
     if (strength > 0) this.renderBloom(dark);
     const g = this.grade.material.uniforms;
+    const sun = scene.userData.sunlight;
+    g.scatter.value.setScalar(0);
+    if (sun?.up.value && sun.light.shadow.map && camera.isPerspectiveCamera) {
+      const { light, direction } = sun;
+      g.tShadow.value = light.shadow.map.texture;
+      g.inverseProjection.value.copy(camera.projectionMatrixInverse);
+      g.viewToShadow.value.multiplyMatrices(light.shadow.matrix, camera.matrixWorld);
+      g.sunView.value.copy(direction.value).transformDirection(camera.matrixWorldInverse);
+      const lowSun = 1 - THREE.MathUtils.smoothstep(direction.value.y, 0.1, 0.7);
+      g.scatter.value.copy(light.color).multiplyScalar(light.intensity * (0.022 + 0.065 * lowSun));
+    }
     g.strength.value = strength; g.toneMappingExposure.value = options.exposure;
     this.draw(this.grade, this.gradeTarget);
     this.draw(this.enlarge, null);

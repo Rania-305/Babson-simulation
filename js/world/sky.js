@@ -161,6 +161,7 @@ export function buildSky(scene, { hour = 10, dayMinutes = DAY_MINUTES.game, runn
 
   const hemi = new THREE.HemisphereLight();
   const sun = new THREE.DirectionalLight(); // the sun by day, the moon by night
+  scene.userData.sunlight = { light: sun, up: u.sunUp, direction: u.sunDir };
   const rim = new THREE.DirectionalLight(); // afterglow from the horizon where the sun went down
   sun.castShadow = true;
   sun.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
