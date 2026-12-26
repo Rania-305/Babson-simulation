@@ -17,7 +17,13 @@ const slot = Math.min(SAVE.slots - 1, Math.max(0, parseInt(params.get('slot') ??
 // (the clock always starts here, because saves don't store the time).
 const START_HOUR = 13;
 const OPENING = { bearing: 350, pitch: 0.06, dist: 13 };
-const status = (t) => { $('#loading-status').textContent = t; };
+// Each message is one loading step: earlier dashes stay lit and the current one pulses.
+let step = -1;
+const status = (t) => {
+  $('#loading-status').textContent = t;
+  step++;
+  document.querySelectorAll('.load-steps i').forEach((dash, i) => { dash.className = i < step ? 'done' : i === step ? 'now' : ''; });
+};
 
 async function main() {
   const save = getSlot('campus', slot) ?? newCampusSave();
@@ -60,18 +66,33 @@ async function main() {
 
   // ---------- pause menu ----------
   const pause = $('#pause');
+  const saveMsg = $('#save-msg');
   const clickHint = $('#click-hint');
   let paused = false;
   function setPaused(v) {
     paused = v;
     pause.classList.toggle('hidden', !v);
+    document.body.classList.toggle('paused', v); // hides the HUD behind the menu
+    // no focus ring on open: the amber dash already marks Resume, and the ring appears once arrows or Tab are used
+    if (v) { saveMsg.textContent = ''; $('#btn-resume').focus({ focusVisible: false }); }
     input.enabled = !v;
     cam.enabled = !v;
     if (v && document.pointerLockElement) document.exitPointerLock();
   }
   $('#btn-resume').addEventListener('click', () => { setPaused(false); renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); });
-  $('#btn-save').addEventListener('click', () => { persist(true); });
+  $('#btn-save').addEventListener('click', () => { saveMsg.textContent = persist(false) ? 'Saved' : 'Couldn’t save, browser storage is blocked'; });
   $('#btn-home').addEventListener('click', () => { persist(false); location.href = 'index.html'; });
+  // While paused, keep keys away from Input (it blocks Tab and Space) so the menu works from the keyboard.
+  document.addEventListener('keydown', (e) => {
+    if (!paused || e.code === 'Escape') return;
+    e.stopPropagation();
+    const dir = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (!dir) return;
+    const items = [...pause.querySelectorAll('.menu-item')];
+    const at = items.indexOf(document.activeElement);
+    items[at < 0 ? 0 : (at + dir + items.length) % items.length].focus();
+    e.preventDefault();
+  }, true);
   let lockedOnce = false, unlockedAt = 0;
   document.addEventListener('pointerlockchange', () => {
     if (document.pointerLockElement) { lockedOnce = true; clickHint.classList.add('hidden'); return; }
@@ -136,6 +157,6 @@ main().catch((err) => {
   e.textContent = location.protocol === 'file:'
     ? 'The game has to be served over http (browsers block loading map data from file://). Run serve.ps1 and open http://localhost:8080/.'
     : `Something went wrong while building campus: ${err.message}`;
-  $('.loading-inner').appendChild(e);
-  $('.spinner')?.remove();
+  $('.loading .home-panels').appendChild(e);
+  $('.load-steps')?.remove();
 });

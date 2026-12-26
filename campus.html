@@ -6,7 +6,7 @@
   <title>Campus Simulation · Babson Simulator</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Geist+Pixel&family=Geist:wght@400;500&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
   <script type="importmap">
     { "imports": {
@@ -20,32 +20,38 @@
   <div id="hud"></div>
   <div id="click-hint" class="click-to-play">Click to look around · Esc for menu</div>
 
-  <div id="pause" class="overlay hidden" style="z-index:30">
-    <div class="sheet pause-card">
-      <h2>Paused</h2>
-      <p class="sub">Campus Simulation</p>
-      <div class="menu">
-        <button class="btn" id="btn-resume">Resume</button>
-        <button class="btn ghost" id="btn-save">Save now</button>
-        <button class="btn ghost" id="btn-home">Save &amp; exit to homepage</button>
-      </div>
-      <div class="controls-list">
-        <span><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></span><span>Move</span>
-        <span><kbd>Shift</kbd></span><span>Sprint</span>
-        <span><kbd>Space</kbd></span><span>Jump</span>
-        <span><kbd>Mouse</kbd></span><span>Look (click to capture, or hold right button)</span>
-        <span><kbd>Wheel</kbd></span><span>Zoom</span>
-        <span><kbd>M</kbd></span><span>Campus map</span>
-        <span><kbd>Esc</kbd></span><span>This menu</span>
+  <div id="pause" class="home pause hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+    <div class="home-body">
+      <h1 id="pause-title" class="home-title">Paused</h1>
+      <div class="home-panels pause-panels">
+        <div class="menu-list">
+          <button class="menu-item" id="btn-resume">Resume</button>
+          <button class="menu-item" id="btn-save">Save now <small id="save-msg" role="status"></small></button>
+          <button class="menu-item" id="btn-home">Save &amp; exit to homepage</button>
+        </div>
+        <dl class="controls" aria-label="Controls">
+          <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Move</dd></div>
+          <div><dt><kbd>Shift</kbd></dt><dd>Sprint</dd></div>
+          <div><dt><kbd>Space</kbd></dt><dd>Jump</dd></div>
+          <div><dt><kbd>Mouse</kbd></dt><dd>Look <small>Click to capture, or hold right button</small></dd></div>
+          <div><dt><kbd>Wheel</kbd></dt><dd>Zoom</dd></div>
+          <div><dt><kbd>M</kbd></dt><dd>Campus map</dd></div>
+          <div><dt><kbd>Esc</kbd></dt><dd>This menu</dd></div>
+        </dl>
       </div>
     </div>
   </div>
 
   <div id="loading" class="loading">
-    <div class="loading-inner">
-      <h1>Babson<br>Simulator</h1>
-      <div class="spinner" aria-hidden="true"></div>
-      <p id="loading-status" role="status">Loading…</p>
+    <div class="home">
+      <div class="home-body">
+        <h1 class="home-title">Babson Simulator</h1>
+        <div class="home-panels">
+          <!-- one dash per status() message in js/campus-game.js -->
+          <div class="load-steps" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <p id="loading-status" role="status">Loading…</p>
+        </div>
+      </div>
     </div>
   </div>
 

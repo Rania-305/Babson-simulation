@@ -5,16 +5,16 @@
   "globe": { "x": 204.2, "y": 242.1 },
   "buildings": {
     "42650824":   { "num": "48", "name": "Arthur M. Blank Center for Entrepreneurship", "style": "brickModern", "roof": "flat", "height": 13, "wings": ["Luksic Hall (47)"] },
-    "42650783":   { "num": "33", "name": "Babson Executive Conference Center & HELV", "style": "brick", "roof": "flat", "height": 12 },
+    "42650783":   { "num": "33", "name": "Babson Executive Conference Center & HELV", "style": "white", "roof": "flat", "height": 12 },
     "42650814":   { "num": "28", "name": "Horn Library & Babson Commons", "style": "brickModern", "roof": "flat", "height": 13, "wings": ["Babson Hall (21)", "Gerber Hall (23)", "Kriebel Hall (24)", "Horn Computer Center (29)", "Stephen D. Cutler Center for Investments and Finance"] },
     "42650795":   { "num": "10", "name": "Canfield Hall", "style": "brickModern", "roof": "flat", "height": 11 },
     "42650799":   { "num": "4",  "name": "Central Services", "style": "stone", "roof": "flat", "height": 7 },
     "42650787":   { "num": "15", "name": "Coleman Hall", "style": "brick", "height": 12 },
-    "42650825":   { "num": "59", "name": "Cruickshank Alumni Hall", "style": "white", "height": 7 },
+    "42650825":   { "num": "59", "name": "Cruickshank Alumni Hall", "style": "brick", "roof": "gable", "height": 7 },
     "42650801":   { "num": "2",  "name": "Forest Hall", "style": "brick", "height": 11 },
     "42650800":   { "num": "3",  "name": "Forest Hall Annex", "style": "brick", "height": 8 },
     "42650815":   { "num": "46", "name": "Olin Hall – F.W. Olin Graduate School of Business", "style": "brickModern", "roof": "flat", "height": 14 },
-    "42650796":   { "num": "27", "name": "Glavin Family Chapel", "style": "white", "roof": "gable", "height": 10, "steeple": true },
+    "42650796":   { "num": "27", "name": "Glavin Family Chapel", "style": "stone", "roof": "flat", "height": 10, "steeple": true },
     "116756805":  { "num": "9",  "name": "Hollister Building", "style": "brickModern", "roof": "flat", "height": 11 },
     "42650788":   { "num": "11", "name": "Keith Hall", "style": "brickModern", "roof": "flat", "height": 11 },
     "42650816":   { "num": "44", "name": "Knight Auditorium", "style": "brick", "height": 12, "wings": ["Malloy Hall (45)"] },
@@ -24,9 +24,9 @@
     "42650794":   { "num": "13", "name": "McCullough Hall", "style": "brickModern", "roof": "flat", "height": 11 },
     "42650808":   { "num": "57", "name": "Millea Hall", "style": "white", "height": 8 },
     "42650807":   { "num": "60", "name": "Nichols Building", "style": "brick", "height": 9 },
-    "42650817":   { "num": "54", "name": "Park Manor Central", "style": "brick", "height": 12 },
-    "42650809":   { "num": "55", "name": "Park Manor North", "style": "brick", "height": 12 },
-    "42650819":   { "num": "53", "name": "Park Manor South", "style": "brick", "height": 12 },
+    "42650817":   { "num": "54", "name": "Park Manor Central", "style": "brick", "height": 16.9 },
+    "42650809":   { "num": "55", "name": "Park Manor North", "style": "brick", "height": 13.3 },
+    "42650819":   { "num": "53", "name": "Park Manor South", "style": "brick", "height": 13.7 },
     "449733637":  { "num": "82", "name": "Park Manor West & Schlesinger Innovation Center", "style": "brickModern", "roof": "flat", "height": 14 },
     "42650789":   { "num": "14", "name": "Pietz Hall", "style": "brickModern", "roof": "flat", "height": 11 },
     "42650826":   { "num": "58", "name": "Post Office", "style": "white", "height": 6 },
@@ -55,7 +55,7 @@
     "217053263":  { "num": "80", "name": "Woodland Hill 10", "style": "white", "roof": "gable", "height": 10 }
   },
   "extraBuildings": [
-    { "num": "83", "name": "Woodside", "style": "brick", "roof": "hip", "height": 12, "hub": { "x": -300, "y": 196 }, "wings": [ { "angle": 150, "length": 34, "width": 13 }, { "angle": 35, "length": 30, "width": 13 }, { "angle": 265, "length": 38, "width": 13 } ], "_note": "Not in OpenStreetMap yet; footprint approximated from the campus map." }
+    { "num": "83", "name": "Woodside", "style": "white", "roof": "flat", "height": 12, "hub": { "x": -300, "y": 196 }, "wings": [ { "angle": 150, "length": 34, "width": 13 }, { "angle": 35, "length": 30, "width": 13 }, { "angle": 265, "length": 38, "width": 13 } ], "_note": "Not in OpenStreetMap yet; footprint approximated from the campus map." }
   ],
   "labels": [
     { "num": "21", "name": "Babson Hall", "x": 10.5, "y": 318.1 },
