@@ -188,6 +188,7 @@ class House:
         self.fp = [self.local(p) for p in self.map]
         self.b = kit.Builder('model', far)
         self.parts, self.tiers, self.ghosts, self.lights, self.solids = {}, [], [], [], []
+        self.walls = None  # outline that stops the player, where it differs from the footprint
         self.top = 0
 
     def local(self, p):
@@ -527,8 +528,10 @@ class House:
         root = bpy.data.objects.new(name, None)
         root.matrix_world = self.world
         bpy.context.scene.collection.objects.link(root)
+        at_map = lambda p: [round(c, 2) for c in (self.world @ Vector((*p, 0)))[:2]]
+        if self.walls:
+            root['walls'] = json.dumps([at_map(p) for p in self.walls])
         if self.solids:  # obstacles outside the footprint, in map metres
-            at_map = lambda p: [round(c, 2) for c in (self.world @ Vector((*p, 0)))[:2]]
             root['solid'] = json.dumps([{'pts': [at_map(p) for p in poly], 'h': z} for poly, z in self.solids])
         used = {i[0] for i in self.b.instances}
         kit.build_objects(self.b, kit.Baker([self.b], self.lights), {k: v for k, v in self.parts.items() if k in used}, root, 30 if self.far else 3.5)

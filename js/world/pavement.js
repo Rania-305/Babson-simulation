@@ -192,23 +192,37 @@ function lay(campus) {
   // ---- walks ----
   // joints.js joins the walks into runs and gives runs that meet different levels, a hair apart, so the slabs
   // of one lie over the others at a junction and nothing flickers.
-  const runs = planJoints(walks.filter((r) => !stairs.has(r)), lines);
+  const squares = new Near();
+  for (const r of campus.roads) if (isPlaza(r)) { const b = bbox(r.pts); squares.add(r.pts, b.minX, b.minY, b.maxX, b.maxY); }
+  const buried = (x, y) => roadDist(x, y) < 0 || globeDist(x, y) < 0 || squares.at(x, y).some((pts) => pointInPolygon(x, y, pts));
+  const runs = planJoints(walks.filter((r) => !stairs.has(r)), lines, buried);
   const hair = Math.min(0.0015, 0.0105 / Math.max(1, ...runs.map((r) => r.level))); // all of them stay below the plazas
   const slabs = new Surface(drape, { detail: nearEdge, keep: walkKeep });
-  runs.forEach(({ line, level, loop }, i) => {
+  runs.forEach(({ line, level, loop, meets }, i) => {
     const tag = i % 97, extra = level * hair;
     slabs.lift = (x, y) => walkLift(x, y) + extra; slabs.full = WALK_LOW + WALK_RISE + extra;
     const at = (p, o) => ({ x: p.x + p.nx * o, y: p.y + p.ny * o, s: p.s });
+    // Sides of the slabs. Where another walk carries on at the same height there is none: it would show as a dark line.
+    const side = (a, b) => {
+      const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 0.25)), mix = (t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, s: a.s + (b.s - a.s) * t });
+      let from = 0;
+      for (let k = 0; k <= n; k++) {
+        const m = mix((k + 0.5) / n);
+        if (k < n && !meets(m.x, m.y)) continue;
+        if (k > from) slabs.wall(mix(from / n), mix(k / n), tag);
+        from = k + 1;
+      }
+    };
     const cap = (piece, end, hw) => {
       const rim = halfDisc(piece, end, hw);
       slabs.poly(rim.flatMap((p) => [p.x, p.y, p.s, tag]));
-      for (let k = 1; k < rim.length; k++) slabs.wall(rim[k - 1], rim[k], tag);
+      for (let k = 1; k < rim.length; k++) side(rim[k - 1], rim[k]);
     };
     for (let k = 1; k < line.length; k++) {
       const a = line[k - 1], b = line[k], hw = a.hw;
       slabs.ribbon([a, b], hw, hw, tag);
-      slabs.wall(at(a, -hw), at(b, -hw), tag);
-      slabs.wall(at(b, hw), at(a, hw), tag);
+      side(at(a, -hw), at(b, -hw));
+      side(at(b, hw), at(a, hw));
       // where the width changes, the wider piece ends round
       if (k > 1 && line[k - 2].hw < hw) cap([a, b], 0, hw);
       if (k < line.length - 1 && b.hw < hw) cap([a, b], -1, hw);
@@ -229,15 +243,27 @@ function lay(campus) {
   }
 
   // ---- kerbs ----
+  // At an opening the kerb sinks to the level of the slab and runs on to its edge, so no grass shows between them.
+  const crossings = new Near();
+  for (const r of campus.roads) {
+    if (r.kind === 'road' || isPlaza(r)) continue;
+    const pts = lines.get(r), hw = r.width / 2, m = hw + 1;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      crossings.add({ a, b, hw }, Math.min(a.x, b.x) - m, Math.min(a.y, b.y) - m, Math.max(a.x, b.x) + m, Math.max(a.y, b.y) + m);
+    }
+  }
+  const walkDist = (x, y) => { let d = 1; for (const { a, b, hw } of crossings.at(x, y)) d = Math.min(d, distToSegment(x, y, a.x, a.y, b.x, b.y) - hw); return d; };
   const kerbs = new Surface(drape, { full: KERB_TOP });
   for (const r of roads) {
     const reach = r.highway === 'service' ? 0 : KERB_REACH; // no kerbs along house driveways
     if (campus.boundary && !r.pts.some((p) => distToPolygon(p.x, p.y, campus.boundary) <= reach)) continue;
     const line = edged(lines.get(r)), hw = r.width / 2;
     const skip = straightOn(r, roads); // where the map splits one street in two the kerb runs through
-    const height = (x, y) => clamp01(Math.min(openness(x, y, 1), roadDist(x, y, skip) - 0.25, lotDist(x, y) - 0.2, globeDist(x, y))) * KERB_TOP;
+    const height = (x, y) => clamp01(Math.min(Math.max(openness(x, y, 1), WALK_LOW / KERB_TOP), roadDist(x, y, skip) - 0.25, lotDist(x, y) - 0.2, globeDist(x, y))) * KERB_TOP;
     kerbs.lift = height;
-    kerbs.keep = (x, y) => height(x, y) - 0.004;
+    // the height is scaled up to be comparable with the distance, because cuts are placed in proportion to the values
+    kerbs.keep = (x, y) => Math.min((height(x, y) - 0.004) * 40, openness(x, y, 1) < 1 ? walkDist(x, y) + 0.01 : 1);
     kerbs.detail = (x, y) => nearGate(x, y) || roadDist(x, y, skip) < 1.5 || lotDist(x, y) < 1.5 || globeDist(x, y) < FAR;
     const at = (p, o) => ({ x: p.x + p.nx * o, y: p.y + p.ny * o, s: p.s });
     for (let k = 1; k < line.length; k++) for (const side of [-1, 1]) {

@@ -11,7 +11,7 @@ export const PIXEL_DEFAULTS = {
   // By day only very bright pixels bloom, so white trim and clouds stay clean.
   // After dark, emission up to 0.85 (strongest linear channel) stays flat, 1.05 and up glows fully.
   bloomThreshold: { day: 1.35, night: 0.85 },
-  bloomStrength: { day: 0.12, night: 0.65 },
+  bloomStrength: { day: 0.15, night: 0.49 },
 };
 
 const HEIGHTS = [720, 900, 1080];
@@ -59,12 +59,27 @@ void main() {
   vec3 c = texelFetch(tScene, ivec2(gl_FragCoord.xy), 0).rgb;
   vec4 lighting = texture2D(tLighting, vUv);
   c = c * lighting.a + lighting.rgb;
-  if (strength > 0.0) c += texture2D(tBloom, vUv).rgb * strength;
+  if (strength > 0.0) {
+    vec3 glow = texture2D(tBloom, vUv).rgb * strength;
+    c += glow / (1.0 + 0.32 * max(glow.r, max(glow.g, glow.b)));
+  }
   c = NeutralToneMapping(c);
-  // Split tones after highlight compression, still in linear light.
+  // Keep a little cool fill in shade and warm the midtones without tinting whites.
   float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  vec3 shade = mix(vec3(0.965, 1.0, 1.055), vec3(0.94, 1.02, 1.12), night);
-  c *= mix(shade, vec3(1.035, 1.005, 0.965), smoothstep(0.025, 0.46, luma));
+  float light = smoothstep(0.025, 0.38, luma);
+  float white = smoothstep(0.48, 0.97, luma);
+  vec3 shade = mix(vec3(0.98, 1.035, 1.105), vec3(0.955, 1.025, 1.11), night);
+  c *= mix(mix(shade, vec3(1.085, 1.018, 0.935), light), vec3(1.0), 0.85 * white);
+  c += vec3(0.0014, 0.0021, 0.0032) * (1.0 - light) * (1.0 - 0.65 * night);
+  // Pull yellow-green lawns toward richer greens while leaving autumn reds alone.
+  float foliage = smoothstep(0.0, 0.09, c.g - max(c.r, c.b));
+  c *= mix(vec3(1.0), vec3(0.81, 0.955, 1.14), foliage);
+  // Compress the brightest channel smoothly, scaling all three to preserve hue.
+  float peak = max(c.r, max(c.g, c.b));
+  float shoulder = max(peak - 0.72, 0.0);
+  c *= (0.28 + 0.72 * shoulder) / (0.28 + peak * shoulder);
+  vec2 frame = vUv * 2.0 - 1.0;
+  c *= 1.0 - mix(0.145, 0.085, night) * smoothstep(0.27, 1.95, dot(frame, frame));
   vec3 s = sRGBTransferOETF(vec4(clamp(c, 0.0, 1.0), 1.0)).rgb;
   if (historyWeight > 0.0) {
     vec3 prev = texture2D(tHistory, vUv).rgb;
@@ -307,7 +322,7 @@ export class PixelPipeline {
       g.viewToShadow.value.multiplyMatrices(light.shadow.matrix, camera.matrixWorld);
       g.sunView.value.copy(direction.value).transformDirection(camera.matrixWorldInverse);
       const lowSun = 1 - THREE.MathUtils.smoothstep(direction.value.y, 0.1, 0.7);
-      g.scatter.value.copy(light.color).multiplyScalar(light.intensity * (0.022 + 0.065 * lowSun));
+      g.scatter.value.copy(light.color).multiplyScalar(light.intensity * (0.022 + 0.079 * lowSun));
     }
     if (temporal) {
       camera.projectionMatrix.copy(this.projection);

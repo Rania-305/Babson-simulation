@@ -7,8 +7,9 @@ Heights are eaves heights; the ground is flat at 0, so sides that sit lower on t
 hill show the storeys of the front.
 """
 import math
+from types import SimpleNamespace
 
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 
 import campus_data
 import kit
@@ -798,47 +799,208 @@ def band(h, w=2.3, hh=1.2):
     return h.win(w=w, h=hh, cols=2, rows=1, key=None, sill=PAL['modern'], trim=shade(PAL['shutter'], 1.4), case=0.08, lean=True)
 
 
-def pyramid(h, r, z, pitch=0.45, over=1.0):
-    x0, x1, y0, y1 = r[0] - over, r[1] + over, r[2] - over, r[3] + over
-    c = ((x0 + x1) / 2, (y0 + y1) / 2, z + min(x1 - x0, y1 - y0) / 2 * pitch)
-    e = [(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)]
-    for a, d in zip(e, e[1:] + e[:1]):
-        h.b.slope([a, d, c], METAL, seam=True)
-        h.b.quad(None, [(*a[:2], z - 0.35), (*d[:2], z - 0.35), d, a], shade(PAL['modern'], 0.9))
-    h.b.quad(None, [(*p[:2], z - 0.35) for p in e[::-1]], PAL['modern'])
-    h.top = max(h.top, c[2])
-
-
 # Sliver between two Woodside wings and the conference center (map metres), roofed over
 GAP = [(-316.0, 198.2), (-315.0, 195.0), (-308.0, 189.6), (-306.3, 189.3), (-306.3, 192.7)]
 
 
+BRONZE = rgb(0x71675e)  # dark metal of the glazed front, 33b/04
+FRAME = rgb(0x37322f)  # window bars, 33b/03
+ZINC = rgb(0x868a92)  # standing-seam roofs, 33a/01
+CONCRETE = rgb(0xbdb8ae)  # columns and plinths, 33b/02
+
+
+def seamed(h, pts, step=0.5):
+    """Metal roof plane with raised standing seams. pts: convex, counter-clockwise from above, first edge = the eave."""
+    b = h.b
+    b.slope(pts, ZINC, seam=True)
+    if h.far:
+        return
+    p = [Vector(q) for q in pts]
+    u = (p[1] - p[0]).normalized()
+    n = u.cross(p[2] - p[0]).normalized()
+    v = n.cross(u)
+    q = [((k - p[0]).dot(u), (k - p[0]).dot(v)) for k in p]
+    lo, hi = min(k[0] for k in q), max(k[0] for k in q)
+    count = max(1, round((hi - lo) / step))
+    for i in range(1, count):
+        x = lo + (hi - lo) * i / count
+        ys = [a[1] + (c[1] - a[1]) * (x - a[0]) / (c[0] - a[0]) for a, c in zip(q, q[1:] + q[:1]) if (a[0] > x) != (c[0] > x)]
+        if len(ys) < 2 or max(ys) - min(ys) < 0.15:
+            continue
+        at_ = lambda s, y, up: tuple(p[0] + u * (x + s) + v * y + n * up)
+        y0, y1, w, t = min(ys), max(ys), 0.025, 0.06
+        for s0, u0, s1, u1 in ((-w, 0, -w, t), (-w, t, w, t), (w, t, w, 0)):
+            b.quad(None, [at_(s1, y0, u1), at_(s1, y1, u1), at_(s0, y1, u0), at_(s0, y0, u0)], ZINC)
+
+
+def eaves(h, line, z, color, t=0.4):
+    """Fascia below a roof edge; line = points walked with the building on the left."""
+    for a, c in zip(line, line[1:]):
+        h.b.quad(None, [(*a, z - t), (*c, z - t), (*c, z), (*a, z)], color)
+
+
+def middle_of(p):
+    return tuple(sum(q[i] for q in p) / len(p) for i in (0, 1))
+
+
+def tent(h, e, z, pitch, color, t=0.4):
+    """Four-sided seamed roof over the eaves outline e, with a fascia and a closed underside."""
+    c = middle_of(e)
+    top = (*c, z + min(math.dist(e[0], e[1]), math.dist(e[1], e[2])) / 2 * pitch)
+    for a, d in zip(e, e[1:] + e[:1]):
+        seamed(h, [(*a, z), (*d, z), top])
+        if not h.far:
+            kit.ridge_cap(h.b, (*a, z + 0.03), top, 0.09)
+    eaves(h, e + e[:1], z, color, t)
+    h.b.quad(None, [(*p, z - t) for p in e[::-1]], shade(PAL['modern'], 0.9))
+    h.top = max(h.top, top[2])
+
+
+def glazed(h, poly, z1, walls, bay=1.5, rows=1, z0=0.3):
+    """Volume with glass walls; walls = the edges that get window bars."""
+    t = h.tier(poly, z1, wall=('pane', PAL['window'], (1, 1)), base=None, top=None, light=0)
+    for i in walls:
+        a, c = t.edges[i]
+        L = math.dist(a, c)
+        M = kit.frame(a, c)
+        h.b.box(M, 0, L, -0.1, 0, 0, z0, CONCRETE, 'zY')
+        mullions(h.b, a, c, z0, z1 - 0.06, max(1, round(L / bay)), rows, FRAME, 0.09, 0.1)
+    return t
+
+
+def lettering(h, M, text, size, color):
+    from kit_modern import sign
+    sign(SimpleNamespace(near=not h.far, b=h.b), M, text, size, color)
+
+
 def conference(h):
-    """Executive Conference Center: grey clapboard, flat roofs, band windows, zinc pyramids over the entrance."""
+    """Executive Conference Center and Herring Village (HELV), photos 33a and 33b, aerial/17.
+
+    The entrance side is written in map metres (g), because it follows the compass, not the wings: a two-storey
+    hall turned 45 degrees with its north corner cut off, a porch before the cut, an open pavilion on the patio,
+    and the tall glazed front of 2024 to the west of it."""
     w = band(h)
-    q = h.nodes
-    ring = h.nodes(*range(0, 69)) + [(-32.4, 106.0), (-6.0, 106.0), (-6.0, 98.8)] + h.nodes(81, 82)
+    g = lambda *pts: [h.local(p) for p in pts]
     x = next(e for e in campus_data.meta()['extraBuildings'] if e['num'] == '83')
     for k in x['wings']:
         h.ghost([h.local(p) for p in wing(x['hub'], k)], 9.0)
     h.ghost([h.local(p) for p in GAP], 9.2)
-    h.tier(ring, 9.2, wall=GREY, rows=[(1.0, w), (4.0, w), (7.0, w)], bay=5.2, top='coping', base=None, trim=PAL['modern'], light=0.22)
-    lobby = q(68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80) + [(-6.0, 98.8), (-6.0, 106.0), (-32.4, 106.0)]
-    t = h.tier(lobby, 3.9, wall=('pane', PAL['window'], (1, 1)), base=None, top='coping', trim=PAL['modern'])
-    for i, (a, c) in enumerate(t.edges[:13]):
-        if math.dist(a, c) > 1:
-            mullions(h.b, a, c, 0.1, 3.5, max(1, round(math.dist(a, c) / 1.5)), 2, IRON, 0.1, 0.1)
-    drum = (-26.5, -13.5, 91.8, 104.8)
-    h.tier(drum, 7.0, z0=3.4, wall=GREY, rows=[(5.4, h.win(w=2.6, h=1.0, cols=2, rows=1, key=None, sill=PAL['modern'], trim=IRON, case=0.08))], bay=3.1, margin=0.4, top=None, light=0.3)
-    pyramid(h, drum, 7.35)
-    porch = (-22.0, -15.7, 84.2, 89.4)
-    pyramid(h, porch, 4.35, 0.5, 0.8)
-    for x in (-22.3, -15.4):
-        h.b.revolve(at(x, 84.0), [(0.42, 0), (0.42, 4.0)], PAL['granite'], 6 if h.far else 12)
-    h.lights += [((-19, 82, 1.5), 0.6, 6)]
-    unit(h, 30, 130, 8.9, 5, 3, 1.6)
-    unit(h, -50, 100, 8.9, 6, 3, 1.8)
-    h.top = 9.2
+
+    # -- guest wings of three storeys, and the lower middle with a blank wall towards the patio --
+    guest = dict(wall=GREY, rows=[(1.0, w), (4.0, w), (7.0, w)], bay=5.2, top='coping', base=None, trim=PAL['modern'], light=0.22)
+    h.tier(h.nodes(*range(0, 18), 82), 9.2, **guest)
+    h.tier(h.nodes(*range(54, 69)), 9.2, **guest)
+    high = 7.7
+    middle = h.nodes(*range(17, 55)) + g((-238.1, 154.0), (-238.1, 131), (-291.9, 131), (-299.5, 138.6), (-302, 141.0))
+    h.tier(middle, high, **{**guest, 'rows': guest['rows'][:2], 'edges': {i: None for i in range(37, 43)}})
+    unit(h, *h.local((-222, 128)), 7.2, 5, 3, 1.6)
+    unit(h, *h.local((-280, 118)), 7.2, 6, 3, 1.8)
+
+    # -- the hall: glass below, clapboard and a ribbon of windows between round columns above --
+    cx, cy, R, cut = -255.35, 138.1, 7.65, 3.35
+    N, W, S, E = (cx, cy + R), (cx - R, cy), (cx, cy - R), (cx + R, cy)
+    nw, ne = (cx - cut, N[1] - cut), (cx + cut, N[1] - cut)
+    hall = g(ne, nw, W, S, E)
+    glazed(h, hall, 3.05, (1, 4))
+    ribbon = lambda width, n: h.win(w=width, h=1.2, cols=n, rows=1, key=None, sill=PAL['modern'], trim=FRAME, case=0.08, lean=True)
+    long_side, short_side = math.dist(nw, W), math.dist(ne, nw)
+    edges = {i: dict(xs=[long_side / 2], rows=[(5.15, ribbon(round(long_side - 1.3, 2), 5))]) for i in (1, 4)}
+    edges[0] = dict(xs=[short_side * 0.27, short_side * 0.73], rows=[(5.15, ribbon(2.4, 2))])
+    edges[2] = edges[3] = None
+    h.tier(hall, 6.7, z0=3.0, wall=GREY, edges=edges, base=None, top=None, light=0.3)
+    r = R + 0.85
+    tent(h, g((cx, cy - r), (cx + r, cy), (cx, cy + r), (cx - r, cy)), 6.95, 0.5, PAL['modern'], 0.35)
+    for px, py in (ne, nw, W, E):
+        h.b.revolve(at(*h.local((px, py))), [(0.42, 0), (0.42, 6.62)], CONCRETE if (px, py) in (ne, nw) else PAL['modern'], 14)
+
+    # -- porch with the name over a glass vestibule; its outline is the porch of the map --
+    x0, x1, y1 = -258.7, -251.9, 148.1
+    v0, v1, vy = -257.6, -253.0, 146.2
+    vestibule = g((v0, nw[1]), (v1, nw[1]), (v1, vy), (v0, vy))
+    glazed(h, vestibule, 3.0, (1, 3), 1.3)
+    M = kit.frame(vestibule[2], vestibule[3])
+    L = v1 - v0
+    h.b.box(M, 0, L, -0.1, 0, 0, 0.12, CONCRETE, 'zY')
+    mullions(h.b, vestibule[2], vestibule[3], 0.12, 2.94, 4, 1, FRAME, 0.12, 0.1)
+    if not h.far:  # double door in the middle: heavier frames, bright pulls
+        h.b.box(M, L / 4, L * 3 / 4, -0.12, 0, 2.3, 2.42, FRAME, 'Y')
+        for s in (-1, 1):
+            h.b.box(M, L / 2 + s * 0.14 - 0.02, L / 2 + s * 0.14 + 0.02, -0.18, -0.12, 0.7, 1.7, PAL['aluminum'])
+            h.b.box(M, L / 2 + s * L / 8 - L / 8 + 0.06, L / 2 + s * L / 8 + L / 8 - 0.06, -0.12, 0, 0.12, 0.3, FRAME, 'zY')
+    e = g((x0, nw[1] - 0.2), (x1, nw[1] - 0.2), (x1, y1), (x0, y1))
+    tent(h, e, 3.55, 0.42, BRONZE, 0.5)
+    for px in (x0 + 0.65, x1 - 0.65):
+        h.b.revolve(at(*h.local((px, y1 - 0.7))), [(0.42, 0), (0.42, 3.1)], CONCRETE, 16)
+    lettering(h, kit.frame(e[2], e[3]) @ at((x1 - x0) / 2, 0, 3.2), 'HERRING FAMILY ENTREPRENEURIAL LEADERSHIP VILLAGE', 0.17, TRIM)
+
+    # -- open pavilion on the patio: four dark columns under a small tent roof --
+    pav = [h.map[i] for i in (76, 77, 78, 79)]
+    c = middle_of(pav)
+    grow = lambda k: [h.local(tuple(c[i] + (p[i] - c[i]) * k for i in (0, 1))) for p in pav]
+    tent(h, grow(1.12), 3.3, 0.45, BRONZE, 0.35)
+    posts = grow(0.72)
+    for p in posts:
+        h.b.revolve(at(*p), [(0.3, 0), (0.3, 3.0)], FRAME, 14)
+
+    # -- low glazed links with lean-to roofs, east to the guest wing and west to the glazed front --
+    glazed(h, h.nodes(68, 69, 70, 71) + g((-253, 137), (-253, 130.6), (-237.7, 130.6), (-237.7, 153.8)), 3.05, (0, 1, 2))
+    h.deck(h.nodes(68, 69, 70, 71) + g((-253, 137), (-253, 130.6), (-237.7, 130.6), (-237.7, 153.8)), 3.06, ZINC)
+    corner = [h.map[i] for i in (68, 69, 70)]
+    corner.append(tuple(corner[0][i] + corner[2][i] - corner[1][i] for i in (0, 1)))
+    m = middle_of(corner)
+    tent(h, [h.local(tuple(m[i] + (p[i] - m[i]) * 1.12 for i in (0, 1))) for p in corner], 3.3, 0.45, BRONZE, 0.35)
+
+    def lean(line, tops, z=3.2, rise=1.65):
+        """Roof planes rising from an eaves line to the wall behind; tops[i] lies above line[i]."""
+        q, k = g(*line), g(*tops)
+        for i in range(len(q) - 1):
+            seamed(h, [(*q[i], z), (*q[i + 1], z), (*k[i + 1], z + rise), (*k[i], z + rise)])
+        eaves(h, q, z, BRONZE, 0.3)
+        h.b.quad(None, [(*q[-1], z), (*q[-1], z - 0.3), (*k[-1], z - 0.3), (*k[-1], z + rise)], BRONZE)
+        h.b.quad(None, [(*q[0], z - 0.3), (*q[0], z), (*k[0], z + rise), (*k[0], z - 0.3)], BRONZE)
+    d = 0.7071
+    lean([(-239.4, 152.0), (-250.9, 140.5)], [(-239.4 + 3.6 * d, 152.0 - 3.6 * d), (-250.9 + 3.6 * d, 140.5 - 3.6 * d)])
+    door_x, x_w = -271.2, -285.2  # east and west end of the tall glass
+    front, back = 134.4, 130.6
+    link = g((-263.2, 137.9), (-266.6, 134.45), (door_x, front), (door_x, back), (-258, back), (-258, 137.9))
+    glazed(h, link, 3.0, (0, 1))
+    lean([(-262.9, 138.75), (-266.8, 134.85), (door_x - 0.1, 134.85)], [(-262.9 + 3.85 * d, 138.75 - 3.85 * d), (-265.2, 131), (door_x - 0.1, 131)])
+    M = kit.frame(link[1], link[2])
+    L = math.dist(link[1], link[2])
+    glass_door(0, 0, 1.0, 2.35, FRAME)[2](h.b, M @ at(L - 0.95, -0.07))
+
+    # -- the glazed front: two rows of tall panes under a deep dark canopy, a slanted fin at the far end --
+    bay = g((door_x, front), (x_w, front), (x_w, back), (door_x, back))
+    glazed(h, bay, 5.1, (), z0=0.3)
+    h.b.box(kit.frame(bay[0], bay[1]), 0, door_x - x_w, -0.1, 0, 0, 0.35, CONCRETE, 'zY')
+    M = kit.frame(bay[0], bay[1])
+    for z0, z1 in ((0.35, 2.95), (2.95, 5.05)):
+        mullions(h.b, bay[0], bay[1], z0, z1, 10, 1, FRAME, 0.09, 0.12)
+    L = door_x - x_w
+    h.b.box(M, -0.1, 0.65, -0.25, 3.7, 0, 5.1, shade(BRONZE, 1.25), 'zZY')
+    glass_door(0, 0, 1.0, 2.35, FRAME)[2](h.b, M @ at(L - 0.75, -0.1))
+    h.b.box(M, -0.9, L + 1.1, -1.25, 3.5, 5.1, 5.85, BRONZE, 'ZY')
+    h.b.quad(M, [(-0.9, -1.25, 5.85), (L + 1.1, -1.25, 5.85), (L + 1.1, 3.5, 5.85), (-0.9, 3.5, 5.85)], (*MEMBRANE, 0.94))
+    a, c = L - 0.05, L + 0.25
+    foot, head, rear = -0.45, -1.2, 0.3  # the fin leans out towards its top
+    v = [(px, y, z) for px in (a, c) for y, z in ((foot, 0), (rear, 0), (rear, 5.1), (head, 5.1))]
+    h.b.add(v, [[0, 3, 2, 1], [4, 5, 6, 7], [0, 4, 7, 3], [1, 2, 6, 5]], BRONZE, 'paint', M)
+    S = kit.frame(*g((door_x, 131), (x_w, 131)))
+    for text, z in (('HERRING FAMILY', 7.08), ('ENTREPRENEURIAL LEADERSHIP VILLAGE', 6.58)):
+        lettering(h, S @ at(L * 0.5, -0.02, z), text, 0.36, rgb(0x54585e))
+
+    # -- grey lean-to at the west end, on to the guest wing --
+    west = g((x_w, front)) + [h.local(h.map[81]), h.local(h.map[82])] + g((-299.5, 138.6), (-291.9, back), (x_w, back))
+    h.tier(west, 3.0, wall=GREY, base=None, top=None, light=0.2)
+    lean([(x_w - 0.2, 134.8), (-290.55, 134.8), (-297.0, 141.25)], [(x_w - 0.2, 131), (-292.1, 131), (-297.0 - 3.8 * d, 141.25 - 3.8 * d)])
+
+    h.lights += [((*h.local((cx, 147.2)), 2.6), 0.7, 5), ((*h.local(middle_of(pav)), 2.4), 0.5, 4)]
+    h.lights += [((*h.local((x_, 137.5)), 1.0), 0.6, 6) for x_ in (-274, -278, -282)]
+    # one can walk under the porch and the pavilion, so the outline that stops the player leaves them out
+    h.walls = h.nodes(*range(0, 72)) + g(ne, (v1, ne[1]), (v1, vy), (v0, vy), (v0, nw[1]), nw, (-263.6, 137.5)) + h.nodes(80, 81, 82)
+    h.solids += [(rect(px - 0.42, px + 0.42, py - 0.42, py + 0.42), 3.1) for px, py in g((x0 + 0.65, y1 - 0.7), (x1 - 0.65, y1 - 0.7))]
+    h.solids += [(rect(px - 0.3, px + 0.3, py - 0.3, py + 0.3), 3.0) for px, py in posts]
+    h.top = max(h.top, 9.2)
 
 
 def woodside(i):

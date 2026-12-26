@@ -6,17 +6,19 @@ import { edged } from './drape.js';
 const SLAB = 1.5; // slab length in meters, as drawn by GLSL_CONCRETE in ground.js
 const STRAIGHT = -0.8; // two walks whose directions away from a shared end have a dot product below this are one walk
 const SAMPLE = 0.1; // distance between the points tested for lying on another walk
-const SLIVER = 0.4; // no slab is made for a visible stretch shorter than this
+const SLIVER = 0.4; // stops closer together than this count as one
+const SHORT = 0.9; // a visible stretch shorter than this gets a joint at one end only, or it would look like a strip
 
 const keyOf = (p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
 
-// `lines` holds the drawn center line of each walk. Returns the walks as runs, each { line, level, loop }: `line` is an
+// `lines` holds the drawn center line of each walk. Returns the walks as runs, each { line, level, loop, meets }: `line` is an
 // edged() line whose s counts slabs and whose points carry the half width hw of the stretch that starts there.
-// Where runs share a map point, the one with the higher level lies on top.
-export function planJoints(walks, lines) {
+// meets(x, y) tells whether another run lies at a point. Where runs share a map point, the one with the higher level lies on top. `buried(x, y)` tells where a road or plaza
+// takes the place of the slabs.
+export function planJoints(walks, lines, buried) {
   const runs = joinRuns(walks, lines);
   stack(runs);
-  for (const run of runs) fitSlabs(run);
+  for (const run of runs) fitSlabs(run, buried);
   return runs;
 }
 
@@ -76,24 +78,28 @@ function stack(runs) {
   }
 }
 
-// Rewrites s so that a whole number of slabs fits between the walks that lie across this one: a joint falls at their edges,
-// just where the full width comes clear, so none is left half hidden at a slanting junction.
-function fitSlabs(run) {
-  const { line } = run, total = line.at(-1).s, over = [];
-  for (const o of run.near) if (o.level > run.level) for (let i = 1; i < o.line.length; i++) over.push([o.line[i - 1], o.line[i], o.line[i - 1].hw]);
-  const covered = (x, y) => over.some(([a, b, hw]) => Math.abs(x - a.x) < hw + Math.abs(b.x - a.x) && Math.abs(y - a.y) < hw + Math.abs(b.y - a.y)
+// Is a point on one of these runs?
+function onRuns(runs) {
+  const parts = runs.flatMap(({ line }) => line.slice(1).map((b, i) => [line[i], b, line[i].hw]));
+  return (x, y) => parts.some(([a, b, hw]) => Math.abs(x - a.x) < hw + Math.abs(b.x - a.x) && Math.abs(y - a.y) < hw + Math.abs(b.y - a.y)
     && distToSegment(x, y, a.x, a.y, b.x, b.y) < hw);
-  const stops = [0]; // where the run goes under another walk or comes out again
-  if (over.length) {
-    let i = 1, was = null;
-    for (let k = 0, n = Math.ceil(total / SAMPLE); k <= n; k++) {
-      const s = (total * k) / n;
-      while (i < line.length - 1 && line[i].s < s) i++;
-      const a = line[i - 1], b = line[i], t = (s - a.s) / (b.s - a.s || 1), mix = (p) => a[p] + (b[p] - a[p]) * t;
-      const now = [-a.hw, 0, a.hw].some((o) => covered(mix('x') + mix('nx') * o, mix('y') + mix('ny') * o));
-      if (was !== null && now !== was && s - stops.at(-1) > SLIVER && total - s > SLIVER) stops.push(s);
-      was = now;
-    }
+}
+
+// Rewrites s so that a whole number of slabs fits between the walks, roads and plazas that lie across this one: a joint falls at their edges,
+// just where the full width comes clear, so none is left half hidden at a slanting junction.
+function fitSlabs(run, buried) {
+  const { line } = run, total = line.at(-1).s, near = [...run.near], over = onRuns(near.filter((o) => o.level > run.level));
+  run.meets = onRuns(near);
+  const covered = (x, y) => buried(x, y) || over(x, y);
+  const stops = [0]; // where the run goes under something or comes out again
+  let was = null;
+  for (let k = 0, i = 1, n = Math.ceil(total / SAMPLE); k <= n; k++) {
+    const s = (total * k) / n;
+    while (i < line.length - 1 && line[i].s < s) i++;
+    const a = line[i - 1], b = line[i], t = (s - a.s) / (b.s - a.s || 1), mix = (p) => a[p] + (b[p] - a[p]) * t;
+    const now = [-a.hw, 0, a.hw].some((o) => covered(mix('x') + mix('nx') * o, mix('y') + mix('ny') * o));
+    if (was !== null && now !== was && s - stops.at(-1) > (now ? SHORT : SLIVER) && total - s > SLIVER) stops.push(s);
+    was = now;
   }
   stops.push(total);
   const out = [];

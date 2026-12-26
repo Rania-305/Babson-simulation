@@ -264,6 +264,13 @@ function addSolids(scene, collision, base, dx = 0, dy = 0) {
   });
 }
 
+// The outline that stops the player, for models one can walk under in places (porches). Others use their footprint.
+function wallsOf(scene) {
+  let walls = null;
+  scene.traverse((o) => { if (o.userData.walls) walls = JSON.parse(o.userData.walls).map(([x, y]) => ({ x, y })); });
+  return walls;
+}
+
 // Merges a far model into one geometry per material, in scene coordinates above its ground floor.
 function flatten(scene, seed) {
   const out = {}; // material name -> { position, normal, uv, color or aLit, index }
@@ -328,7 +335,7 @@ function batchFar(entries, group) {
 export async function buildModelBuildings(buildings, collision) {
   const group = new THREE.Group();
   group.name = 'model-buildings';
-  const tops = new Map(), replaced = new Set(), entries = [];
+  const tops = new Map(), outlines = new Map(), replaced = new Set(), entries = [];
   const models = await readManifests();
   materials();
   await Promise.all(tiles);
@@ -374,13 +381,15 @@ export async function buildModelBuildings(buildings, collision) {
       show(e, true);
     } else entries.push(e);
     addSolids(scene, collision, b.base);
+    const walls = wallsOf(scene);
+    if (walls) outlines.set(b.id, walls);
     tops.set(b.id, e.model.top ?? b.height);
     replaced.add(b.id);
   }));
   batchFar(entries, group);
 
   return {
-    group, tops, replaced,
+    group, tops, outlines, replaced,
     update(dt, focus) {
       if (!focus) return;
       for (const e of entries) {

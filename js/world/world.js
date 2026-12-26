@@ -98,7 +98,7 @@ export async function buildWorld(campus, onProgress = () => {}, { sky: skyOption
   scene.add(bgroup, buildFoundations(campus));
   for (const [id, top] of models.tops) tops.set(id, top);
   for (const [id, top] of houses.tops) tops.set(id, top);
-  for (const b of campus.buildings) collision.addPolygon(b.pts, tops.get(b.id) ?? b.height, b.base);
+  for (const b of campus.buildings) collision.addPolygon(models.outlines.get(b.id) ?? b.pts, tops.get(b.id) ?? b.height, b.base);
 
   // before the trees and furniture, which keep clear of them
   const vehicles = add(buildVehicles(campus, collision));

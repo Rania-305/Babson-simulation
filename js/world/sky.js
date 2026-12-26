@@ -210,8 +210,10 @@ export function buildSky(scene, { hour = 10, dayMinutes = DAY_MINUTES.game, runn
     u.haze.value = now.haze; u.curve.value = now.curve; u.cloud.value = now.cloud;
     const fog = scene.fog;
     fog.color.lerpColors(now.horizon, now.top, now.fog);
-    fog.near = now.near * 0.55 * api.fogScale;
-    fog.far = now.far * 0.78 * api.fogScale;
+    // Bring out successive layers of trees and roofs when the sun is low.
+    const amber = u.sunUp.value * (1 - smoothstep(u.sunDir.value.y, 0.08, 0.52));
+    fog.near = now.near * (0.5 - 0.16 * amber) * api.fogScale;
+    fog.far = now.far * (0.74 - 0.14 * amber) * api.fogScale;
     u.fogColor.value.copy(fog.color);
 
     // sky fill: the sky's own hue at full brightness, softened toward white
@@ -236,10 +238,10 @@ export function buildSky(scene, { hour = 10, dayMinutes = DAY_MINUTES.game, runn
 
     // Tint the existing lights after computing the backdrop. Keep moonlight cool.
     if (api.refined) {
-      if (day) sun.color.multiply(SUN_TINT);
+      if (day) sun.color.multiply(SUN_TINT).lerp(KEYS.golden.key, 0.28 * amber);
       hemi.groundColor.lerp(GROUND_FILL, 0.55);
       hemi.color.multiply(SKY_TINT);
-      rim.intensity *= 1.25;
+      rim.intensity *= 1.25 + 0.65 * amber;
     }
   }
 

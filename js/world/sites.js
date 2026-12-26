@@ -1,5 +1,6 @@
-// Hand-placed surroundings of the two landmarks people know best: Trim Dining Hall with Roger's Pub, and Glavin Chapel.
-// Outlines come from Building-refs/photos/aerial/02 and 03, shapes from photos/7 and photos/27 (numbers in the comments).
+// Hand-placed surroundings of the landmarks people know best: Trim Dining Hall with Roger's Pub, Glavin Chapel and the
+// Herring Village (HELV). Outlines come from Building-refs/photos/aerial/02, 03 and 17, shapes from photos/7, 27 and 33b
+// (numbers in the comments).
 import * as THREE from 'three';
 import { WALK_TOP } from '../config.js';
 import { bbox, distToPolygon, distToSegment, ensureCCW, mulberry32, pointInPolygon } from '../map/geom.js';
@@ -9,7 +10,7 @@ import { KIND, WEATHERED, box, drum, facing, model, seatKinds, tone } from './se
 import { InstanceLod, instancedMaterial } from './trees.js';
 
 // Surface patterns of the static meshes, see siteMaterial(). LAWN + a share up to 1 fades from grass to mulch.
-const PLAIN = 0, FLAGS = 1, SLABS = 2, RUBBLE = 3, BRICK = 4, BLOCKS = 5, LAWN = 6;
+const PLAIN = 0, FLAGS = 1, SLABS = 2, RUBBLE = 3, BRICK = 4, BLOCKS = 5, LAWN = 6, HEXES = 8;
 const BLUESTONE = 0x99968f, EDGE = 0xb3b3ae, TREAD = 0x8f908a, FIELDSTONE = 0x9a8d78, GRANITE = 0xa19c97, PIER = 0xb9b5ae; // 27/01, 27/03, 7/04
 const MULCH = 0x4a372a, STEEL = 0xc9c8c2, IRON = 0x24211f, PALE = 0xb4b1a9, BRICKS = 0x8a4633;
 const PAVED = WALK_TOP + 0.015; // draped paving stands a hair above the walks of the map
@@ -23,9 +24,10 @@ export function buildSites(campus, collision) {
   const group = new THREE.Group();
   group.name = 'sites';
   const field = groundField(campus), site = new Site(campus, collision, field);
-  const chapel = campus.buildings.find((b) => b.num === '27'), trim = campus.buildings.find((b) => b.num === '7');
+  const chapel = campus.buildings.find((b) => b.num === '27'), trim = campus.buildings.find((b) => b.num === '7'), herring = campus.buildings.find((b) => b.num === '33');
   if (chapel) buildChapel(site, chapel);
   if (trim) buildTrim(site, trim);
+  if (herring) buildHerring(site, herring);
   const material = siteMaterial(field);
   for (const m of [site.ground.mesh(material, 'site-paving', false), site.solid.mesh(material, 'site-walls', true), site.tufts.mesh(material, 'site-grass', false)]) if (m) group.add(m);
   if (site.items.length) group.add(new InstanceLod('site-things', site.kinds, site.items, thingMaterial(field)).group);
@@ -159,7 +161,7 @@ class Site {
 
 // ---- small things: x across, +z in front, y up ----
 
-const GARDEN = 0, CHAIR = 1, UMBRELLA = 2, TABLE = 3, BUSH = 4, LILY = 5, LAMP = 6, HEATER = 7, PUB_TABLE = 8, URN = 9, PLANTER = 10, SCONCE = 11;
+const GARDEN = 0, CHAIR = 1, UMBRELLA = 2, TABLE = 3, BUSH = 4, LILY = 5, LAMP = 6, HEATER = 7, PUB_TABLE = 8, URN = 9, PLANTER = 10, SCONCE = 11, PATIO_TABLE = 12, BULB = 13;
 const TINT = -1; // glow value of parts whose own shade multiplies the instance's color
 
 // A mound of leaves about 1 m in radius: a dark core and a skin of small leaves that catch the light
@@ -195,10 +197,10 @@ const heater = (n) => model([ // 7/04: mushroom heater
   [drum(0.22, 0.24, 0.62, 0, 0.35, 0, n), STEEL], [drum(0.27, 0.27, 0.05, 0, 0.03, 0, n), 0x55585a], [drum(0.035, 0.035, 1.2, 0, 1.2, 0, 6), STEEL],
   [drum(0.13, 0.11, 0.34, 0, 1.93, 0, n), 0x3a3634], [drum(0.09, 0.46, 0.13, 0, 2.17, 0, n + 4), STEEL]]);
 
-function pubTable(far) { // 7/05: dark frames, orange-brown slats, four chairs
-  const wood = 0xa8623a, dark = 0x35322f, parts = [[box(1.4, 0.05, 0.8, 0, 0.72, 0), dark]];
+function pubTable(far, wood = 0xa8623a, slat = 0x9b5833, dark = 0x35322f) { // 7/05: dark frames, orange-brown slats, four chairs
+  const parts = [[box(1.4, 0.05, 0.8, 0, 0.72, 0), dark]];
   if (far) parts.push([box(1.28, 0.05, 0.68, 0, 0.735, 0), wood]);
-  else for (let i = 0; i < 8; i++) parts.push([box(0.14, 0.03, 0.68, (i - 3.5) * 0.16, 0.745, 0), i % 2 ? wood : 0x9b5833]);
+  else for (let i = 0; i < 8; i++) parts.push([box(0.14, 0.03, 0.68, (i - 3.5) * 0.16, 0.745, 0), i % 2 ? wood : slat]);
   for (const x of [-0.65, 0.65]) for (const z of [-0.35, 0.35]) parts.push([box(0.06, 0.7, 0.06, x, 0.35, z), dark]);
   for (const x of [-0.35, 0.35]) for (const f of [1, -1]) {
     const seat = [[box(0.44, 0.04, 0.42, x, 0.45, 0.62), wood]];
@@ -229,9 +231,12 @@ const sconce = () => model([ // 7/04, 7/11: gooseneck wall lamp; y = 0 is the wa
   [new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, 0, 0], [0, 0.12, 0.2], [0, 0.42, 0.42], [0, 0.4, 0.72], [0, 0.18, 0.8]].map((p) => new THREE.Vector3(...p))), 10, 0.025, 5), IRON],
   [new THREE.CylinderGeometry(0.09, 0.09, 0.05, 8).rotateX(Math.PI / 2), IRON], [drum(0.07, 0.24, 0.2, 0, 0.08, 0.8, 10), IRON], [drum(0.1, 0.17, 0.05, 0, -0.03, 0.8, 8), 0xffe2b0, 1]]);
 
+const TAUPE = [0x8b8175, 0x81776b, 0x6b6259]; // 33b/04: the patio's tables and chairs
+
 const thingKinds = () => [
   { geos: [bush(230, 0.15), bush(70, 0.27)], max: 420 }, { geos: [lily()], max: 130 }, { geos: [lamp(8), lamp(5)], reach: 1.4 }, { geos: [heater(12), heater(6)], max: 260 },
   { geos: [pubTable(false), pubTable(true)], max: 260 }, { geos: [urn(false), urn(true)], max: 320 }, { geos: [planter()], max: 220 }, { geos: [sconce()], max: 260 },
+  { geos: [pubTable(false, ...TAUPE), pubTable(true, ...TAUPE)], max: 260 }, { geos: [model([[new THREE.IcosahedronGeometry(0.07, 1), 0xf3e6cc, 1]])], max: 160 },
 ];
 const thingMaterial = (field) => instancedMaterial(field, {
   pars: 'attribute vec4 _paint;',
@@ -257,7 +262,11 @@ function siteMaterial(field) {
       }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 paint = diffuseColor.rgb; float k = vSite.z, near = 1.0 - smoothstep(25.0, 80.0, length(vViewPosition));
-        if (k > 5.99) paint = mix(grassColor(vMap, gLand(vMap)), vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)}) * (0.75 + 0.5 * gNoise(vMap * 7.0)), smoothstep(0.35, 0.65, k - 6.0 + 0.2 * (gNoise(vMap * 2.5) - 0.5)));
+        if (k > 7.5) { // hexagonal slabs 0.5 m across: the nearer center of two offset grids
+          vec2 p = vSite.xy / 0.5, r = vec2(1.0, 1.7321), u = mod(p, r) - 0.5 * r, v = mod(p - 0.5 * r, r) - 0.5 * r, g = dot(u, u) < dot(v, v) ? u : v;
+          float rim = 0.5 - max(abs(g.x), dot(abs(g), vec2(0.5, 0.8660))), px = max(fwidth(p.x), fwidth(p.y));
+          paint *= 0.94 + 0.1 * mix(0.5, gHash(floor((p - g) * 2.0 + 0.5)), near) + 0.1 * (gNoise(vMap * 3.0) - 0.5) - 0.3 * (1.0 - smoothstep(0.02, 0.035 + px, rim)) * (1.0 - smoothstep(0.08, 0.35, px));
+        } else if (k > 5.99) paint = mix(grassColor(vMap, gLand(vMap)), vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)}) * (0.75 + 0.5 * gNoise(vMap * 7.0)), smoothstep(0.35, 0.65, k - 6.0 + 0.2 * (gNoise(vMap * 2.5) - 0.5)));
         else if (k > 4.5) { vec4 b = stones(vSite.xy, vec2(1.2, 0.45), 0.6, 0.02); paint *= 0.9 + 0.18 * b.x - 0.25 * b.w + 0.12 * near * (gNoise(vSite.xy * 9.0) - 0.5); }
         else if (k > 3.5) { vec4 b = stones(vSite.xy, vec2(0.24, 0.08), 0.0, 0.007); paint = mix(paint * (0.8 + 0.4 * b.x), vec3(0.42, 0.36, 0.31), 0.5 * b.w); }
         else if (k > 2.5) { vec4 b = stones(vSite.xy, vec2(0.46, 0.115), 1.0, 0.012); paint *= mix(vec3(0.72, 0.74, 0.76), vec3(1.3, 1.17, 1.0), b.x) * (1.0 - 0.6 * b.w); }
@@ -462,6 +471,66 @@ function buildChapel(site, b) {
   }
 }
 
+// ---- Herring Family Entrepreneurial Leadership Village (HELV) ----
+
+// The patio before the glazed front, 33b/01 to 33b/04 and aerial/17. The building itself is conference() in halls.py.
+function buildHerring(site, b) {
+  const { ground, solid, soil, collision } = site, base = b.base, floor = base + 0.07, WHITE = 0xe8e8e4;
+
+  // concrete from the porch, under the pavilion and along the glass; level, so its west end stands a little above the lawn
+  const lawn = smoothLine([[-262.6, 147.6], [-265.2, 145.4], [-268.6, 142.7], [-272, 141.4], [-276, 141.1], [-284.6, 141.1]].map(P), 3);
+  const patio = [...[[-247.8, 144.2], [-249.6, 149.4], [-259, 148.6]].map(P), ...lawn, ...[[-286.4, 141.1], [-286.4, 134.2], [-266.5, 134.2], [-263.4, 137.4], [-258.5, 142.3], [-252, 142.3], [-250.4, 140.6]].map(P)];
+  ground.flat(patio, floor, 0xb4b2ac, SLABS);
+  patio.forEach((p, i) => { const q = patio[(i + 1) % patio.length]; for (const [u, v] of [[p, q], [q, p]]) solid.face(u, v, Math.min(soil(u.x, u.y), floor) - 0.3, Math.min(soil(v.x, v.y), floor) - 0.3, floor - 0.005, floor - 0.005, PIER); });
+  site.clear(patio); site.floor(patio, () => floor);
+  // no trees or beds on the patio or the open lawn before it
+  site.reserve(patio.map((p) => ({ ...p })));
+  site.reserve([[-289, 139], [-268, 141], [-266, 146.5], [-272, 150], [-289, 150]].map(P));
+
+  // fieldstone wall that holds the lawn above the drive, 33b/01
+  const wall = smoothLine([[-264.6, 147.2], [-268.7, 148.8], [-272.4, 151.9], [-275.4, 156]].map(P), 4);
+  site.clear(wall.concat(wall.slice().reverse().map((p) => ({ x: p.x - 0.05, y: p.y - 0.05 }))), 0.3);
+  site.wall(wall, 0.45, (x, y) => Math.max(soil(x, y), soil(x - 0.7, y - 0.7), base) + 0.45, (x, y) => soil(x, y) - 0.4, FIELDSTONE, RUBBLE, 0x9aa1a5);
+
+  // three white poles with spotlights at the lawn's edge, bulbs strung from pole to pole and to the canopy, 33b/03
+  const poles = [-272.6, -278.2, -283.8].map((x) => ({ x, y: 140.6 })), high = floor + 5.5, canopy = { y: 135.75, h: base + 5.45 };
+  for (const p of poles) {
+    solid.bar([p.x, p.y, floor], [p.x, p.y, floor + 7.4], 0.17, WHITE);
+    for (const [e, h] of [[0.22, 7.2], [-0.22, 6.5]]) solid.bar([p.x + e * 0.4, p.y, floor + h + 0.1], [p.x + e * 1.6, p.y - 0.25, floor + h - 0.3], 0.17, WHITE);
+    site.circle(p.x, p.y, 0.14, 7);
+    site.field.addPool(p.x, p.y - 2.5, 8);
+  }
+  const string = (a, c, sag) => { // a parabola passes for a hanging cable
+    const n = Math.max(6, Math.round(Math.hypot(c[0] - a[0], c[1] - a[1]) / 0.5)), at = (i) => { const t = i / n; return [0, 1, 2].map((k) => a[k] + (c[k] - a[k]) * t - (k === 2 ? 4 * sag * t * (1 - t) : 0)); };
+    for (let i = 0; i < n; i++) {
+      const p = at(i), q = at(i + 1);
+      solid.bar(p, q, 0.025, IRON);
+      if (i) site.put(BULB, p[0], p[1], { base: p[2] - 0.08 });
+    }
+  };
+  poles.forEach((p, i) => {
+    for (const x of [p.x - 2.6, p.x + 2.6]) string([p.x, p.y, high], [Math.max(-285.6, Math.min(-271, x)), canopy.y, canopy.h], 0.9);
+    if (i) string([poles[i - 1].x, p.y, high], [p.x, p.y, high], 0.8);
+  });
+
+  // tables: long ones before the glass, a round one under the pavilion and one by the door, 33b/03
+  for (const [x, y] of [[-274.3, 138.3], [-278, 138.6], [-281.6, 138.3], [-276, 136.4]]) {
+    site.put(PATIO_TABLE, x, y, { base: floor });
+    collision.addPolygon(ensureCCW([[-0.7, -0.75], [0.7, -0.75], [0.7, 0.75], [-0.7, 0.75]].map(([s, t]) => ({ x: x + s, y: y + t }))), 0.9, floor);
+  }
+  for (const [x, y] of [[-264.1, 140.6], [-269.6, 137.8]]) { site.put(TABLE, x, y, { fx: 0.4, color: 0x8b8175, base: floor }); collision.addCircle(x, y, 1.05, 0.8, floor); }
+
+  // cable rail at the west end, where the ground drops, 33b/04
+  const rail = [[-286.2, 134.9], [-286.2, 140.9]].map(P);
+  for (let i = 0; i <= 4; i++) { const y = rail[0].y + ((rail[1].y - rail[0].y) * i) / 4; solid.bar([rail[0].x, y, floor], [rail[0].x, y, floor + 1.05], 0.05, IRON); }
+  for (let k = 1; k <= 6; k++) solid.bar([rail[0].x, rail[0].y, floor + k * 0.175], [rail[1].x, rail[1].y, floor + k * 0.175], k === 6 ? 0.05 : 0.014, IRON);
+  site.barrier(rail[0], rail[1], 0.1, floor + 1.05);
+
+  // ribbed steel bin beside the porch, 33b/02
+  solid.geometry(new THREE.CylinderGeometry(0.24, 0.24, 0.85, 14).translate(-259.6, floor + 0.43, -146.6), STEEL);
+  site.circle(-259.6, 146.6, 0.26, 0.9);
+}
+
 // ---- Trim Dining Hall and Roger's Pub ----
 
 function buildTrim(site, b) {
@@ -505,18 +574,53 @@ function buildTrim(site, b) {
   row(7, (i) => circle(bay.x, bay.y, 4.25, 7, 1.35, -0.6)[i], 0.66, 0x47773a, 0.43); row(6, (i) => circle(bay.x, bay.y, 5.2, 6, 1.25, -0.5)[i], 0.42, 0x719542, 0.71);
   site.reserve([at(-1.2, 0.3), at(4.6, 0.3), at(13, 0.3), at(13, 7), at(-1.2, 5)]);
 
-  // -- Trim Patio in the west notch, aerial/02. The real one is a deck on the upper level; here it lies at the hall's door. --
-  const notch = [[325.8, 142.3], [334, 142.95], [346.1, 143.9], [345.75, 149.1], [340.55, 148.75], [337.2, 148], [325.6, 147.1]].map(P);
-  site.pave(notch, 0xb0aea7, SLABS, PAVED + 0.01);
-  site.pave([[325.9, 144.2], [325.8, 146], [319.6, 146.3], [318.9, 144.6]].map(P), 0xb0aea7, SLABS); // on to the walk along the front
-  site.reserve([[325.5, 142.3], [346, 144], [345.7, 149], [341, 148.6], [325.5, 147]].map(P));
-  [[343.9, 147.4], [340.4, 146.8], [334.6, 145.9], [328.9, 145], [331.7, 145.2]].forEach(([x, y], i) => { const p = i < 4 ? UMBRELLA : TABLE; site.put(p, x, y, { fx: Math.cos(i), fy: Math.sin(i), color: 0x24282a }); site.circle(x, y, 1.05, 0.8); });
-  // the curved low wall by the entrance path and the bed behind it
-  const curve = smoothLine([[331.8, 159.4], [333.3, 156.6], [334.6, 153.4], [335.6, 150.4], [336.3, 148.9]].map(P), 3);
-  const shoulder = (x, y) => Math.max(soil(x - 0.6, y), soil(x + 0.6, y), soil(x, y)) + 0.5;
-  site.pave([...curve.filter((_, i) => i % 2 === 0).map((p) => ({ x: p.x + 0.2, y: p.y + 0.05 })), ...[[337.1, 148.2], [340.45, 148.8], [339.8, 159.1]].map(P)], 0xffffff, LAWN + 1, 0.04, false);
-  site.wall(curve, 0.45, shoulder, (x, y) => soil(x, y) - 0.3, PIER, BLOCKS, 0xc2beb5);
-  for (const p of curve) site.circle(p.x, p.y, 0.2, 0.5); // lamp posts keep clear of circles
+  // -- terrace of the main doors, aerial/02 and street view: an L along the hall and a small plaza inside the curved wall.
+  // It lies a storey above the pub, so it is built up over the ground that the map levels along the walls. --
+  const deck = base + 2.35; // HALL_FLOOR in assets/blender/assemble_modern.py
+  const curve = smoothLine([[331, 157.7], [333.3, 154.8], [334.7, 152.1], [335.4, 149.3]].map(P), 3), nook = smoothLine([[328.7, 155.6], [328.75, 154.5], [328, 153.6], [326.5, 153.2]].map(P), 3);
+  const terrace = ensureCCW([...curve, ...[[335.5, 148.9], [340.65, 149.05], [340.65, 148.7], [346.3, 149.2], [346.7, 143.5], [326.5, 142]].map(P), ...nook.slice().reverse()]);
+  const shell = (p, q, top = deck, hex = PIER, kind = BLOCKS) => solid.face(p, q, Math.min(soil(p.x, p.y), base) - 0.3, Math.min(soil(q.x, q.y), base) - 0.3, top, top, hex, kind);
+  ground.flat(terrace, deck, 0x9a9b98, HEXES);
+  terrace.forEach((p, i) => shell(p, terrace[(i + 1) % terrace.length]));
+  site.clear(terrace, 0.6); site.floor(terrace, () => deck);
+  const parapet = (line) => { site.wall(line, 0.4, () => deck + 0.45, (x, y) => soil(x, y) - 0.3, PIER, BLOCKS, 0xc2beb5); for (const p of line) site.circle(p.x, p.y, 0.2, 0.5); }; // lamp posts keep clear of circles
+  parapet(curve); parapet([[335.4, 149.1], [340.6, 149]].map(P)); parapet(nook);
+  const fence = (a, b, za, zb) => { // black rail between two points of the given floor heights
+    const L = Math.hypot(b.x - a.x, b.y - a.y), n = Math.max(1, Math.round(L / 1.3)), on = (t, h) => [a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, za + (zb - za) * t + h];
+    for (const h of [0.5, 0.95]) solid.bar(on(0, h), on(1, h), 0.05, IRON);
+    for (let k = 0; k <= n; k++) solid.bar(on(k / n, -0.05), on(k / n, 0.95), 0.05, IRON);
+    site.barrier(a, b, 0.16, Math.max(za, zb) + 1);
+  };
+  fence(P([326.6, 142.2]), P([326.6, 148.9]), deck, deck);
+  // Steps from the path that comes from the north-west, with a rail on either side
+  const foot = P([328.95, 157.65]), head = P([329.85, 156.65]), run = Math.hypot(head.x - foot.x, head.y - foot.y), dx = (head.x - foot.x) / run, dy = (head.y - foot.y) / run, half = 1.35;
+  const step = (s, o) => ({ x: foot.x + dx * s - dy * o, y: foot.y + dy * s + dx * o }), low = soil(foot.x, foot.y) + PAVED, risers = Math.max(2, Math.round((deck - low) / 0.16)), tread = 0.36, start = run - (risers - 1) * tread - 0.04; // the top riser stands just clear of the plaza wall
+  for (let k = 0; k < risers; k++) { // the last tread reaches under the edge of the plaza
+    const s0 = start + k * tread, s1 = k === risers - 1 ? run + 0.9 : s0 + tread, z = low + ((deck - low) * (k + 1)) / risers - (k === risers - 1 ? 0.004 : 0), z0 = k ? z - (deck - low) / risers - 0.01 : low - 0.4;
+    const [p, q, r, s] = [step(s0, -half), step(s1, -half), step(s1, half), step(s0, half)];
+    solid.face(s, p, z0, z0, z, z, 0x8a6a58); ground.quad([p.x, p.y, z], [q.x, q.y, z], [r.x, r.y, z], [s.x, s.y, z], TREAD);
+    solid.face(p, q, low - 0.6, low - 0.6, z, z, PIER); solid.face(r, s, low - 0.6, low - 0.6, z, z, PIER);
+    site.floor(ensureCCW([p, q, r, s]), () => z);
+  }
+  site.clear([step(start - 0.4, -half), step(run + 1, -half), step(run + 1, half), step(start - 0.4, half)]);
+  for (const o of [-half + 0.06, half - 0.06]) fence(step(start, o), step(run + 0.1, o), low + 0.1, deck);
+  // The walk from the west is level in reality; here it climbs to the plaza from the ground the map lowers
+  const R0 = P([320.9, 150.12]), R1 = P([326.6, 150.95]), rl = Math.hypot(R1.x - R0.x, R1.y - R0.y), rx = (R1.x - R0.x) / rl, ry = (R1.y - R0.y) / rl, r0 = soil(R0.x, R0.y) + PAVED;
+  const ramp = (s, o) => ({ x: R0.x + rx * s - ry * o, y: R0.y + ry * s + rx * o }), climb = (s) => r0 + (deck - r0) * clamp01(s / rl), rw = 1.35;
+  const slab = [ramp(0, -rw), ramp(rl, -rw), ramp(rl, rw), ramp(0, rw)], [a0, a1, b1, b0] = slab;
+  ground.quad([a0.x, a0.y, r0], [a1.x, a1.y, deck], [b1.x, b1.y, deck], [b0.x, b0.y, r0], 0x9b9a95, SLABS);
+  solid.face(a0, a1, r0 - 0.6, base - 0.3, r0, deck, PIER, BLOCKS); solid.face(b1, b0, base - 0.3, r0 - 0.6, deck, r0, PIER, BLOCKS);
+  site.clear(slab); site.floor(slab, (x, y) => climb((x - R0.x) * rx + (y - R0.y) * ry));
+  for (const o of [-rw + 0.08, rw - 0.08]) fence(ramp(0.3, o), ramp(rl, o), climb(0.3), deck);
+  site.reserve(terrace); site.reserve(slab);
+  [[344.3, 147], [340.7, 146.7], [329, 144.6], [343.9, 144.9]].forEach(([x, y], i) => { const p = i < 3 ? UMBRELLA : TABLE; site.put(p, x, y, { fx: Math.cos(i), fy: Math.sin(i), color: 0x24282a }); site.circle(x, y, 1.05, 0.8); });
+
+  // landing of the arts entrance between its concrete walls, 7/14: s runs south along the wall from the block's corner, v out from it
+  const porch = (s, v) => { const a = 0.07435, e = -v, n = 14 - s; return { x: 324 + e * Math.cos(a) - n * Math.sin(a), y: 108.2 + e * Math.sin(a) + n * Math.cos(a) }; };
+  site.pave([porch(-2.3, -0.05), porch(7, -0.05), porch(7, 1.6), porch(3.6, 1.6), porch(3.2, 2.6), porch(-0.1, 2.6), porch(-0.1, 1.6), porch(-2.3, 1.6)], 0xb0aea7, SLABS, PAVED + 0.01);
+  site.reserve([porch(-2.6, 0), porch(7.4, 0), porch(7.4, 3.2), porch(-2.6, 3.2)]);
+  // the bed between the curved wall and the low wing
+  site.pave([...curve.filter((_, i) => i % 2 === 0).map((p) => ({ x: p.x + 0.25, y: p.y + 0.1 })), ...[[336, 149.3], [340.45, 149.3], [339.8, 159.1]].map(P)], 0xffffff, LAWN + 1, 0.04, false);
   [[334.3, 158.2, 0.9, 0x35612f], [336.2, 157.2, 1.15, 0x2f5a30], [338.2, 157.9, 1, 0x47773a], [336, 154.7, 0.75, 0x5f8c3a], [337.7, 154.3, 1, 0x2f5a30], [339.1, 155.9, 0.6, 0x5f8c3a], [336.9, 151.9, 0.8, 0x47773a], [338.9, 152.2, 0.8, 0x35612f], [337.7, 149.9, 0.55, 0x74973f]]
     .forEach(([x, y, s, color], i) => { site.put(BUSH, x, y, { fx: Math.cos(i), fy: Math.sin(i), s, color, tall: 0.9 }); site.circle(x, y, s * 0.75, 1); });
 

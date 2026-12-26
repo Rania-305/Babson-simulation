@@ -119,7 +119,7 @@ async function run() {
   log(placed.benches > 30 && placed.bins > 10 && placed.racks > 10 && placed.signs >= 45, `furniture: ${Object.entries(placed).map(([k, n]) => `${n} ${k}`).join(', ')}`);
   log(world.vehicleCount > 500 && world.wallCount > 5 && world.siteCount > 0, `scenery: ${world.vehicleCount} vehicles, ${world.wallCount} walls, ${world.siteCount} pieces around Trim and the chapel`);
   {
-    // 14 on the map, 12 of the survey, 2 seen on close-ups; the plaza in front of Horn Library and the walks at Trim have none
+    // 14 on the map, 12 of the survey, 2 seen on close-ups; the plaza in front of Horn Library and the mapped walks at Trim have none (the steps to Trim's doors are part of sites.js)
     const stairs = campus.roads.filter((r) => r.highway === 'steps'), at = ([x, y], d) => stairs.filter((r) => r.pts.some((p) => Math.hypot(p.x - x, p.y - y) < d)).length;
     const trim = campus.buildings.find((b) => b.num === '7').centroid;
     log(stairs.length === 28 && !at([70, 308], 12) && !at([108, 253], 12) && !at([trim.x, trim.y], 45), `stairways: ${stairs.length}, none in front of Horn or Trim`);
@@ -207,6 +207,12 @@ async function run() {
       const there = walkAlong(collision, campus.bounds, r.pts), back = walkAlong(collision, campus.bounds, r.pts.slice().reverse());
       log(walkOk(there) && walkOk(back), `stairway at (${r.pts[0].x.toFixed(0)}, ${r.pts[0].y.toFixed(0)}): there ${facts(there)}; back ${facts(back)}`);
     }
+  }
+
+  // Trim's main doors stand on a raised terrace: up the steps from the north-west, and up the ramp from the west
+  for (const [name, line] of [['steps', [[325.4, 161.6], [329.4, 157.15], [332.2, 152.6], [333.9, 144.2]]], ['ramp', [[316, 149.5], [320.9, 150.1], [326.6, 150.95], [330, 150], [333.9, 144.2]]]]) {
+    const pts = line.map(([x, y]) => ({ x, y })), there = walkAlong(collision, campus.bounds, pts), back = walkAlong(collision, campus.bounds, pts.slice().reverse());
+    log(walkOk(there) && walkOk(back), `${name} to Trim's doors: there ${facts(there)}; back ${facts(back)}`);
   }
 
   // made-up ground with 0.17 m treads and a steep bank: the feet keep to it, the drawn height doesn't hop

@@ -9,14 +9,16 @@ A 3D, open-world simulator of Babson College's campus, built to scale from real 
 - Grey concrete sidewalks set almost flush with the lawn, low granite curbs that ramp down at crosswalks, dark asphalt roads, tan woodland trails, and outdoor stairways with real steps, only where the map, the aerial survey or photos show them
 - About 900 parked cars, pickups, vans and a few campus vehicles, standing in the parking stalls seen in the 2025 aerial photos, with painted stall lines and road markings
 - Benches, slab seats, Adirondack chairs, café tables, black litter bins, bike racks, hydrants, the Roger Babson and beaver statues, and a sign with the name and number of every numbered building
-- Low granite seat walls at the Globe, fieldstone terrace walls on the quad, and hand-built surroundings for Trim Dining Hall and Glavin Chapel
+- Low granite seat walls at the Globe, fieldstone terrace walls on the quad, and hand-built surroundings for Trim Dining Hall, Glavin Chapel and the Herring Village (HELV)
+- HELV and the conference center entrance follow the 2024 photos: the two-storey hall turned 45°, the named porch and open pavilion you can walk under, the tall glazed front, and the patio with tables, white poles and string lights that glow after dark
 - Official building names and numbers from the Babson campus map, plus the Babson Globe
 - Blender models for every campus building and the Babson Globe, with simplified versions at a distance. Trim, the chapel, Longfellow, Millea, the Post Office, Nichols, the Forest Hall Annex and Woodland Hill 1, 2, 6 and 8 follow new reference photos and aerials. Buildings without reference photos are plain and provisional (see [Building-refs/PHOTOS.md](Building-refs/PHOTOS.md)). Off-campus houses and small sheds are generated in `js/world/houses.js`
 - Early-fall trees standing where the aerial survey shows real ones, patchy lawns with grass and fallen leaves, brick plazas, flags of 73 countries, one pole each, around the Globe and along the park walks (USA, Massachusetts and Babson on taller poles at the College Drive entrance), and lamp posts that light the paths after dark
 - Day/night cycle (20 minutes in game, 4 on the homepage) with clouds, stars, fog, and lit windows on the Blender buildings
 - The homepage and game start at up to 900p and adjust between 720p, 900p and 1080p to target 60 FPS. The display height caps the resolution. FXAA smooths edges at every level. At the highest level, a stationary camera also blends subpixel samples over time.
 - Blue-grey windows reflect the sky’s moving clouds, with stronger reflections at grazing angles. Pavement has a satin sheen, railings have a clear coat, and sunlight shines through grass and leaves. Soft shadows and atmospheric haze add depth. The two higher settings also darken contact areas using screen-space ambient occlusion.
-- Brick and slate have textured relief and roughness. The main pond reflects nearby scenery, fading to sky shimmer between 65 and 100 m from the water. The brightest windows glow after dark, sunlight scatters through gaps in the trees, and color grading cools the shadows as night falls.
+- Brick and slate have textured relief and roughness. The main pond reflects nearby scenery, fading to sky shimmer between 65 and 100 m from the water. The brightest windows glow after dark and sunlight scatters through gaps in the trees.
+- The cinematic color grade pairs warm midtones with cool shadows, soft highlights and a subtle vignette. Low sunlight adds amber rim lighting and deeper haze between distant buildings.
 - Rigged, animated third-person student: walk, sprint, jump, collision with buildings, trees, and the Globe. The camera avoids walls and fades trees that block the view
 - HUD: location card, minimap with the current building name underneath (no floating labels in the world), full campus map (M), place discovery (69 places)
 - Autosave every 60 s plus on exit, 3 slots per mode, versioned saves
@@ -51,7 +53,7 @@ index.html, campus.html, founder.html   pages
 css/style.css                           all styling
 js/config.js                            constants (projection, player tuning, palette)
 js/map/                                 map loading, 2D geometry, ground heights (terrain.js), the outdoor survey (survey.js) and stairways (stairs.js)
-js/world/                               3D world: ground (ground.js, drape.js, pavement.js, joints.js, steps.js), grass, trees, lamps, benches and signs (furniture.js, seating.js), statues, parked vehicles (vehicles.js), low walls (walls.js), the Trim and chapel grounds (sites.js), buildings, Blender model loader (models.js), sky and time of day, adaptive rendering
+js/world/                               3D world: ground (ground.js, drape.js, pavement.js, joints.js, steps.js), grass, trees, lamps, benches and signs (furniture.js, seating.js), statues, parked vehicles (vehicles.js), low walls (walls.js), the Trim, chapel and HELV grounds (sites.js), buildings, Blender model loader (models.js), sky and time of day, adaptive rendering
 assets/models/                          building and Globe GLBs + textures
 assets/blender/                         Blender sources and the scripts that generate the models
 assets/nature/                          tree and lamp GLBs + their Blender scripts

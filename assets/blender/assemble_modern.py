@@ -1067,9 +1067,10 @@ def lobby_roof(K, v, runs, dz):
 # ---------------------------------------------------------------------------
 # 7 Trim Dining Hall with Roger's Pub. The pub wing follows photos 7/01-13. The main hall is PROVISIONAL: its blocks
 # and roof machines come from aerial/02, the bow's glass from the inside (7/15, 7/16) and the edge of 7/07, the arts
-# entrance from 7/14; nobody has photographed its other walls, so they stay plain.
+# entrance from 7/14; its main doors from photos by the owner; nobody has photographed its other walls, so they stay plain.
 
 BLUE_STEEL = tint('2f5485')
+CONCRETE = tint('b9b4a8')
 
 
 def segment(K, s, x, w, sill, spring, rise, color, lit=None):
@@ -1203,21 +1204,137 @@ def bow(K, s):
         b.box(M, s.x0, s.x1, -0.12, 0, top, top + 0.1, TRIM, 'YxX')
 
 
-def arts_entrance(K, M):
-    """Blue steel frame with the name, frosted window block and double doors (7/14)."""
-    b, y = K.b, -0.03 if K.near else -FAR_STEP
-    b.quad(M, [(1.2, y / 2, 0), (6.6, y / 2, 0), (6.6, y / 2, 3.3), (1.2, y / 2, 3.3)], TRIM)
-    for a, c, lo, hi in ((1.3, 1.75, 0.15, 1.2), (1.3, 1.75, 1.6, 2.6), (3.05, 3.5, 0.15, 1.2), (3.05, 3.5, 1.6, 2.6), (1.85, 2.95, 0.5, 2.5), (1.3, 3.5, 2.75, 3.2),
-                         (4.05, 4.4, 0.1, 2.4), (4.5, 5.4, 0.3, 2.3), (5.5, 6.4, 0.3, 2.3), (4.05, 6.4, 2.6, 3.2)):
-        K.pane(M, a, c, lo, hi, y if K.near else 2 * y, 'glass' if a < 3.6 else 'pane', 0.06)
-    b.box(M, 3.6, 3.95, -0.12, 0, 0, 3.4, BLUE_STEEL, 'Yz')
-    b.box(M, 0.2, 9.6, -1.45, -1.3, 2.75, 3.1, BLUE_STEEL)
-    for x in (0.3, 6.6, 9.5):
-        b.box(M, x - 0.08, x + 0.08, -1.45, -1.3, 0, 2.75, BLUE_STEEL, 'zZ')
-        b.box(M, x - 0.06, x + 0.06, -1.3, 0, 2.8, 3.0, BLUE_STEEL, 'yY')
+ARTS_RECESS = (4.0, 6.6, 3.3, 1.0)  # x0, x1, height and depth of the porch with the arts doors
+
+
+def arts_wall(K, s):
+    """West wall of the arts block: brick, cut out for the recessed doors and the window to their right (7/14)."""
+    x0, x1, h, _ = ARTS_RECESS
+    brick_wall(K, s, [(x0, x1, 0, h, False), (8.4, 11.4, 1.2, 3.0, False)], jambs=False)
+    glazing(K, s.M, 8.4, 11.4, 1.2, 3.0, 3, 2, case=(shade(s.color, 0.85), None, 0))
     if K.near:
-        sign(K, M @ at(4.6, -1.42, 2.83), 'SORENSON VISUAL ARTS CENTER', 0.19, TRIM, 0.22)
-    K.lights.append((tuple(M @ Vector((4.6, -1.8, 2.4))), 0.5, 2.6))
+        K.b.quad(s.M, [(1.0, -0.01, h), (6.8, -0.01, h), (6.8, -0.01, h + 0.24), (1.0, -0.01, h + 0.24)], shade(s.color, 1.25))  # soldier course
+
+
+def lined(face):
+    """Dark lining behind one wall, for volumes that leave it out because another wall has a deep recess."""
+    def f(K, s):
+        face(K, s)
+        if K.near:
+            K.b.quad(s.M, [(s.x0 + 0.06, 0.3, s.z0), (s.x1 - 0.06, 0.3, s.z0), (s.x1 - 0.06, 0.3, s.z1 - 0.4), (s.x0 + 0.06, 0.3, s.z1 - 0.4)], IRON)
+    return f
+
+
+def arts_entrance(K, M, brick):
+    """Blue steel frame with the name, frosted window block, recessed double doors, concrete walls with rails (7/14)."""
+    b, y = K.b, -0.03 if K.near else -FAR_STEP
+    x0, x1, h, d = ARTS_RECESS
+    # frosted block, flush with the brick
+    b.quad(M, [(1.2, y / 2, 0), (3.6, y / 2, 0), (3.6, y / 2, h), (1.2, y / 2, h)], TRIM)
+    for a, c, lo, hi in ((1.3, 1.75, 0.15, 1.2), (1.3, 1.75, 1.3, 2.5), (3.05, 3.5, 0.15, 1.2), (3.05, 3.5, 1.3, 2.5), (1.85, 2.95, 0.7, 2.5), (1.85, 2.95, 0.15, 0.6), (1.3, 2.35, 2.65, 3.2), (2.45, 3.5, 2.65, 3.2)):
+        K.pane(M, a, c, lo, hi, y if K.near else 2 * y, 'glass', 0.06)
+    b.box(M, 3.6, 3.95, -0.12, 0, 0, 3.4, BLUE_STEEL, 'Yz')
+    # doors at the back of the porch; from afar they sit on the wall
+    if K.near:
+        t = kit.TEX_SIZE['brick']
+        for x, turn in ((x0, 1), (x1, -1)):
+            q = [(x, 0, 0), (x, d, 0), (x, d, h), (x, 0, h)][::turn]
+            b.quad(M, q, shade(brick, 0.9), 'brick', [(p[1] / t, p[2] / t) for p in q])
+        b.quad(M, [(x0, 0, h), (x0, d, h), (x1, d, h), (x1, 0, h)], TRIM)
+        b.quad(M, [(x0, 0, 0.03), (x1, 0, 0.03), (x1, d, 0.03), (x0, d, 0.03)], STONE)
+    back = d if K.near else -FAR_STEP
+    b.quad(M, [(x0, back, 0), (x1, back, 0), (x1, back, h), (x0, back, h)], TRIM)
+    glass = back - (0.02 if K.near else FAR_STEP)
+    for a, c, lo, hi in ((4.1, 4.42, 0.2, 2.35), (4.72, 5.38, 0.3, 2.2), (5.72, 6.38, 0.3, 2.2), (4.1, 6.5, 2.6, 3.2)):
+        K.pane(M, a, c, lo, hi, glass, 'pane', 0.06)
+    if K.near:
+        for x in (4.55, 5.55, 6.55):  # door posts
+            b.box(M, x - 0.04, x + 0.04, d - 0.07, d, 0, 2.45, TRIM, 'YzZ')
+        b.box(M, x0, x1, d - 0.09, d, 2.4, 2.52, TRIM, 'YxX')
+        for x in (5.44, 5.66):
+            b.box(M, x - 0.02, x + 0.02, d - 0.12, d - 0.04, 0.9, 1.3, ALU)
+    # low concrete walls either side of the path, their ends returned to the building
+    for a, c, end in ((-2.4, -0.15, -2.4), (3.7, 7.1, 6.85)):
+        b.box(M, a, c, -1.75, -1.5, -0.4, 0.85, CONCRETE, 'z')
+        b.box(M, end, end + 0.25, -1.5, 0, -0.4, 0.85, CONCRETE, 'zyY')
+        if K.near:
+            b.box(M, a - 0.03, c + 0.03, -1.78, -1.47, 0.85, 0.91, shade(CONCRETE, 1.12), 'z')
+    if K.near:
+        for z in (1.0, 1.3):  # blue rails: a panelled one on the left, a single bar on the right
+            b.box(M, -2.35, -0.2, -1.66, -1.59, z - 0.03, z + 0.03, BLUE_STEEL)
+        for x in (-2.32, -1.3, -0.28):
+            b.box(M, x - 0.035, x + 0.035, -1.66, -1.59, 0.9, 1.3, BLUE_STEEL, 'zZ')
+        b.box(M, 3.75, 7.05, -1.66, -1.59, 1.05, 1.12, BLUE_STEEL)
+        for x in (3.8, 5.2, 7.0):
+            b.box(M, x - 0.035, x + 0.035, -1.66, -1.59, 0.9, 1.05, BLUE_STEEL, 'zZ')
+    # the beam with the name
+    b.box(M, -0.35, 11.7, -1.71, -1.54, 2.72, 3.08, BLUE_STEEL)
+    for x, foot in ((-0.25, 0.85), (6.75, 0.85), (11.6, -0.3)):
+        b.box(M, x - 0.08, x + 0.08, -1.7, -1.55, foot, 2.72, BLUE_STEEL, 'zZ')
+        b.box(M, x - 0.06, x + 0.06, -1.54, 0, 2.8, 3.0, BLUE_STEEL, 'yY')
+    if K.near:
+        sign(K, M @ at(3.9, -1.68, 2.81), 'SORENSON VISUAL ARTS CENTER', 0.19, TRIM, 0.22)
+    K.lights.append((tuple(M @ Vector((4.6, -1.2, 2.4))), 0.5, 2.6))
+
+
+HALL_FLOOR = 2.35  # the main doors open on the raised terrace of js/world/sites.js (same number there), above the pub's level
+HALL_FRONT = (3.9, 15.2, 0.35)  # x0, x1 and depth of the white front, measured from the inner corner
+HALL_DOOR = 12.5  # where the mapped footway meets the wall
+
+
+def hall_entrance(K, M):
+    """White front with the main doors, from the owner's photos (December 2026): double doors between sidelights under
+    a transom, a stepped frieze with green letters, a cornice with downlights, pilasters, gridded windows to the left."""
+    b, (x0, x1, d) = K.b, HALL_FRONT
+    m, M = HALL_DOOR, M @ at(0, 0, HALL_FLOOR)
+    y = -d - (0.01 if K.near else FAR_STEP)
+    white, top = shade(TRIM, 0.97), 4.15
+    b.box(M, x0, x1, -d, 0, -0.1, top, white, 'zY')
+    windows = ((4.35, 6.85), (7.35, 9.8))
+    if not K.near:
+        for a, c in windows:
+            K.pane(M, a, c, 0.75, 2.85, y, 'pane', 0.05)
+        K.pane(M, m - 1.95, m + 1.95, 0.3, 2.85, y, 'pane', 0.05)
+        b.box(M, x0 - 0.1, x1 + 0.1, -d - 0.6, -d, 3.75, top, TRIM, 'Y')
+        return
+    for a, c in windows:
+        grid(K, M, a, c, 0.75, 2.1, 4, 2, y, 0.05)
+        grid(K, M, a, c, 2.2, 2.85, 4, 1, y, 0.05)
+        b.box(M, a - 0.08, c + 0.08, -d - 0.08, -d, 0.65, 0.73, TRIM, 'Y')
+    # the door bay: panes first, then the white bars between them
+    for e in (-1, 1):
+        a, c = sorted((m + e * 1.08, m + e * 1.95))
+        K.pane(M, a, c, 0.85, 2.15, y, 'pane', 0.05)  # sidelight over a white panel
+        K.pane(M, a, c, 2.25, 2.88, y, 'pane', 0.05)
+        b.box(M, a + 0.03, c - 0.03, -d - 0.02, -d, 0.1, 0.78, TRIM, 'Y')
+        a, c = sorted((m + e * 0.17, m + e * 0.83))
+        K.pane(M, a, c, 0.3, 1.98, y, 'pane', 0.05)  # door leaf with a wide white frame
+        for u, v, lo, hi in ((m + e * 0.02, m + e * 0.17, 0.03, 2.13), (m + e * 0.83, m + e * 0.98, 0.03, 2.13)):
+            b.box(M, min(u, v), max(u, v), -d - 0.05, -d, lo, hi, TRIM, 'Yz')
+        for lo, hi in ((0.03, 0.3), (1.02, 1.09), (1.98, 2.13)):
+            b.box(M, a, c, -d - 0.05, -d, lo, hi, TRIM, 'YxX')
+        h = m + e * 0.12  # steel pull, bent back to the door at both ends
+        b.box(M, h - 0.016, h + 0.016, -d - 0.14, -d - 0.11, 0.9, 1.22, ALU)
+        for z in (0.9, 1.19):
+            b.box(M, h - 0.016, h + 0.016, -d - 0.11, -d - 0.05, z, z + 0.03, ALU, 'yY')
+        for z in (0.35, 1.05, 1.75):  # hinges
+            b.box(M, m + e * 1.0 - 0.015, m + e * 1.0 + 0.015, -d - 0.07, -d - 0.05, z, z + 0.11, IRON, 'Y')
+        b.box(M, m + e * 1.03 - 0.05, m + e * 1.03 + 0.05, -d - 0.05, -d, 0, 2.93, TRIM, 'YzZ')
+    K.pane(M, m - 0.98, m + 0.98, 2.25, 2.88, y, 'pane', 0.05)
+    b.box(M, m - 2.0, m + 2.0, -d - 0.06, -d, 2.14, 2.24, TRIM, 'Y')
+    b.box(M, m - 0.012, m + 0.012, -d - 0.03, -d, 0.03, 2.13, IRON, 'YzZ')
+    # pilasters, stepped frieze, cornice
+    for x in (x0 + 0.22, 7.1, m - 2.3, m + 2.3):
+        b.box(M, x - 0.2, x + 0.2, -d - 0.14, -d, 0, 2.95, TRIM, 'YzZ')
+        b.box(M, x - 0.25, x + 0.25, -d - 0.18, -d, 0, 0.24, TRIM, 'Yz')
+    for lo, hi, out in ((2.95, 3.25, 0.16), (3.25, 3.32, 0.21), (3.32, 3.7, 0.18), (3.7, 3.78, 0.28), (3.9, 4.03, 0.62), (4.03, top, 0.7)):
+        b.box(M, x0 - out * 0.4, x1 + out * 0.4, -d - out, 0, lo, hi, TRIM, 'Y')
+    b.box(M, x0, x1, -d - 0.24, 0, 3.78, 3.9, white, 'YzZ')
+    for x in (m - 1.5, m, m + 1.5, 8.6, 5.6):  # downlights under the cornice
+        b.box(M, x - 0.17, x + 0.17, -d - 0.54, -d - 0.32, 3.86, 3.9, tint('ffc46b'), 'Z')
+        K.lights.append((tuple(M @ Vector((x, -d - 0.45, 3.55))), 0.16, 1.6))  # weak, or the glow swallows the letters
+    sign(K, M @ at(m, -d - 0.15, 3.4), 'GORDON M. TRIM DINING HALL', 0.21, GREEN, 0.22)
+    K.lights.append((tuple(M @ Vector((m, -d - 1.6, 2.4))), 0.6, 2.8))
 
 
 def trim_hall(K, f):
@@ -1228,11 +1345,9 @@ def trim_hall(K, f):
     plain_hall = plain(color=hall)
 
     # main hall: low blocks to the west, the dining hall behind them, kitchen and loading dock to the south
-    K.add(box(0, 9.5, 14, 33.6), 4.7, strips(), {0: plain_hall, 1: plain_hall}, roof=flat(TRIM, 0.5, PAL['roofFlat'], 0.35, 0.05), color=hall, base=False)
-    arts = lambda K, s: brick_wall(K, s, color=hall)
-    K.add(box(0, 22.9, 0, 14), 5.4, strips(), {3: arts}, roof=roof(), color=hall, base=False, doors={0: [dict(x=15.5, w=1.8, h=2.4, color=ALU)]})
-    K.add([t(9.5, 14), t(22.9, 14), t(22.9, 9.6), t(41.65, 9.6), t(41.65, 35.4), t(25, 35.4), t(25, 33.6), t(9.5, 33.6)], 7.0, plain_hall, {6: strips(1.3, 1.9, 3.2, 5.2)}, roof=roof(), color=hall, base=False,
-          doors={6: [dict(x=1.9, w=2.0, h=2.5, canopy=TRIM, cd=1.2)]})
+    K.add(box(0, 9.5, 14, 33.6), 4.7, strips(), {0: plain_hall, 1: plain_hall, 2: plain_hall}, roof=flat(TRIM, 0.5, PAL['roofFlat'], 0.35, 0.05), color=hall, base=False)
+    K.add(box(0, 22.9, 0, 14), 5.4, lined(strips()), {3: arts_wall}, roof=roof(), color=hall, base=False, lining=False, doors={0: [dict(x=15.5, w=1.8, h=2.4, color=ALU)]})
+    K.add([t(9.5, 14), t(22.9, 14), t(22.9, 9.6), t(41.65, 9.6), t(41.65, 35.4), t(25, 35.4), t(25, 33.6), t(9.5, 33.6)], 7.0, plain_hall, roof=roof(), color=hall, base=False)
     K.add(box(22.9, 41.6, -4.2, 9.6), 5.8, strips(), {1: punched([1.0], 2.2, 3.4, 4.2, 0.9, 3, 5)}, roof=roof(), color=hall, base=False)
     K.add(box(22.85, 28.3, -10.5, -4.2), 3.7, ribbed(shade(IRON, 1.8), 1.1, hall), roof=flat(IRON, 0.35, shade(IRON, 1.5), 0.1), base=False)
     # the bow
@@ -1251,10 +1366,15 @@ def trim_hall(K, f):
     octo = ring(*c, R, 8, math.pi / 8 + math.radians(4.1))
     K.add(octo, 4.75, pub_bay, roof=crown())
     K.solids += [(low, 4.3), (porch, 3.9), (octo, 4.7)]
+    x0, x1, d = HALL_FRONT
+    K.solids.append((box(25 - x1, 25 - x0, 33.6, 33.6 + d), HALL_FLOOR + 4.1))
+    # the concrete walls of the arts entrance; its frame runs south from the block's north-west corner
+    K.solids += [(box(-o1, -o0, 14 - b, 14 - a), 0.95) for a, b, o0, o1 in ((-2.4, -0.15, 1.5, 1.75), (-2.4, -2.15, 0, 1.5), (3.7, 7.1, 1.5, 1.75), (6.85, 7.1, 0, 1.5))]
 
     def extra():
         W = kit.frame(*K.local([t(0, 14), t(0, 0)]))
-        arts_entrance(K, W)
+        arts_entrance(K, W, hall)
+        hall_entrance(K, kit.frame(*K.local([t(25, 33.6), t(9.5, 33.6)])))
         machines = [(35.4, 31.3, 1.1, 2.6, 7.0, 1.9), (35.6, 15.6, 1.1, 2.6, 7.0, 1.9), (25.0, 18.6, 1.0, 1.2, 7.0, 1.3), (12.9, 21.6, 0.5, 0.5, 7.0, 0.9), (12.6, 31.9, 0.6, 0.5, 7.0, 0.8),
                     (4.2, 28.4, 0.6, 0.9, 4.7, 1.0), (4.9, 24.0, 0.6, 0.8, 4.7, 1.2), (12.8, 9.4, 0.8, 0.6, 5.4, 1.0), (15, 7.5, 0.7, 0.7, 5.4, 1.3), (11.2, 4.0, 0.5, 0.8, 5.4, 1.1), (18.5, 3.6, 0.8, 0.9, 5.4, 1.3), (4.4, 3.8, 0.5, 0.8, 5.4, 1.1), (18.6, 9.2, 0.6, 0.6, 5.4, 0.9),
                     (36.2, 2.6, 0.7, 0.9, 5.8, 1.0), (29.5, 43.2, 1.7, 0.6, 6.1, 1.3), (34.0, 39.6, 0.8, 1.4, 6.1, 1.5), (28.8, 37.0, 0.4, 0.5, 6.1, 0.9), (30.0, 49.4, 0.4, 0.4, 5.5, 0.5)]
