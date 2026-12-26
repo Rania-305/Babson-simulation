@@ -1,0 +1,129 @@
+// Short grass tufts and scattered fallen leaves around the camera. Tufts live at fixed spots in
+// the world; only the tiles that hold them are recycled as the view moves. Each tuft shrinks to
+// nothing at its own distance, so density thins out gradually and nothing pops.
+import * as THREE from 'three';
+import { PALETTE } from '../config.js';
+import { mulberry32 } from '../map/geom.js';
+import { groundField, FIELD_GLSL, GRASS_GLSL } from './ground.js';
+
+const RADIUS = 46; // meters of grass around the camera
+const FULL = 13; // full density up to this distance
+const SPARSE = 0.24; // share of tufts that survives to the edge
+const TILE = 10;
+const SPACING = 0.36;
+const MAX_HEIGHT = 40; // no tufts for cameras flying higher than this
+
+function tuftGeometry() {
+  const rand = mulberry32(9), pos = [], tip = [], first = [];
+  for (let k = 0; k < 4; k++) {
+    const a = (k / 4) * Math.PI * 2 + rand(), r = 0.03 + rand() * 0.07, h = 0.17 + rand() * 0.17, w = 0.034;
+    const x = Math.cos(a) * r, z = Math.sin(a) * r, lean = 0.05 + rand() * 0.07;
+    pos.push(x - Math.sin(a) * w, 0, z + Math.cos(a) * w, x + Math.sin(a) * w, 0, z - Math.cos(a) * w, x + Math.cos(a) * lean, h, z + Math.sin(a) * lean);
+    tip.push(0, 0, 1);
+    first.push(...(k ? [0, 0, 0] : [1, 1, 1]));
+  }
+  return { pos, tip, first };
+}
+
+export function buildGrass(campus) {
+  const field = groundField(campus);
+  const group = new THREE.Group();
+  group.name = 'grass';
+
+  // one shared tile of tufts: iTuft = (x, z, rank, random), sorted by rank so far tiles draw a prefix
+  const rand = mulberry32(20261202), n = Math.floor(TILE / SPACING), count = n * n;
+  const spots = [];
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) spots.push([(i + rand()) * (TILE / n), (j + rand()) * (TILE / n), rand(), rand()]);
+  spots.sort((a, b) => a[2] - b[2]);
+  const inst = new THREE.InstancedBufferAttribute(new Float32Array(spots.flat()), 4);
+  const { pos, tip, first } = tuftGeometry();
+  const position = new THREE.Float32BufferAttribute(pos, 3), tips = new THREE.Float32BufferAttribute(tip, 1), firsts = new THREE.Float32BufferAttribute(first, 1);
+  const geoFor = (share) => {
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', position); g.setAttribute('aTip', tips); g.setAttribute('aFirst', firsts); g.setAttribute('iTuft', inst);
+    g.instanceCount = Math.ceil(count * share);
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(TILE / 2, 0.2, TILE / 2), TILE * 0.72 + 0.4);
+    return g;
+  };
+  const shares = [1, 0.8, 0.6, 0.42, 0.3], geos = shares.map(geoFor);
+
+  const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const uniforms = {
+    ...field.uniforms,
+    uLeaves: { value: [PALETTE.fallRed, PALETTE.fallOrange, PALETTE.fallGold].map((c) => new THREE.Color(c)) },
+    uSway: { value: still ? 0 : 0.035 },
+  };
+  const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, uniforms);
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', `#include <common>\nattribute float aTip; attribute float aFirst; attribute vec4 iTuft; uniform vec3 uLeaves[3]; uniform float uSway;
+        varying vec3 vTint; varying vec3 vGlow;\n${FIELD_GLSL}\n${GRASS_GLSL}`)
+      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
+      .replace('#include <begin_vertex>', `
+        vec3 root = (modelMatrix * vec4(iTuft.x, 0.0, iTuft.y, 1.0)).xyz;
+        vec2 map = vec2(root.x, -root.z);
+        vec4 land = gLand(map);
+        float r1 = gHash(floor(map * 10.0)), r2 = gHash(floor(map * 10.0) + 17.0);
+        float isLeaf = step(r1, 0.028);
+        float d = distance(root, cameraPosition);
+        float reach = iTuft.z < ${SPARSE} ? ${RADIUS.toFixed(1)} : mix(${RADIUS.toFixed(1)}, ${FULL.toFixed(1)}, (iTuft.z - ${SPARSE}) / ${(1 - SPARSE).toFixed(2)});
+        float size = (1.0 - smoothstep(reach * 0.72, reach, d)) * step(0.8, texture2D(uGMask, gUv(map)).r);
+        size *= mix(step(land.g * 0.6, r2), aFirst, isLeaf); // thin grass under the woods; a fallen leaf is a single blade
+        float a = iTuft.w * 6.2832, c = cos(a), sn = sin(a);
+        float wide = 1.0 + 1.3 * d / ${RADIUS.toFixed(1)}; // keeps far blades about a pixel wide
+        vec3 p = vec3(c * position.x + sn * position.z, position.y, c * position.z - sn * position.x);
+        p *= mix(vec3(wide, 0.62 + 0.62 * r2, wide), vec3(1.5 * wide, 0.55, 1.5 * wide), isLeaf);
+        p.xz += aTip * (1.0 - isLeaf) * uSway * vec2(sin(uGTime * 1.3 + root.x * 0.35 + root.z * 0.2), cos(uGTime * 1.1 + root.z * 0.4));
+        vec3 transformed = vec3(iTuft.x, 0.0, iTuft.y) + p * size;
+        vec3 blade = grassColor(map, land) * mix(0.86, 1.22 + 0.32 * r2, aTip);
+        vTint = mix(blade, uLeaves[int(r2 * 2.999)], isLeaf);
+        vGlow = lampLight(vTint, land.b);`);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTint; varying vec3 vGlow;')
+      .replace('#include <color_fragment>', 'diffuseColor.rgb = vTint;')
+      .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vGlow;');
+  };
+
+  // a square of tiles that wraps around the viewer
+  const N = Math.ceil((RADIUS * 2) / TILE) + 1;
+  const tiles = [];
+  for (let i = 0; i < N * N; i++) {
+    const t = new THREE.Mesh(geos[0], mat);
+    t.receiveShadow = true; t.visible = false; t.position.x = NaN;
+    tiles.push(t); group.add(t);
+  }
+
+  const eye = new THREE.Vector3(NaN);
+  const follow = (p) => {
+    if (eye.distanceToSquared(p) < 0.25) return;
+    eye.copy(p);
+    const i0 = Math.floor((p.x - RADIUS) / TILE), j0 = Math.floor((p.z - RADIUS) / TILE);
+    const mod = (v) => ((v % N) + N) % N;
+    for (let i = i0; i < i0 + N; i++) for (let j = j0; j < j0 + N; j++) {
+      const t = tiles[mod(i) * N + mod(j)];
+      const x = i * TILE, z = j * TILE;
+      // nearest point of the tile decides whether it shows and how many tufts it can need
+      const d = Math.hypot(Math.max(x - p.x, 0, p.x - x - TILE), p.y, Math.max(z - p.z, 0, p.z - z - TILE)) - 0.6;
+      t.visible = d < RADIUS && p.y < MAX_HEIGHT;
+      if (!t.visible) continue;
+      if (t.position.x !== x || t.position.z !== z) { t.position.set(x, 0, z); t.updateMatrixWorld(true); }
+      const need = SPARSE + ((RADIUS - d) / (RADIUS - FULL)) * (1 - SPARSE);
+      let k = 0;
+      while (k < shares.length - 1 && shares[k + 1] >= need) k++;
+      t.geometry = geos[k];
+    }
+  };
+
+  // Follow the real camera: with a third-person view, grass around the player alone would end in front of the lens.
+  let sawCamera = false;
+  const driver = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([], 3)), new THREE.MeshBasicMaterial());
+  driver.geometry.boundingSphere = new THREE.Sphere();
+  driver.frustumCulled = false; driver.name = 'grass-driver';
+  const camPos = new THREE.Vector3();
+  driver.onBeforeRender = (r, s, camera) => { sawCamera = true; follow(camPos.setFromMatrixPosition(camera.matrixWorld)); };
+  group.add(driver);
+
+  return { group, update(dt, focus) { if (!sawCamera && focus) follow(focus); } };
+}

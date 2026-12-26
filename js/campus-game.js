@@ -3,8 +3,9 @@ import * as THREE from 'three';
 import { SAVE } from './config.js';
 import { loadCampus } from './map/campus.js';
 import { buildWorld, createRenderer } from './world/world.js';
+import { DAY_MINUTES } from './world/sky.js';
 import { Player } from './game/player.js';
-import { ThirdPersonCamera } from './game/camera.js';
+import { ThirdPersonCamera, seeThrough } from './game/camera.js';
 import { Input } from './game/input.js';
 import { HUD } from './ui/hud.js';
 import { getSlot, setSlot, newCampusSave, storageAvailable } from './save.js';
@@ -12,16 +13,20 @@ import { getSlot, setSlot, newCampusSave, storageAvailable } from './save.js';
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
 const slot = Math.min(SAVE.slots - 1, Math.max(0, parseInt(params.get('slot') ?? '0', 10) || 0));
+// First view of a new game: past the student to the Globe and the Park Manor halls, in early-afternoon sun
+// (the clock always starts here, because saves don't store the time).
+const START_HOUR = 13;
+const OPENING = { bearing: 350, pitch: 0.06, dist: 13 };
 const status = (t) => { $('#loading-status').textContent = t; };
 
 async function main() {
   const save = getSlot('campus', slot) ?? newCampusSave();
   const campus = await loadCampus(status);
   const stage = $('#stage');
-  const { renderer, onResize } = createRenderer(stage);
-  const world = await buildWorld(campus, status);
+  const { renderer, onResize, render } = createRenderer(stage);
+  const world = await buildWorld(campus, status, { sky: { hour: START_HOUR, dayMinutes: DAY_MINUTES.game } });
 
-  const camera = new THREE.PerspectiveCamera(60, stage.clientWidth / stage.clientHeight, 0.3, 4000);
+  const camera = new THREE.PerspectiveCamera(50, stage.clientWidth / stage.clientHeight, 0.3, 4000);
   const input = new Input();
   const player = new Player(world.collision, campus.bounds);
   world.scene.add(player.model.root);
@@ -29,7 +34,9 @@ async function main() {
   player.place(p.x, p.y, p.heading);
   const cam = new ThirdPersonCamera(camera, renderer.domElement, world.collision);
   cam.snapBehind(player.yaw);
+  if (!save.player) cam.frame(OPENING);
   if (typeof save.cameraPitch === 'number') cam.pitch = save.cameraPitch;
+  for (const name of ['trees', 'lamps']) seeThrough(world.scene.getObjectByName(name), cam.reach);
 
   const hud = new HUD($('#hud'), campus, save);
   const focus = new THREE.Vector3();
@@ -84,7 +91,14 @@ async function main() {
     }
   });
 
+  // the map's own Close button only hides the map, so hand control back here
+  hud.bigMap.querySelector('[data-close]').addEventListener('click', () => { input.enabled = cam.enabled = true; });
+
   onResize((w, h) => { camera.aspect = w / h; camera.updateProjectionMatrix(); });
+
+  // Show the finished student from the first frame; on a very slow connection start with the stand-in.
+  status('Packing a backpack…');
+  await Promise.race([player.model.ready, new Promise((r) => setTimeout(r, 8000))]);
 
   // ---------- loop ----------
   const clock = new THREE.Clock();
@@ -98,14 +112,16 @@ async function main() {
       autosave -= dt;
       if (autosave <= 0) { autosave = SAVE.autosaveSeconds; persist(true); }
     }
+    world.sky.running = !paused;
     world.update(dt, focus, camera.position, 0); // no floating building labels in game; the minimap caption names the current place
     hud.update(dt, player, cam.yaw);
     input.endFrame();
-    renderer.render(world.scene, camera);
+    render(world.scene, camera);
     requestAnimationFrame(frame);
   }
   $('#loading').classList.add('done');
   frame();
+  setTimeout(() => clickHint.classList.add('hidden'), 7000); // it covers the student; the HUD card repeats it
   if (!save.player) persist(false); // create the slot right away
 
   // handy for debugging in the console

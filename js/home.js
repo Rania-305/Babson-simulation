@@ -3,26 +3,45 @@ import * as THREE from 'three';
 import { SAVE } from './config.js';
 import { loadCampus } from './map/campus.js';
 import { buildWorld, createRenderer } from './world/world.js';
+import { DAY_MINUTES, HOURS } from './world/sky.js';
 import { loadStore, deleteSlot, exportSaves, importSaves, formatAgo, formatPlayTime, storageAvailable } from './save.js';
 
 const $ = (s) => document.querySelector(s);
 
 // ---------- panels ----------
-const panels = ['main', 'campus', 'saves', 'credits'];
+const panels = ['main', 'modes', 'campus', 'saves', 'credits'];
+const panelEl = (name) => $(`#panel-${name}`);
+const currentPanel = () => panels.find((p) => !panelEl(p).classList.contains('hidden'));
+
 function show(name) {
-  for (const p of panels) $(`#panel-${p}`).classList.toggle('hidden', p !== name);
+  const from = currentPanel();
+  for (const p of panels) panelEl(p).classList.toggle('hidden', p !== name);
   if (name === 'campus') renderSlots();
-  const first = $(`#panel-${name}`).querySelector('button, a');
-  first?.focus({ preventScroll: true });
+  // going back returns focus to the control that opened the panel we just left
+  const opener = panelEl(name).querySelector(`[data-show="${from}"]:not([data-back])`)
+    ?? (name === 'main' ? $(`.home-nav [data-show="${from}"]`) : null);
+  (opener ?? panelEl(name).querySelector('button:not(:disabled), a'))?.focus({ preventScroll: true });
 }
 document.querySelectorAll('[data-show]').forEach((b) => b.addEventListener('click', () => show(b.dataset.show)));
+
+// Up / Down move through the open panel, Esc goes back
+document.addEventListener('keydown', (e) => {
+  const panel = panelEl(currentPanel());
+  if (e.key === 'Escape') { panel.querySelector('[data-back]')?.click(); return; }
+  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  if (!step) return;
+  const items = [...panel.querySelectorAll('button:not(:disabled), a')];
+  const at = items.indexOf(document.activeElement);
+  items[at < 0 ? 0 : (at + step + items.length) % items.length].focus();
+  e.preventDefault();
+});
 
 function renderSlots() {
   const list = $('#slot-list');
   list.innerHTML = '';
   if (!storageAvailable()) {
     const n = document.createElement('p');
-    n.className = 'notice';
+    n.className = 'slot-notice';
     n.textContent = 'Browser storage is blocked here (private window?). You can still play, but progress won’t be saved.';
     list.appendChild(n);
   }
@@ -36,21 +55,21 @@ function renderSlots() {
     const title = document.createElement('b');
     const meta = document.createElement('small');
     if (s) {
-      title.textContent = `Slot ${i + 1} · Lv ${s.stats?.level ?? 1}`;
-      meta.textContent = `${formatPlayTime(s.playSeconds || 0)} played · ${(s.discovered || []).length} places found · saved ${formatAgo(s.savedAt)}`;
+      title.textContent = `Slot ${i + 1}, level ${s.stats?.level ?? 1}`;
+      meta.textContent = `${formatPlayTime(s.playSeconds || 0)} played, ${(s.discovered || []).length} places found, saved ${formatAgo(s.savedAt)}`;
     } else {
       title.textContent = `Slot ${i + 1}`;
-      meta.textContent = 'Empty — start a new student';
+      meta.textContent = 'Empty';
     }
     main.append(title, meta);
     const play = document.createElement('a');
-    play.className = 'btn small';
+    play.className = 'text-btn strong';
     play.href = `campus.html?slot=${i}`;
     play.textContent = s ? 'Continue' : 'New game';
     row.append(main, play);
     if (s) {
       const del = document.createElement('button');
-      del.className = 'btn small ghost';
+      del.className = 'text-btn';
       del.textContent = 'Delete';
       del.setAttribute('aria-label', `Delete slot ${i + 1}`);
       del.addEventListener('click', () => {
@@ -63,6 +82,7 @@ function renderSlots() {
 }
 
 $('#btn-export').addEventListener('click', () => exportSaves());
+$('#btn-import').addEventListener('click', () => $('#file-import').click());
 $('#file-import').addEventListener('change', async (e) => {
   const f = e.target.files?.[0];
   if (!f) return;
@@ -76,13 +96,12 @@ $('#file-import').addEventListener('change', async (e) => {
   e.target.value = '';
 });
 
-// quick "Continue" on the main card if there is a recent save
+// note the most recent save next to Campus Simulation
 (function primeContinue() {
   const store = loadStore();
   const recent = store.slots.campus.map((s, i) => ({ s, i })).filter((x) => x.s).sort((a, b) => b.s.savedAt - a.s.savedAt)[0];
   if (recent) {
-    const sub = $('#campus-sub');
-    sub.textContent = `Continue slot ${recent.i + 1} · ${formatPlayTime(recent.s.playSeconds || 0)} played`;
+    $('#campus-sub').textContent = `Slot ${recent.i + 1}, ${formatPlayTime(recent.s.playSeconds || 0)} played`;
   }
 })();
 
@@ -90,8 +109,8 @@ $('#file-import').addEventListener('change', async (e) => {
 async function flyover() {
   const stage = $('#stage');
   const campus = await loadCampus();
-  const { renderer, onResize } = createRenderer(stage);
-  const world = await buildWorld(campus);
+  const { onResize, render } = createRenderer(stage);
+  const world = await buildWorld(campus, undefined, { sky: { hour: HOURS.dusk, dayMinutes: DAY_MINUTES.home } });
   const camera = new THREE.PerspectiveCamera(50, stage.clientWidth / stage.clientHeight, 1, 4000);
   const center = new THREE.Vector3(80, 0, -170);
   const focus = new THREE.Vector3();
@@ -101,12 +120,12 @@ async function flyover() {
   function frame() {
     const dt = Math.min(0.05, clock.getDelta());
     if (!reduced) t += dt * 0.025;
-    const r = 430;
-    camera.position.set(center.x + Math.sin(t) * r, 210, center.z + Math.cos(t) * r);
-    focus.set(center.x + Math.sin(t + 0.5) * 60, 0, center.z + Math.cos(t + 0.5) * 60);
+    const r = 330;
+    camera.position.set(center.x + Math.sin(t) * r, 90, center.z + Math.cos(t) * r);
+    focus.set(center.x + Math.sin(t + 0.5) * 60, 22, center.z + Math.cos(t + 0.5) * 60);
     camera.lookAt(focus);
     world.update(dt, focus, camera.position, 0);
-    renderer.render(world.scene, camera);
+    render(world.scene, camera);
     requestAnimationFrame(frame);
   }
   onResize((w, h) => { camera.aspect = w / h; camera.updateProjectionMatrix(); });

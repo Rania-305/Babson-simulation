@@ -63,7 +63,7 @@ The homepage and the game share one **time-of-day system**. The world is defined
 | **Dawn** | `#3b4a7a` → `#e8a98c` | low, peach `#ffc49a` | pink-grey, medium | fading out | quiet, fresh |
 | **Day** | `#5b9fd8` → `#cfe4ef` | high, warm white `#fff3dc` | light blue, thin | off | bright, clean |
 | **Golden hour** | `#5a6fb0` → `#f6b26b` | low, amber `#ffb35c`, long shadows | warm gold, medium | some windows on | warm, nostalgic |
-| **Dusk** | `#2b2a5e` → `#b0629a` | gone; rim light from sky | violet, thick | lamps on, most windows on | the "hero" look |
+| **Dusk** | `#161a49` → `#b0629a` | gone; rim light from sky | violet, thick | lamps on, most windows on | the "hero" look |
 | **Night** | `#14163a` → `#3d3270` | moonlight, cool `#9fb2ff` (dim) | indigo, thick | full: amber `#ffc46b` pools | cozy, starry |
 
 - **Stars:** single bright pixels with slow twinkle that fade in from dusk to night.

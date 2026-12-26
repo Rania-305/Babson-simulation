@@ -2,7 +2,19 @@
 <!-- Dev-only camera rig for screenshots. Examples:
      tests/shots.html?view=top            whole campus, straight down
      tests/shots.html?view=aerial&x=199&y=229&dist=220&pitch=45&yaw=200
-     tests/shots.html?view=map            the 2D map image the HUD uses -->
+     tests/shots.html?view=ground&x=199&y=180&eye=1.6&yaw=0&pitch=8&fov=50&hour=19.7
+     tests/shots.html?view=map            the 2D map image the HUD uses
+
+     All 3D views
+       x, y     map meters east / north: the point looked at (top, aerial) or the camera position (ground)
+       hour     fixed time of day, 0-24 (default 14). Keyframes: dawn 6.4, day 12, golden 17.6, dusk 19.2, night 22
+       height   internal render height in low-res pixels (default 540)
+       bloom=0  turn bloom off          labels   show building name labels
+     view=top     span   width covered, in meters (fog is off)
+     view=aerial  dist   meters from the point; pitch  degrees above the ground
+                  yaw    compass bearing the camera looks toward (0 = north, 90 = east); fov (default 50)
+     view=ground  eye    camera height in meters (default 1.6)
+                  yaw    compass bearing; pitch  degrees, positive looks up (default 0); fov (default 50) -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -43,13 +55,14 @@
       m.canvas.style.cssText = 'width:100%;height:100%;object-fit:contain';
       stage.appendChild(m.canvas);
     } else {
-      const { renderer, labelRenderer } = createRenderer(stage);
+      const { labelRenderer, render, onResize } = createRenderer(stage, { pixel: { height: num('height', 540), bloom: num('bloom', 1) !== 0 } });
       if (!q.has('labels')) labelRenderer.domElement.style.display = 'none';
-      const world = await buildWorld(campus);
+      const world = await buildWorld(campus, undefined, { sky: { hour: num('hour', 14), running: false } });
       const W = stage.clientWidth, H = stage.clientHeight;
       let camera;
       const cx = num('x', (campus.bounds.minX + campus.bounds.maxX) / 2);
       const cy = num('y', (campus.bounds.minY + campus.bounds.maxY) / 2);
+      const focus = new THREE.Vector3(cx, 0, -cy);
       if (view === 'top') {
         const span = num('span', Math.max(campus.bounds.maxX - campus.bounds.minX, (campus.bounds.maxY - campus.bounds.minY) * W / H));
         const hw = span / 2, hh = hw * H / W;
@@ -57,6 +70,14 @@
         camera.position.set(cx, 1000, -cy);
         camera.up.set(0, 0, -1);
         camera.lookAt(cx, 0, -cy);
+        world.sky.fogScale = 1000;
+      } else if (view === 'ground') {
+        camera = new THREE.PerspectiveCamera(num('fov', 50), W / H, 0.1, 5000);
+        const pitch = num('pitch', 0) * Math.PI / 180, yaw = num('yaw', 0) * Math.PI / 180;
+        camera.position.set(cx, num('eye', 1.6), -cy);
+        // a point 20 m ahead on the ground plane, like the player the game camera follows
+        focus.set(cx + Math.sin(yaw) * 20, 0, -(cy + Math.cos(yaw) * 20));
+        camera.lookAt(cx + Math.sin(yaw) * Math.cos(pitch), camera.position.y + Math.sin(pitch), -(cy + Math.cos(yaw) * Math.cos(pitch)));
       } else {
         camera = new THREE.PerspectiveCamera(num('fov', 50), W / H, 1, 5000);
         const dist = num('dist', 250), pitch = num('pitch', 40) * Math.PI / 180, yaw = num('yaw', 180) * Math.PI / 180;
@@ -65,10 +86,10 @@
         camera.position.set(cx - fx * dist * Math.cos(pitch), dist * Math.sin(pitch), -(cy - fy * dist * Math.cos(pitch)));
         camera.lookAt(cx, 0, -cy);
       }
-      const focus = new THREE.Vector3(cx, 0, -cy);
+      if (camera.isPerspectiveCamera) onResize((w, h) => { camera.aspect = w / h; camera.updateProjectionMatrix(); });
       const frame = () => {
         world.update(0.016, focus, camera.position, 400);
-        renderer.render(world.scene, camera);
+        render(world.scene, camera);
         labelRenderer.render(world.scene, camera);
         requestAnimationFrame(frame);
       };

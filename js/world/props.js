@@ -1,4 +1,4 @@
-// Landmark props (the Babson Globe), sky, lighting, and building name labels.
+// Landmark props (the Babson Globe) and building name labels. Sky and lights live in sky.js.
 import * as THREE from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { PALETTE } from '../config.js';
@@ -34,48 +34,6 @@ export function buildGlobe(pos, collision) {
   g.add(tilt);
   collision.addCircle(pos.x, pos.y, 2.9, 11);
   return { group: g, update: (dt) => { sphere.rotation.y += dt * 0.12; } };
-}
-
-export function buildSky(scene) {
-  scene.background = new THREE.Color(PALETTE.sky);
-  scene.fog = new THREE.Fog(PALETTE.fog, 300, 1700);
-  const skyGeo = new THREE.SphereGeometry(2600, 32, 16);
-  const skyMat = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: new THREE.Color(0x4f93cf) }, horizon: { value: new THREE.Color(PALETTE.fog) }, sunDir: { value: new THREE.Vector3() } },
-    vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position.z = gl_Position.w; }',
-    fragmentShader: 'uniform vec3 top; uniform vec3 horizon; uniform vec3 sunDir; varying vec3 vDir; void main(){ float h = max(vDir.y, 0.0); vec3 c = mix(horizon, top, pow(h, 0.55)); float s = max(dot(normalize(vDir), sunDir), 0.0); c += vec3(1.0,0.9,0.7) * pow(s, 64.0) * 0.6 + vec3(1.0,0.85,0.6) * pow(s, 6.0) * 0.12; gl_FragColor = vec4(c, 1.0); }',
-  });
-  const sky = new THREE.Mesh(skyGeo, skyMat);
-  sky.renderOrder = -1;
-  sky.frustumCulled = false;
-  scene.add(sky);
-
-  const hemi = new THREE.HemisphereLight(0xdcebff, 0x55603a, 1.0);
-  scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xfff0d6, 2.9);
-  // early-fall mid-afternoon sun from the south-west
-  const sunDir = new THREE.Vector3(-0.55, 0.62, 0.56).normalize();
-  skyMat.uniforms.sunDir.value.copy(sunDir);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  const S = 90;
-  Object.assign(sun.shadow.camera, { left: -S, right: S, top: S, bottom: -S, near: 1, far: 600 });
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.6;
-  scene.add(sun, sun.target);
-
-  return {
-    sky, sun,
-    follow(target) {
-      // keep the shadow frustum centered on what the camera is looking at
-      sky.position.copy(target).setY(0);
-      const snap = 4;
-      const tx = Math.round(target.x / snap) * snap, tz = Math.round(target.z / snap) * snap;
-      sun.target.position.set(tx, 0, tz);
-      sun.position.set(tx + sunDir.x * 300, sunDir.y * 300, tz + sunDir.z * 300);
-    },
-  };
 }
 
 export function buildLabels(labels) {

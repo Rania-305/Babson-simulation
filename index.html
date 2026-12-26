@@ -7,7 +7,7 @@
   <meta name="description" content="A 3D open-world simulator of Babson College's campus.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Pixel&family=Geist:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
   <script type="importmap">
     { "imports": {
@@ -16,63 +16,61 @@
     } }
   </script>
 </head>
-<body>
+<body class="home-page">
   <div id="stage"></div>
 
   <main class="home">
-    <div class="home-panel">
-      <h1 class="logo">Babson<span>Simulator</span></h1>
-      <p class="tagline">The whole campus, to scale. Roam it, hustle it, and maybe launch something.</p>
+    <nav class="home-nav" aria-label="Saves and credits">
+      <button class="text-btn" data-show="saves">Saves</button>
+      <button class="text-btn" data-show="credits">Credits</button>
+    </nav>
 
-      <!-- main menu -->
-      <section id="panel-main" class="menu">
-        <button class="mode-card" data-show="campus">
-          <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6"/></svg></span>
-          <span><h3>Campus Simulation</h3><p id="campus-sub">Explore Babson, meet people, level up</p></span>
-        </button>
-        <a class="mode-card soon" href="founder.html">
-          <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5c-1.5 1.3-2 5-2 5s3.7-.5 5-2c.7-.8.7-2.1-.1-2.9a2.2 2.2 0 0 0-2.9-.1z"/><path d="M12 15l-3-3a22 22 0 0 1 2-3.9A12.9 12.9 0 0 1 22 2c0 2.7-.8 7.5-6 11a22 22 0 0 1-4 2z"/><path d="M9 12H4s.6-3 2-4c1.6-1.1 5 0 5 0M12 15v5s3-.6 4-2c1.1-1.6 0-5 0-5"/></svg></span>
-          <span><h3>Founder Mode</h3><p>Pick an idea. Pitch, raise, graduate CEO.</p></span>
-          <span class="tag">Soon</span>
-        </a>
-        <div class="menu-row">
-          <button class="btn" disabled title="Arrives in Milestone 1">Character</button>
-          <button class="btn" data-show="saves">Saves</button>
-          <button class="btn" data-show="credits">Credits</button>
-        </div>
-        <p class="home-foot">Desktop browser · keyboard &amp; mouse · progress saves in this browser</p>
-      </section>
+    <div class="home-body">
+      <h1 class="home-title">Babson Simulator</h1>
 
-      <!-- campus slots -->
-      <section id="panel-campus" class="sheet hidden">
-        <h2>Campus Simulation</h2>
-        <p class="sub">Pick a save slot.</p>
-        <div id="slot-list"></div>
-        <button class="btn ghost sheet-back" data-show="main">← Back</button>
-      </section>
+      <div class="home-panels">
+        <section id="panel-main" class="home-panel menu-list" aria-label="Main menu">
+          <button class="menu-item" data-show="modes">Play</button>
+          <button class="menu-item" disabled>Customize character <small>Coming soon</small></button>
+          <button class="menu-item" disabled>Explore the world <small>Coming soon</small></button>
+        </section>
 
-      <!-- saves -->
-      <section id="panel-saves" class="sheet hidden">
-        <h2>Saves</h2>
-        <p class="sub">Progress lives in this browser. Export a backup before clearing browser data or switching computers.</p>
-        <div class="menu-row" style="margin-top:0">
-          <button class="btn" id="btn-export" style="background:var(--green);box-shadow:none">Export saves</button>
-          <label class="btn ghost" style="background:transparent">Import saves<input id="file-import" type="file" accept="application/json,.json" hidden></label>
-        </div>
-        <p class="sub" id="import-msg" role="status" style="margin-top:10px"></p>
-        <button class="btn ghost sheet-back" data-show="main">← Back</button>
-      </section>
+        <section id="panel-modes" class="home-panel menu-list hidden" aria-label="Choose a mode">
+          <button class="menu-item" data-show="campus">Campus Simulation <small id="campus-sub"></small></button>
+          <a class="menu-item soon" href="founder.html">Founder Mode <small>Coming soon</small></a>
+          <button class="menu-item" disabled>Babson Romance <small>Coming soon</small></button>
+          <button class="menu-item back" data-show="main" data-back>Back</button>
+        </section>
 
-      <!-- credits -->
-      <section id="panel-credits" class="sheet credits hidden">
-        <h2>Credits</h2>
-        <p>Built for Babson students. Fan-made; not an official Babson College product.</p>
-        <p>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, available under the ODbL.</p>
-        <p>Building names and numbers follow the Babson College campus map.</p>
-        <p>3D engine: <a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> (MIT).</p>
-        <button class="btn ghost sheet-back" data-show="main">← Back</button>
-      </section>
+        <section id="panel-campus" class="home-panel hidden" aria-labelledby="campus-title">
+          <h2 id="campus-title">Campus Simulation</h2>
+          <div id="slot-list"></div>
+          <button class="text-btn back" data-show="modes" data-back>Back</button>
+        </section>
+
+        <section id="panel-saves" class="home-panel hidden" aria-labelledby="saves-title">
+          <h2 id="saves-title">Saves</h2>
+          <p>Your progress is stored in this browser. Export a backup before you clear browser data or switch computers.</p>
+          <div class="home-actions">
+            <button class="text-btn strong" id="btn-export">Export saves</button>
+            <button class="text-btn strong" id="btn-import">Import saves</button>
+            <input id="file-import" type="file" accept="application/json,.json" hidden>
+          </div>
+          <p id="import-msg" role="status"></p>
+          <button class="text-btn back" data-show="main" data-back>Back</button>
+        </section>
+
+        <section id="panel-credits" class="home-panel hidden" aria-labelledby="credits-title">
+          <h2 id="credits-title">Credits</h2>
+          <p>Built for Babson students. Fan-made; not an official Babson College product.</p>
+          <p>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, available under the ODbL. Building names and numbers follow the Babson College campus map.</p>
+          <p>3D engine: <a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> (MIT).</p>
+          <button class="text-btn back" data-show="main" data-back>Back</button>
+        </section>
+      </div>
     </div>
+
+    <a class="home-osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
   </main>
 
   <script type="module" src="js/home.js"></script>

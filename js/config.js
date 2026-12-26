@@ -73,5 +73,17 @@ export const PALETTE = {
   shingle: 0x6b6e72,
   cupola: 0x4f6b5e,
   babsonGreen: 0x006a4d,
+  // DESIGN.md §8 tokens for the Blender art pass
+  babsonGreenLt: 0x2f8f6b,
+  gold: 0xf2c14e,
+  slate: 0x565b63,
+  grassField: 0x5e7a3f,
+  paver: 0x9c5a46,
+  aluminum: 0xc9ced3,
+  lampGlow: 0xffc46b,
+  fallRed: 0xb8432f,
+  fallOrange: 0xd9822b,
+  fallGold: 0xe0b040,
+  pine: 0x2f5a3a,
   foliage: [0x4a7330, 0x557f35, 0x60893a, 0x41672b, 0x6e8d38, 0xc29a3a, 0xc9732e, 0xa9432e],
 };

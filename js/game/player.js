@@ -1,6 +1,105 @@
-// The player: a low-poly student model plus movement physics.
+// The player: a rigged student (assets/characters/student.glb, made by build_student.py) plus movement physics.
+// A simple block figure stands in until the file has loaded, and stays if it can't be.
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PALETTE, PLAYER } from '../config.js';
+
+const { clamp, lerp, smoothstep } = THREE.MathUtils;
+let studentFile; // one download shared by every student
+
+function loadStudent() {
+  studentFile ??= new GLTFLoader().loadAsync(new URL('../../assets/characters/student.glb', import.meta.url).href);
+  return studentFile;
+}
+
+// Clothing, hair and backpack are separate meshes in the file. They are painted (slot color x baked grey)
+// and joined here, so a dressed student costs one draw call. To change an outfit, leave parts out or swap them first.
+function dressStudent(gltf, colors) {
+  const rig = cloneRig(gltf.scene);
+  const parts = [];
+  rig.traverse((o) => { if (o.isSkinnedMesh) parts.push(o); });
+  const { skeleton, bindMatrix, parent } = parts[0];
+  const paint = new THREE.Color();
+  const geometry = mergeGeometries(parts.map((part) => {
+    const g = part.geometry.clone(), shade = g.attributes.color, rgb = new Float32Array(shade.count * 3);
+    paint.set(colors[part.material.name] ?? PALETTE.white);
+    for (let i = 0; i < shade.count; i++) {
+      const k = shade.getX(i);
+      rgb.set([paint.r * k, paint.g * k, paint.b * k], i * 3);
+    }
+    return g.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
+  }));
+  const mesh = new THREE.SkinnedMesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  mesh.name = 'student';
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.frustumCulled = false; // the rest pose bounds don't follow the animation
+  (parent.isBone ? rig : parent).add(mesh);
+  mesh.bind(skeleton, bindMatrix);
+  for (const part of parts) part.removeFromParent();
+  return rig;
+}
+
+// Plays idle, walk, sprint and jump. Clips are posed by hand each frame: the stride follows the distance
+// covered, so planted feet stay put, and the jump follows the vertical speed, so it always fits the arc.
+class StudentAnimator {
+  constructor(rig, clips) {
+    this.mixer = new THREE.AnimationMixer(rig);
+    this.actions = {};
+    for (const clip of clips) {
+      const a = this.mixer.clipAction(clip);
+      a.play();
+      a.paused = true; // times are set directly in update()
+      this.actions[clip.name] = a;
+    }
+    this.eyes = rig.getObjectByName('eyes');
+    this.phase = 0; this.idleTime = 0;
+    this.moving = 0; this.run = 0; // smoothed blend amounts
+    this.air = 0; this.jumpTime = 0; this.wasGrounded = true;
+    this.blink = 2;
+  }
+
+  update(dt, speed, grounded, velY) {
+    const { idle, walk, sprint, jump } = this.actions;
+    const ease = (rate) => 1 - Math.exp(-rate * dt);
+    this.moving += (smoothstep(speed, 0.15, 1.6) - this.moving) * ease(16);
+    this.run += (clamp((speed - PLAYER.walkSpeed) / (PLAYER.sprintSpeed - PLAYER.walkSpeed), 0, 1) - this.run) * ease(12);
+
+    // walk and sprint share one phase (left foot lands at 0); a cycle covers speed x duration meters
+    const stride = lerp(PLAYER.walkSpeed * walk.getClip().duration, PLAYER.sprintSpeed * sprint.getClip().duration, this.run);
+    this.phase = (this.phase + (speed * dt) / stride) % 1;
+    this.idleTime = (this.idleTime + dt) % idle.getClip().duration;
+
+    const airtime = (2 * PLAYER.jumpVelocity) / PLAYER.gravity;
+    if (!grounded) {
+      this.jumpTime = clamp((PLAYER.jumpVelocity - velY) / PLAYER.gravity, 0, airtime);
+      this.air = Math.min(1, this.air + dt / 0.06);
+    } else {
+      if (!this.wasGrounded) this.jumpTime = airtime;
+      this.jumpTime = Math.min(jump.getClip().duration, this.jumpTime + dt);
+      // standing still plays the whole landing; on the move the stride takes over at once
+      const fade = this.moving > 0.4 ? 0.14 : this.jumpTime > airtime + 0.16 ? 0.2 : Infinity;
+      this.air = Math.max(0, this.air - dt / fade);
+    }
+    this.wasGrounded = grounded;
+
+    idle.time = this.idleTime;
+    walk.time = this.phase * walk.getClip().duration;
+    sprint.time = this.phase * sprint.getClip().duration;
+    jump.time = this.jumpTime;
+    const ground = 1 - this.air;
+    jump.setEffectiveWeight(this.air);
+    idle.setEffectiveWeight(ground * (1 - this.moving));
+    walk.setEffectiveWeight(ground * this.moving * (1 - this.run));
+    sprint.setEffectiveWeight(ground * this.moving * this.run);
+    this.mixer.update(0);
+
+    this.blink -= dt;
+    if (this.blink < -0.12) this.blink = 3 + Math.random() * 3;
+    if (this.eyes) this.eyes.scale.y = this.blink < 0 ? 0.12 : 1;
+  }
+}
 
 function box(w, h, d, color, y = 0) {
   const g = new THREE.BoxGeometry(w, h, d);
@@ -19,6 +118,8 @@ function limb(w, h, d, color, pivotY, extra) {
   return pivot;
 }
 
+// Returns the stand-in figure at once. `ready` resolves to true when the rigged student has replaced it
+// (`animator` is then set), or to false if the file could not be used.
 export function createStudentModel({ hoodie = PALETTE.babsonGreen, pants = 0x2f3b52, skin = 0xd9a57e, hair = 0x3b2a1e } = {}) {
   const root = new THREE.Group();
   const body = new THREE.Group();
@@ -44,7 +145,19 @@ export function createStudentModel({ hoodie = PALETTE.babsonGreen, pants = 0x2f3
   const strapC = 0x8a6c3e;
   for (const x of [-0.16, 0.16]) { const s = box(0.05, 0.5, 0.33, strapC, 1.24); s.position.x = x; s.position.z = -0.02; body.add(s); }
   body.add(legL, legR, torso, pocket, armL, armR, neck, head, hairCap, eyes, hood, pack);
-  return { root, body, legL, legR, armL, armR };
+  const model = { root, body, legL, legR, armL, armR, animator: null };
+  model.ready = loadStudent().then((gltf) => {
+    const rig = dressStudent(gltf, { hoodie, trousers: pants, skin, hair, shoes: 0xf2f2f2, pack: 0xc7a46b, strap: 0x8a6c3e, eyes: 0x1d1d1d });
+    model.animator = new StudentAnimator(rig, gltf.animations);
+    model.animator.update(0, 0, true, 0);
+    root.remove(body);
+    root.add(rig);
+    return true;
+  }).catch((e) => {
+    console.warn('student.glb not loaded, keeping the simple student.', e);
+    return false;
+  });
+  return model;
 }
 
 export class Player {
@@ -59,6 +172,7 @@ export class Player {
     this.coyote = 0;
     this.phase = 0;
     this.speed = 0;
+    this.moved = 0;
     this.sprinting = false;
   }
 
@@ -118,6 +232,7 @@ export class Player {
     // feed collision response back into velocity (sliding along walls)
     const nx = x, nz = -y;
     if (dt > 0) { this.vel.x = (nx - this.pos.x) / dt * 0.5 + this.vel.x * 0.5; this.vel.z = (nz - this.pos.z) / dt * 0.5 + this.vel.z * 0.5; }
+    this.moved = dt > 0 ? Math.hypot(nx - this.pos.x, nz - this.pos.z) / dt : 0; // real ground speed: 0 when blocked by a wall
     this.pos.x = nx; this.pos.z = nz;
     this.speed = Math.hypot(this.vel.x, this.vel.z);
     this.syncModel(dt);
@@ -127,6 +242,7 @@ export class Player {
     const m = this.model;
     m.root.position.copy(this.pos);
     m.root.rotation.y = this.yaw;
+    if (m.animator) { m.animator.update(dt, this.moved, this.grounded, this.vel.y); return; }
     const s = this.speed;
     this.phase += dt * (s > 0.2 ? 2.2 + s * 0.95 : 0);
     const amp = Math.min(1, s / PLAYER.sprintSpeed) * (this.sprinting ? 1.1 : 0.85);
