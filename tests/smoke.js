@@ -6,7 +6,7 @@ import { buildWorld } from '../js/world/world.js';
 import { Player } from '../js/game/player.js';
 import { CollisionWorld } from '../js/game/collision.js';
 import { ThirdPersonCamera } from '../js/game/camera.js';
-import { pointInPolygon } from '../js/map/geom.js';
+import { pointInPolygon, segmentIntersectT } from '../js/map/geom.js';
 import { SAVE } from '../js/config.js';
 import { loadStore, setSlot, getSlot, deleteSlot, newCampusSave } from '../js/save.js';
 
@@ -101,7 +101,20 @@ async function run() {
   log(!insideAny(campus, campus.spawn.x, campus.spawn.y), 'spawn point is not inside a building');
 
   const world = await buildWorld(campus);
+  const flags = world.scene.getObjectByName("globe-park-flags")?.children[0];
+  log(flags?.count > 24, `Globe and walkway flagpoles: ${flags?.count}`);
+  {
+    const { posts } = world.scene.getObjectByName("globe-park-flags").userData, streets = campus.roads.filter((r) => r.kind === "road");
+    const across = posts.filter((p) => streets.some((r) => r.pts.some((b, i) => i && segmentIntersectT(campus.globe.x, campus.globe.y, p.x, p.y, r.pts[i - 1].x, r.pts[i - 1].y, b.x, b.y) !== null)));
+    log(across.length === 0, `flags stay in Globe Park, none across a street (${across.length} are)`);
+    const flown = new Set(posts.map((p) => p.id));
+    log(posts[0].id === "usa" && Math.hypot(posts[0].x - 193.2, posts[0].y - 229.3) < 0.1, "USA flag flies at the front of Globe Park");
+    log(["guyana", "india", "pakistan"].every((id) => flown.has(id)) && !flown.has("israel"), `${flown.size} different flags fly: ${[...flown].join(", ")}`);
+  }
   log(world.treeCount > 3000, `trees planted: ${world.treeCount}`);
+  const placed = world.furnitureCount;
+  log(placed.benches > 30 && placed.bins > 10 && placed.racks > 10 && placed.signs >= 45, `furniture: ${Object.entries(placed).map(([k, n]) => `${n} ${k}`).join(', ')}`);
+  log(campus.roads.filter((r) => r.highway === 'steps').length > 14, `stairways: ${campus.roads.filter((r) => r.highway === 'steps').length} (14 on the map, the rest where walks are too steep)`);
   log((performance.now() - t0) < 20000, `load + build time ${(performance.now() - t0).toFixed(0)} ms`);
 
   const { collision } = world, { terrain } = campus;

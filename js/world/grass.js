@@ -25,8 +25,22 @@ function tuftGeometry() {
   return { pos, tip, first };
 }
 
-export function buildGrass(campus) {
+// The hill at the chapel (sites.js) lies on top of the terrain and has its own grass: no tufts under it.
+function clearFill(campus, collision, field) {
+  const chapel = campus.buildings.find((b) => b.num === '27');
+  if (!chapel) return;
+  const tex = field.uniforms.uGMask.value, { data, width: w, height: h } = tex.image, r = field.uniforms.uGRect.value, { x: cx, y: cy } = chapel.centroid, R = 32;
+  const i0 = Math.floor(((cx - R - r.x) * w) / r.z), j0 = Math.floor(((cy - R - r.y) * h) / r.w), n = Math.ceil((2 * R * w) / r.z);
+  for (let j = j0; j < j0 + n; j++) for (let i = i0; i < i0 + n; i++) {
+    const x = r.x + ((i + 0.5) * r.z) / w, y = r.y + ((j + 0.5) * r.w) / h;
+    if (data[j * w + i] > 200 && collision.groundAt(x, y) - campus.terrain.heightAt(x, y) > 0.15) data[j * w + i] = 0;
+  }
+  tex.needsUpdate = true;
+}
+
+export function buildGrass(campus, collision) {
   const field = groundField(campus);
+  if (collision) clearFill(campus, collision, field);
   const group = new THREE.Group();
   group.name = 'grass';
 

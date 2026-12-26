@@ -8,7 +8,13 @@ import { buildHouses } from './houses.js';
 import { buildGround, groundField } from './ground.js';
 import { buildTrees } from './trees.js';
 import { buildGrass } from './grass.js';
+import { buildFurniture } from './furniture.js';
+import { buildFlags } from './flags.js';
 import { buildLamps } from './lamps.js';
+import { buildVehicles } from './vehicles.js';
+import { buildWalls } from './walls.js';
+import { buildSites } from './sites.js';
+import { layTerraces } from './seating.js';
 import { buildGlobe, buildLabels } from './props.js';
 import { buildSky } from './sky.js';
 import { PixelPipeline } from './pixel.js';
@@ -96,11 +102,19 @@ export async function buildWorld(campus, onProgress = () => {}, { sky: skyOption
   for (const [id, top] of houses.tops) tops.set(id, top);
   for (const b of campus.buildings) collision.addPolygon(b.pts, tops.get(b.id) ?? b.height, b.base);
 
+  // before the trees and furniture, which keep clear of them
+  const vehicles = add(buildVehicles(campus, collision));
+  const walls = add(buildWalls(campus, collision));
+  const sites = add(buildSites(campus, collision));
+  layTerraces(campus); // marks the paved terraces, so no tree stands in one
+
   onProgress('Planting trees…'); await nextFrame();
   const trees = add(await buildTrees(campus, collision));
 
   if (campus.globe) add(await buildGlobeModel(campus.globe, collision).catch(() => buildGlobe(campus.globe, collision)));
+  if (campus.globe) add(buildFlags(campus, collision));
   add(buildLamps(campus, collision)); // after the trees, so posts avoid the trunks
+  const furniture = add(buildFurniture(campus, collision)); // and after the lamps
   add(buildGrass(campus, collision));
 
   const labels = buildLabels(campus.labels, campus.terrain.heightAt);
@@ -108,7 +122,7 @@ export async function buildWorld(campus, onProgress = () => {}, { sky: skyOption
 
   onProgress('Almost there…'); await nextFrame();
   return {
-    scene, collision, sky, labels, treeCount: trees.count, add,
+    scene, collision, sky, labels, treeCount: trees.count, furnitureCount: furniture.count, vehicleCount: vehicles.count, wallCount: walls.count, siteCount: sites.count, add,
     update(dt, focus, cameraPos, labelDist) {
       sky.update(dt, focus, cameraPos); // first, so the parts read this frame's daylight
       for (const p of parts) p.update(dt, focus);

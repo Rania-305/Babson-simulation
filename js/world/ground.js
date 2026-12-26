@@ -5,12 +5,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PALETTE } from '../config.js';
-import { bbox, pointInPolygon, polygonArea, segmentIntersectT } from '../map/geom.js';
+import { bbox, distToSegment, pointInPolygon, segmentIntersectT } from '../map/geom.js';
 import { TERRAIN_GLSL } from '../map/terrain.js';
 import { Surface, edged } from './drape.js';
 import { KERB_WIDTH, ROAD_LIFT, centerLine, halfDisc, isGlobePlaza, isPlaza, pavement, smoothLine, walkLine } from './pavement.js';
 import { stripeTexture } from './textures.js';
 import { daylight } from './daylight.js';
+import { reflectPond } from './pond.js';
 
 export { isPlaza, smoothLine, walkLine } from './pavement.js';
 
@@ -20,7 +21,7 @@ export { isPlaza, smoothLine, walkLine } from './pavement.js';
 // steep sides in front of the tops.
 const LAYER = {
   water: { y: 0.008, order: 1 }, track: { y: 0.009, order: 2 }, pitch: { y: 0.01, order: 3 }, line: { y: 0.013, order: 4 },
-  parking: { y: 0.016, order: 5 }, path: { y: 0.021, order: 6 }, road: { y: ROAD_LIFT, order: 7 }, mark: { y: 0.029, order: 8 },
+  parking: { y: 0.016, order: 5 }, path: { y: 0.021, order: 6 }, road: { y: ROAD_LIFT, order: 7 }, mark: { y: 0.029, order: 8 }, symbol: { y: 0.033, order: 8.5 },
   walk: { order: 9 }, plaza: { order: 10 }, steps: { order: 11 }, kerb: { order: 12 },
 };
 const GLOBE_PLAZA = 11.5; // radius kept free of grass around the Globe if the map has no plaza there
@@ -191,6 +192,9 @@ const GLSL_PAVER = `vec2 pv = map / vec2(0.6, 0.3); pv.x += 0.5 * mod(floor(pv.y
   diffuseColor.rgb *= 0.92 + 0.14 * gNoise(map / 3.0) + fine * (0.22 * (gHash(floor(pv)) - 0.5) - 0.24 * joint);`;
 // thin painted lines melt into the surface before they get narrower than a pixel
 const glslFade = (hex, near, far) => `diffuseColor.rgb = mix(diffuseColor.rgb, ${v3(hex)}, 0.2 + 0.8 * smoothstep(${near.toFixed(1)}, ${far.toFixed(1)}, length(vViewPosition)));`;
+// The same for street and stall paint, by the size of a pixel on the ground, which also grows at shallow viewing angles
+const glslPaint = (hex, width) => `vec2 mx = dFdx(map), my = dFdy(map);
+  diffuseColor.rgb = mix(diffuseColor.rgb, ${v3(hex)}, 0.08 + 0.92 * smoothstep(${(width * 0.8).toFixed(3)}, ${(width * 4.5).toFixed(3)}, sqrt(abs(mx.x * my.y - mx.y * my.x))));`;
 const GLSL_PITCH = '';
 // Slow color shimmer; the sky is picked up through the fog color, which follows the time of day.
 const GLSL_WATER = `float wt = uGTime * 0.35;
@@ -219,8 +223,18 @@ export function buildGround(campus) {
   const areas = {}, outlines = flat(LAYER.line);
   for (const a of campus.areas) {
     if (!/^(pitch|track|parking|water)$/.test(a.kind)) continue;
+    if (a.kind === 'water') {
+      const { level, lift } = waterLift(campus.terrain, a.pts);
+      const pond = new Surface(drape, { level: true, lift });
+      pond.shape(a.pts);
+      const mat = groundMaterial(field, GLSL_WATER, LAYER.water, { color: PALETTE.water });
+      const meshes = pond.meshes(mat, 'water');
+      if (meshes.length) group.add(...meshes);
+      // The small swimming pools keep the sky shimmer, as does the brook.
+      if (a.area > 1200 && level !== undefined) reflectPond(meshes, mat, level);
+      continue;
+    }
     const s = areas[a.sport === 'tennis' ? 'tennis' : a.kind] ??= flat(LAYER[a.kind]);
-    if (a.kind === 'water') { s.level = true; s.lift = waterLift(campus.terrain, a.pts); }
     s.shape(a.pts);
     if (a.kind === 'pitch' && a.area > 600) outlines.ribbon(edged([...a.pts, a.pts[0]]), 0.16, 0.16);
   }
@@ -248,17 +262,23 @@ export function buildGround(campus) {
   show(paved.plazas, groundMaterial(field, GLSL_PAVER, LAYER.plaza, { color: PALETTE.paver }), 'plazas');
   show(paved.treads, groundMaterial(field, GLSL_STEPS, LAYER.steps, { color: PALETTE.concrete }), 'steps', { walk: true });
   show(paved.kerbs, groundMaterial(field, GLSL_KERB, LAYER.kerb, { color: PALETTE.kerb }), 'kerbs');
-  if (paved.rails.length) {
-    const m = new THREE.Mesh(mergeGeometries(paved.rails), new THREE.MeshLambertMaterial({ color: PALETTE.shutter }));
+  show(paved.bricks, groundMaterial(field, GLSL_PAVER, LAYER.steps, { color: PALETTE.paver }), 'landings');
+  // brushed steel at the quad and the Globe (Building-refs/photos/53/06, 16/11), black iron elsewhere (25/06, 51/03)
+  for (const [rails, color] of [[paved.rails, PALETTE.shutter], [paved.steel, 0xc9c8c2]]) {
+    if (!rails.length) continue;
+    const m = new THREE.Mesh(mergeGeometries(rails), new THREE.MeshLambertMaterial({ color }));
     m.castShadow = m.receiveShadow = true; m.name = 'handrails';
     group.add(m);
   }
 
-  const { yellow, white, stalls } = buildMarkings(campus, lines, () => flat(LAYER.mark));
+  const { yellow, white, stalls, whiteStalls, blue, symbols } = buildMarkings(campus, lines, (layer = LAYER.mark) => flat(layer));
   show(outlines, groundMaterial(field, glslFade(PALETTE.pitch, 120, 320), LAYER.line, { color: PALETTE.trim }), 'pitch-lines');
-  show(yellow, groundMaterial(field, '', LAYER.mark, { color: PALETTE.gold }), 'centre-lines');
-  show(white, groundMaterial(field, '', LAYER.mark, { color: PALETTE.trim }), 'white-lines');
-  show(stalls, groundMaterial(field, glslFade(PALETTE.parking, 35, 110), LAYER.mark, { color: PALETTE.trim }), 'stalls');
+  show(yellow, groundMaterial(field, glslPaint(PALETTE.asphalt, 0.16), LAYER.mark, { color: PAINT.yellow }), 'centre-lines');
+  show(white, groundMaterial(field, glslPaint(PALETTE.asphalt, 0.48), LAYER.mark, { color: PALETTE.trim }), 'white-lines');
+  show(stalls, groundMaterial(field, glslPaint(PALETTE.parking, 0.14), LAYER.mark, { color: PAINT.yellow }), 'stalls');
+  show(whiteStalls, groundMaterial(field, glslPaint(PALETTE.parking, 0.14), LAYER.mark, { color: PALETTE.trim }), 'white-stalls');
+  show(blue, groundMaterial(field, glslPaint(PALETTE.parking, 1.7), LAYER.mark, { color: PAINT.blue }), 'accessible-stalls');
+  show(symbols, groundMaterial(field, glslPaint(PAINT.blue, 0.15), LAYER.symbol, { color: PALETTE.trim }), 'accessible-signs');
 
   const brook = flat(LAYER.water);
   for (const s of campus.streams) brook.ribbon(edged(smoothLine(s.pts, 6)), s.width / 2, s.width / 2);
@@ -272,19 +292,79 @@ export function buildGround(campus) {
 function waterLift(terrain, pts) {
   const b = bbox(pts), inside = [], d = Math.max(0.5, (b.maxX - b.minX) / 40);
   for (let x = b.minX + d / 2; x < b.maxX; x += d) for (let y = b.minY + d / 2; y < b.maxY; y += d) if (pointInPolygon(x, y, pts)) inside.push(terrain.heightAt(x, y));
-  if (!inside.length) return () => LAYER.water.y;
+  if (!inside.length) return { lift: () => LAYER.water.y };
   inside.sort((p, q) => p - q);
   const level = inside[inside.length >> 1];
-  return (x, y) => Math.min(0.15, Math.max(LAYER.water.y, level - terrain.heightAt(x, y)));
+  return { level, lift: (x, y) => Math.min(0.15, Math.max(LAYER.water.y, level - terrain.heightAt(x, y))) };
 }
 
-// Dashed centre lines, zebra crossings where walkways cross streets, and parking stalls.
+// ---- parking stalls and painted lines ----
+
+const STALL_DEPTH = 5.2, BLUE_PAD = 3.9; // meters from the head of a stall: its mouth, and the middle of a blue pad
+// Paint seen in the aerials (Building-refs/photos/aerial): yellow nearly everywhere, white in these lots (10, 16, 18)
+const WHITE_LOTS = /^(Knight|Lunder|Nichols|Executive)/;
+const PAINT = { yellow: 0xd8a83c, blue: 0x2c62ad };
+// Streets without a centre line in aerials 11, 14, 18 and 19; the ones off campus keep the dashed rule
+const UNLINED = /^(Park Manor Way|Nichols Road|Sullivan Road|Babson Way)$/;
+// Stalls with a blue pad and hatched-out stalls, read by eye from aerials 08, 10, 13, 14, 16, 17, 18 and 19 (map meters)
+const BLUE_STALLS = [[323, 25.5], [323.2, 22], [323.6, 18], [324, 13.8], [325.3, -8.5], [325.5, -13.5], [234, 131], [236.5, 125.2], [266.7, 124.8], [270.3, 125.7], [277.6, 129.1],
+  [441.4, 254.7], [437.6, 247.9], [-200.5, 249.1], [-196.7, 243.4], [12.9, 491.6], [12.9, 489], [12.9, 486.6], [39.7, 494.3], [39.7, 489.7], [108.4, -71.5], [104, -75], [100.2, -79.3], [-160.5, 424.6]];
+const HATCHED_STALLS = [[321, 23.8], [321.2, 19.9], [321.5, 15.9], [321.7, 11.6], [323.3, -10.8], [323.9, -17.9], [231.8, 130.5], [233.5, 127.1], [268, 125.8], [274.4, 128.8],
+  [437.1, 251.4], [-199.6, 246.4], [10.9, 494.3], [42, 491.9], [115.5, -64.5], [110.7, -69.8], [106, -73.3], [102, -76.9], [98.3, -82.1],
+  [377, 372], [364.3, 351.6], [348.3, 326.4], [346.3, 322.7], [341.7, 318], [333.7, 303], [320.6, 283], [-165.4, 422.8], [-160.8, 422.8], [-174.1, 486.8]];
+const UNPAINTED = [335, 88]; // Trim's loading yard has no lines (aerial 02)
+const STALLS = new WeakMap();
+
+// Every surveyed stall: { row, side, i, n, x, y, ux, uy, wx, wy, kind, open, deck, white }.
+// (x, y) is the middle of its head, (ux, uy) points from there to the mouth, (wx, wy) is one stall along the row.
+// kind is 'car', 'blue' or 'hatch'; deck is the building it lies on top of; open is false where the map has
+// something else (lawn, a walk, a road, a wall), so neither paint nor cars belong there.
+export function parkingStalls(campus) {
+  let out = STALLS.get(campus);
+  if (out) return out;
+  STALLS.set(campus, out = []);
+  const field = groundField(campus);
+  const allWays = campus.roads.map((r) => ({ r, bb: bbox(r.pts) })), allHouses = campus.buildings.map((b) => ({ b, bb: bbox(b.pts) }));
+  const inside = (bb, x, y, m) => x > bb.minX - m && x < bb.maxX + m && y > bb.minY - m && y < bb.maxY + m;
+  for (const row of campus.survey?.parkingRows ?? []) {
+    const n = row.stallsPerSide, wx = (row.x2 - row.x1) / n, wy = (row.y2 - row.y1) / n, a = (row.stallAngleDeg * Math.PI) / 180;
+    const reach = ({ bb }) => bb.minX < Math.max(row.x1, row.x2) + 12 && bb.maxX > Math.min(row.x1, row.x2) - 12 && bb.minY < Math.max(row.y1, row.y2) + 12 && bb.maxY > Math.min(row.y1, row.y2) - 12;
+    const ways = allWays.filter(reach), houses = allHouses.filter(reach); // only what is near this row
+    for (let side = 0; side < row.sides; side++) for (let i = 0; i < n; i++) {
+      const ux = Math.cos(a) * (side ? -1 : 1), uy = Math.sin(a) * (side ? -1 : 1), hx = row.x1 + wx * (i + 0.5), hy = row.y1 + wy * (i + 0.5);
+      const at = (d) => [hx + ux * d, hy + uy * d], mid = at(2.6), over = houses.find(({ b, bb }) => [1, 2.6, 4.3].some((d) => inside(bb, ...at(d), 0) && pointInPolygon(...at(d), b.pts)))?.b;
+      const deck = over && row.lot === 'Upper Deck' && pointInPolygon(...mid, over.pts) ? over : null, close = ways.filter(({ bb }) => inside(bb, ...mid, 9));
+      // a car may stick out over the edge of a drawn aisle, which is narrower than the real one, but not over a walk
+      const free = (d) => field.grassAt(...mid) < 0.5 && field.grassAt(...at(4.3)) < 0.5 && !close.some(({ r }) => [d + 1, 2.6, 4.3]
+        .some((q, k) => distToLine(...at(q), r.pts) < r.width / 2 + (r.kind !== 'road' ? 0.6 : k === 1 ? 0.9 : -1.2)));
+      // where a walk is drawn over the kerb end of a stall, the stall moves out a little
+      const back = deck || over ? 0 : [0, 0.4, 0.8, 1.2].find(free), x = hx + ux * (back ?? 0), y = hy + uy * (back ?? 0);
+      const open = deck ? [1, 4.3].every((d) => pointInPolygon(...at(d), over.pts)) : !over && back !== undefined;
+      out.push({ row, side, i, n, x, y, ux, uy, wx, wy, kind: 'car', open, deck, white: WHITE_LOTS.test(row.lot) });
+    }
+  }
+  for (const [list, kind, depth] of [[HATCHED_STALLS, 'hatch', 2.6], [BLUE_STALLS, 'blue', BLUE_PAD]]) for (const [px, py] of list) {
+    let best = null, bd = 2.6;
+    for (const s of out) { const d = Math.hypot(s.x + s.ux * depth - px, s.y + s.uy * depth - py); if (d < bd && s.kind === 'car') { bd = d; best = s; } }
+    if (best) best.kind = kind;
+  }
+  return out;
+}
+
+function distToLine(x, y, pts) {
+  let d = Infinity;
+  for (let k = 0; k < pts.length - 1; k++) d = Math.min(d, distToSegment(x, y, pts[k].x, pts[k].y, pts[k + 1].x, pts[k + 1].y));
+  return d;
+}
+
+// Centre lines, zebra crossings where walkways cross streets, and parking stalls.
 function buildMarkings(campus, smooth, surface) {
-  const yellow = surface(), white = surface(), stalls = surface();
+  const yellow = surface(), white = surface(), stalls = surface(), whiteStalls = surface(), blue = surface(), symbols = surface(LAYER.symbol);
   const bar = (mesh, x, y, dx, dy, len, wid) => {
     const ax = (dx * len) / 2, ay = (dy * len) / 2, bx = (-dy * wid) / 2, by = (dx * wid) / 2;
     mesh.quad({ x: x - ax - bx, y: y - ay - by }, { x: x + ax - bx, y: y + ay - by }, { x: x + ax + bx, y: y + ay + by }, { x: x - ax + bx, y: y - ay + by });
   };
+  const line = (mesh, x0, y0, x1, y1, wid) => { const L = Math.hypot(x1 - x0, y1 - y0) || 1; bar(mesh, (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / L, (y1 - y0) / L, L, wid); };
   const roads = campus.roads.filter((r) => r.kind === 'road' && smooth.has(r)).map((r) => ({ r, pts: smooth.get(r), bb: bbox(r.pts) }));
   const near = (bb, x, y, m) => x > bb.minX - m && x < bb.maxX + m && y > bb.minY - m && y < bb.maxY + m;
 
@@ -315,15 +395,63 @@ function buildMarkings(campus, smooth, surface) {
     }
   }
 
+  const clear = (x, y, m) => !crossings.some((c) => Math.hypot(c.x - x, c.y - y) < m);
   for (const { r, pts } of roads) {
     if (r.width < 6.5) continue;
-    walkLine(pts, 2.5, 9, (x, y, dx, dy) => {
-      if (!crossings.some((c) => Math.hypot(c.x - x, c.y - y) < 4.5)) bar(yellow, x, y, dx, dy, 3, 0.16);
-    });
+    const mid = r.pts[r.pts.length >> 1], home = !campus.boundary || pointInPolygon(mid.x, mid.y, campus.boundary), main = r.width >= 7.5;
+    if (!home && !main) {
+      walkLine(pts, 2.5, 9, (x, y, dx, dy) => { if (clear(x, y, 4.5)) bar(yellow, x, y, dx, dy, 3, 0.16); });
+      continue;
+    }
+    // campus streets have one solid line, the public roads around campus a double one
+    const [p, q] = [r.pts[0], r.pts.at(-1)], loop = Math.hypot(p.x - q.x, p.y - q.y) < 0.1;
+    if (!main && (loop || UNLINED.test(r.name ?? ''))) continue;
+    // an end that runs into the side of another street stops at its edge
+    const stop = [p, q].map((e) => Math.max(0, ...roads.map(({ r: o }) => (o !== r && o.width >= 6.5 && o.pts.slice(1, -1).some((v) => Math.hypot(v.x - e.x, v.y - e.y) < 0.1) ? o.width / 2 + 0.8 : 0))));
+    let total = 0;
+    for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    for (const o of main ? [-0.15, 0.15] : [0]) {
+      let run = [];
+      const flush = () => { if (run.length > 1) yellow.ribbon(edged(run), 0.08, 0.08); run = []; };
+      walkLine(pts, 0.05, 1.5, (x, y, dx, dy, s) => {
+        if (s < stop[0] || s > total - stop[1] || !clear(x, y, 2.6)) flush(); else run.push({ x: x - dy * o, y: y + dx * o });
+      });
+      flush();
+    }
   }
 
-  // stalls line both sides of every aisle that runs through a parking lot
-  const lots = campus.areas.filter((a) => a.kind === 'parking').map((a) => ({ pts: a.pts, bb: bbox(a.pts), area: Math.abs(polygonArea(a.pts)) }));
+  // surveyed stalls
+  const hatch = (mesh, x, y, ux, uy, wx, wy, depth) => { // slanted bars across a depth x (wx, wy) patch whose head starts at (x, y)
+    const w = Math.hypot(wx, wy);
+    for (let d = 0.35; d < depth - w * 0.6; d += 0.95) line(mesh, x + ux * d, y + uy * d, x + ux * (d + w * 0.6) + wx, y + uy * (d + w * 0.6) + wy, 0.13);
+  };
+  const all = parkingStalls(campus), used = [];
+  all.forEach((s, k) => {
+    if (!s.open || s.deck) return; // the deck model has its own lines
+    used.push({ x: s.x + s.ux * 2.6, y: s.y + s.uy * 2.6 });
+    const paint = s.white ? whiteStalls : stalls, x0 = s.x - s.wx / 2, y0 = s.y - s.wy / 2, before = all[k - 1], after = all[k + 1];
+    const divide = (x, y) => line(paint, x, y, x + s.ux * STALL_DEPTH, y + s.uy * STALL_DEPTH, 0.14);
+    if (!(s.i && before.open)) divide(x0, y0);
+    divide(x0 + s.wx, y0 + s.wy);
+    if (s.row.sides === 2 && !s.side) line(paint, x0, y0, x0 + s.wx, y0 + s.wy, 0.14); // spine of a double row
+    if (s.kind === 'hatch') hatch(paint, x0, y0, s.ux, s.uy, s.wx, s.wy, STALL_DEPTH);
+    if (s.kind === 'blue') {
+      const cx = s.x + s.ux * BLUE_PAD, cy = s.y + s.uy * BLUE_PAD, put = (u, v, len, wid, across) => bar(symbols, cx + s.ux * u + s.uy * v, cy + s.uy * u - s.ux * v, across ? s.uy : s.ux, across ? -s.ux : s.uy, len, wid);
+      bar(blue, cx, cy, s.ux, s.uy, 1.7, 1.7);
+      // simplified wheelchair sign: head, back, seat, leg and the wheel below, read from the aisle
+      put(-0.58, -0.12, 0.24, 0.24); put(-0.16, -0.12, 0.62, 0.17); put(0.06, 0.08, 0.5, 0.15, true); put(0.3, 0.32, 0.5, 0.15); put(0.55, -0.1, 0.62, 0.13, true); put(0.3, -0.42, 0.5, 0.13);
+    }
+    // the hatched ends of the long double rows at Trim (aerial 13)
+    if (s.row.sides === 2 && s.row.lot.startsWith('Trim') && (s.i === 0 || !after || after.row !== s.row || after.side !== s.side)) {
+      const e = s.i ? 1 : -1, L = Math.hypot(s.wx, s.wy), ex = (s.wx / L) * e, ey = (s.wy / L) * e, ox = s.x + ex * L / 2, oy = s.y + ey * L / 2;
+      for (let d = 0.4; d < STALL_DEPTH; d += 1) line(paint, ox + s.ux * d, oy + s.uy * d, ox + s.ux * (d + 0.6) + ex * 1.8, oy + s.uy * (d + 0.6) + ey * 1.8, 0.13);
+      line(paint, ox + ex * 1.8, oy + ey * 1.8, ox + ex * 1.8 + s.ux * STALL_DEPTH, oy + ey * 1.8 + s.uy * STALL_DEPTH, 0.14);
+    }
+  });
+
+  // in lots the survey does not cover, stalls line both sides of every aisle
+  const lots = campus.areas.filter((a) => a.kind === 'parking').map((a) => ({ pts: a.pts, bb: bbox(a.pts) }))
+    .filter((a) => !pointInPolygon(...UNPAINTED, a.pts) && !used.some((p) => near(a.bb, p.x, p.y, 0) && pointInPolygon(p.x, p.y, a.pts)));
   for (const { r, pts } of roads) {
     if (r.highway !== 'service') continue;
     walkLine(pts, 1.5, 2.8, (x, y, dx, dy) => {
@@ -337,5 +465,5 @@ function buildMarkings(campus, smooth, surface) {
       }
     });
   }
-  return { yellow, white, stalls };
+  return { yellow, white, stalls, whiteStalls, blue, symbols };
 }

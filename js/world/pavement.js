@@ -2,7 +2,7 @@
 // Heights are functions of the position alone, so pieces that meet or overlap always agree.
 import { bbox, distToPolygon, distToSegment, pointInPolygon } from '../map/geom.js';
 import { Drape, Surface, edged, surfaceIndex } from './drape.js';
-import { buildStairs } from './steps.js';
+import { buildFlights, buildStairs } from './steps.js';
 
 export const ROAD_LIFT = 0.026; // road surface above the ground (see LAYER in ground.js)
 const WALK_LOW = 0.032, WALK_RISE = 0.103; // a slab's top above the ground: ramped down at a road, and extra height elsewhere
@@ -162,7 +162,8 @@ function lay(campus) {
   };
   // ---- stairs ----
   const treads = new Surface(drape, { level: true });
-  const rails = [];
+  const bricks = new Surface(drape, { level: true }); // brick landings
+  const rails = [], steel = []; // black iron, and brushed steel tubes
   const crossed = (r) => { // is there another walk at a point beside r?
     const others = walks.filter((o) => o !== r && o.highway !== 'steps').map((o) => ({ hw: o.width / 2, pts: lines.get(o), b: bbox(o.pts) }));
     return (x, y) => others.some(({ hw, pts, b }) => x > b.minX - 2 && x < b.maxX + 2 && y > b.minY - 2 && y < b.maxY + 2
@@ -171,10 +172,10 @@ function lay(campus) {
   const stairs = new Set(), flights = new Near();
   for (const r of walks) {
     if (r.highway !== 'steps') continue;
-    const built = buildStairs(drape, treads, edged(lines.get(r)), r.width / 2, walkLift, roadDist, crossed(r));
+    const built = r.flights ? buildFlights(drape, treads, bricks, r, walkLift) : buildStairs(drape, treads, edged(lines.get(r)), r.width / 2, walkLift, roadDist, crossed(r));
     if (!built) continue;
     const b = bbox(built.outline);
-    stairs.add(r); rails.push(...built.rails);
+    stairs.add(r); (r.steel ? steel : rails).push(...built.rails);
     flights.add(built.outline, b.minX - 1, b.minY - 1, b.maxX + 1, b.maxY + 1);
   }
   const stairDist = (x, y) => { let d = 1; for (const pts of flights.at(x, y)) d = Math.min(d, edgeDist(x, y, pts)); return d; };
@@ -249,10 +250,10 @@ function lay(campus) {
 
   let index = null;
   return {
-    drape, lines, roadDist, slabs, plazas, kerbs, treads, rails,
+    drape, lines, roadDist, slabs, plazas, kerbs, treads, bricks, rails, steel,
     surfaceAt(x, y) {
       if (globeDist(x, y) < 0) return globe.base + GLOBE_FLOOR;
-      index ??= surfaceIndex(terrain, [slabs, plazas, kerbs, treads]);
+      index ??= surfaceIndex(terrain, [slabs, plazas, kerbs, treads, bricks]);
       return Math.max(terrain.heightAt(x, y) + (roadDist(x, y) < 0 ? ROAD_LIFT : 0), index(x, y));
     },
   };

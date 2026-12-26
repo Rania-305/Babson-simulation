@@ -69,6 +69,7 @@ export const PALETTE = {
   door: 0x2f3b33,
   granite: 0x8f8b84,
   kerb: 0x9b9a97,
+  benchWood: 0x8a6240,
   coping: 0xd9d4c8,
   shutter: 0x2b2f2e,
   hvac: 0xb4b7ba,

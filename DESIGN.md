@@ -105,7 +105,8 @@ The campus mascot landmark. Model it as a smooth sphere with clean, readable con
 - **Grass:** a base green `#77984f` with soft patchy variation and short grass tufts near the camera. The Quad and lawns are slightly brighter and better kept than the fields at the edge of campus.
 - **Paths:** every paved walkway is light grey concrete `#aaa9a4` in jointed slabs, raised slightly above the grass. Warm tan `#b59d77` is only for woodland trails, and brick paver `#9c5a46` is for plazas.
 - **Roads & parking:** asphalt greys with simple lane markings. Streets have raised granite curbs `#9b9a97` that open at crosswalks, driveways, and junctions.
-- **Relief:** the ground follows real USGS elevation and is leveled under buildings. Mapped outdoor stairways have real treads and iron handrails.
+- **Relief:** the ground follows real USGS elevation and is leveled under buildings and graded along roads and walks, so paving never ripples. Mapped stairways, and paved walks steeper than about 16% away from streets, have real treads; longer flights get iron handrails.
+- **Furniture:** slatted wood `#8a6240` and black iron benches that face the walk, Babson-green litter bins, steel hoop bike racks near larger halls, and a green sign with number and name for every numbered building. Signs glow faintly after dark.
 - **Trees (early fall):** modeled trunks and branches with leafy, clustered canopies in 3–4 species shapes (round maple, tall oak, conical pine). Canopy colors are mixed per tree: greens with **scattered red `#b8432f`, orange `#d9822b`, and gold `#e0b040` clusters**. This is the signature seasonal detail. Pines stay green.
 - **Water** (Fuller Brook, ponds): a smooth surface with a slow color shimmer, reflecting the sky color.
 - **Props:** lamp posts (with a glowing lantern), benches, bike racks, trash cans, Adirondack chairs on the Quad, Babson-green banners on lamp posts. All are Blender models from one shared prop kit.

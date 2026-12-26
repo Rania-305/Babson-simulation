@@ -1,8 +1,10 @@
-# Generates assets/nature/trees.glb: maple, oak, pine (2 variants each) and a 1 m length of hedge, 4 LODs each.
+# Generates assets/nature/trees.glb: maple, oak, pine (2 variants each), a 1 m length of hedge, a birch clump, a crabapple, a young
+# tree, an arborvitae and a loose shrub, 4 LODs each.
 # Run: /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P assets/nature/build_trees.py
 #
 # Mesh names are <species>_<variant>_<lod>. Every vertex carries two custom attributes for js/world/trees.js:
 #   _LEAF = (cluster id 0-1, random tint 0-1, 1 for leaf / 0 for bark)
+#           On bark, x picks the material: 0 brown bark, 0.5 mulch, 1 white birch bark.
 #   _AO   = baked occlusion, darker inside and under the canopy
 #   _CARD = (u, v, half size) in meters. Foliage is made of sprays: square cards on which the shader cuts out
 #           many small leaves on a grid (LEAF_SIZES in trees.js). Half size < 0 marks the solid leafy cores
@@ -231,6 +233,89 @@ def hedge(name, seed, depth, height):
         b.mesh(f'{name}_{lod}')
 
 
+def clump(name, seed, stems, height, clear, spread, trunk_r, per_stem, cr, leaves, leaf_size, bark=0.0, bands=False, core=0.72, crook=0.15, mulch=0):
+    """Several stems from one foot, each carrying its own boughs: birch clumps, crabapples, and with one stem a young tree.
+    clear: height of the lowest boughs, spread: how far the stems lean out, cr: bough radius at the bottom and the top."""
+    for lod, (kc, ks, sides, branches) in enumerate(LODS):
+        rng = np.random.default_rng(seed); b = Builder(); clusters = []
+        for i in range(stems):
+            a = 2 * math.pi * i / stems + rng.uniform(-0.3, 0.3); out = np.array([math.cos(a), math.sin(a), 0]) * (stems > 1)
+            top = height * rng.uniform(0.86, 1.0) if stems > 1 else height
+            turn = rng.uniform(-1, 1, 2) * crook
+            def at(t): # leans out quickly at the foot, then rises
+                return out * (0.10 + spread * t ** 0.8) + UP * (top - cr[1]) * t + np.array([turn[0], turn[1], 0]) * math.sin(t * 5)
+            n = 9 if lod == 0 else 4
+            ts = np.linspace(0, 1, n + 1)
+            first = len(b.v)
+            b.tube([at(t) - UP * 0.1 * (t == 0) for t in ts], [trunk_r * (1.15 - 0.85 * t) for t in ts], max(4, sides - 2))
+            for k in range(first, len(b.v)):
+                ring = (k - first) // max(4, sides - 2)
+                b.leaf[k] = (bark, 0.5, 0); b.ao[k] = (0.55 if bands and lod == 0 and ring % 3 == 1 else 0.95) if bark else 0.8
+            for k in range(per_stem):
+                t = (k + 0.5) / per_stem; z = clear + (top - cr[1] - clear) * t
+                hub = at(z / (top - cr[1])); r = cr[0] + (cr[1] - cr[0]) * t
+                d = a + (k % 2 * 2 - 1) * 1.1 + rng.uniform(-0.5, 0.5) if stems > 1 else k * 2.4
+                c = hub + np.array([math.cos(d), math.sin(d), 0]) * r * (0.62 if k < per_stem - 1 else 0.0)
+                clusters.append((c, np.array([r, r, r * 0.8])))
+                if branches and lod == 0: b.tube(limb(hub - UP * r * 0.7, c, 0.05, 2, rng), [trunk_r * 0.4, trunk_r * 0.25, trunk_r * 0.1], 3)
+        lo = min(c[2] - r[2] for c, r in clusters); wide = max(np.linalg.norm(c[:2]) + r[0] for c, r in clusters)
+        crown_c = np.array([0, 0, (lo + height) / 2]); crown_r = np.array([wide, wide, (height - lo) / 2])
+        if lod < 2:
+            for i, (c, r) in enumerate(clusters): b.blob(c, r * core, (i * 0.618034) % 1.0, 0.62, False)
+        else:
+            b.blob(crown_c, crown_r * core, 0.5, 0.6, lod == 2)
+        scatter(b, clusters, max(leaves * kc, 8), leaf_size * ks * (0.8 if lod > 1 else 1), rng, crown_c, crown_r, fit=1.0)
+        if mulch: apron(b, mulch, 10 if lod == 0 else 6, rng)
+        b.mesh(f'{name}_{lod}')
+
+
+def apron(b, r, sides, rng):
+    """Low mound of bark mulch; its rim lies below the ground. _LEAF.x = 0.5 with z = 0 is the mark for mulch."""
+    vs = [UP * 0.10] + [np.array([math.cos(2 * math.pi * k / sides), math.sin(2 * math.pi * k / sides), 0]) * r * rng.uniform(0.9, 1.1) - UP * 0.07 for k in range(sides)]
+    base = len(b.v)
+    for v in vs: b.v.append(v); b.n.append(UP); b.leaf.append((0.5, 0.5, 0)); b.ao.append(1.0); b.card.append((0, 0, 0))
+    b.f += [(base, base + 1 + k, base + 1 + (k + 1) % sides) for k in range(sides)]
+
+
+def arborvitae(name, seed, height, r):
+    """Dense evergreen cone that starts at the ground, for screens."""
+    for lod, (cnt, half) in enumerate([(260, 0.19), (80, 0.32), (22, 0.55), (0, 0)]):
+        rng = np.random.default_rng(seed); b = Builder()
+        prof = [(0.05, 0.70), (0.16, 1.0), (0.45, 0.80), (0.75, 0.46), (1.0, 0.04)] # (height, radius)
+        rad = lambda t: np.interp(t, [p[0] for p in prof], [p[1] for p in prof]) * r
+        k_ = 0.86 if lod < 3 else 1.0
+        sides = [8, 7, 6, 5][lod]
+        for i in range(len(prof) - 1): # a flared ring per level, all in one closed look
+            (z0, r0), (z1, r1) = prof[i], prof[i + 1]
+            b.skirt(z0 * height, z1 * height * (0.97 if i == len(prof) - 2 else 1), r0 * r * k_, r1 * r * k_, sides, 0.3, 0.55 + 0.12 * i, 0.3)
+        for k in range(cnt):
+            t = 0.04 + 0.94 * ((k + rng.uniform()) / cnt) ** 1.35; a = k * 2.39996
+            d = np.array([math.cos(a), math.sin(a), 0]); nrm = unit(d + UP * 0.35)
+            b.spray(d * rad(t) * 0.92 + UP * max(t * height, half * 0.7), unit(nrm + rng.normal(0, 0.2, 3)), UP + rng.normal(0, 0.2, 3),
+                    half * (1.1 - 0.5 * t), nrm, rng.uniform(), rng.uniform(), 0.6 + 0.4 * t, 0.12)
+        b.mesh(f'{name}_{lod}')
+
+
+def shrub(name, seed, blobs, sprays):
+    """Loose mound about 1.3 m wide on a mulch apron. blobs: (x, y, radius, height)."""
+    for lod, (kc, half) in enumerate([(1, 0.17), (0.33, 0.29), (0.1, 0.48), (0, 0)]):
+        rng = np.random.default_rng(seed); b = Builder()
+        for i, (x, y, r, h) in enumerate(blobs):
+            if lod < 3: b.blob(np.array([x, y, h * 0.42]), np.array([r * 0.86, r * 0.86, h * 0.52]), i * 0.31 % 1, 0.62, lod == 0)
+        if lod == 3: b.blob(np.array([0, 0, 0.36]), np.array([0.66, 0.6, 0.46]), 0.3, 0.75, False)
+        area = sum(r * h for _, _, r, h in blobs)
+        for i, (x, y, r, h) in enumerate(blobs):
+            n = round(sprays * kc * r * h / area)
+            for k in range(n):
+                z = 0.98 - 1.05 * (k + rng.uniform(0.1, 0.9)) / n; a = k * 2.39996 + i; s = math.sqrt(1 - z * z)
+                d = np.array([s * math.cos(a), s * math.sin(a), z])
+                p = np.array([x, y, h * 0.42]) + d * np.array([r, r, h * 0.56]) * rng.uniform(0.86, 1.08); p[2] = max(p[2], half * 0.6)
+                nrm = unit(d + UP * 0.25)
+                b.spray(p, unit(nrm + rng.normal(0, 0.3, 3)), rng.normal(0, 1, 3) + UP, half * rng.uniform(0.8, 1.15), nrm, rng.uniform(), rng.uniform(), 0.55 + 0.45 * min(1, p[2] / 0.8))
+        if lod < 3: apron(b, 0.98, 9 if lod == 0 else 6, rng)
+        b.mesh(f'{name}_{lod}')
+
+
 bpy.ops.wm.read_factory_settings(use_empty=True)
 MAPLE = [(0.16, 0.70, 7, 1.35), (0.45, 0.72, 7, 1.5), (0.73, 0.44, 5, 1.45), (0.90, 0.0, 1, 1.35)]
 OAK = [(0.12, 0.72, 6, 1.45), (0.33, 0.84, 7, 1.65), (0.56, 0.72, 6, 1.7), (0.77, 0.44, 4, 1.6), (0.92, 0.0, 1, 1.4)]
@@ -241,6 +326,11 @@ broadleaf('oak_b', 41, 12.6, 3.6, 4.6, 0.44, OAK, 1500, 0.42)
 pine('pine_a', 53, 16.5, 2.4, 3.6, 0.30, 13, 1500, 0.36)
 pine('pine_b', 67, 14.0, 1.9, 3.2, 0.27, 11, 1250, 0.36)
 hedge('hedge_a', 71, 0.95, 1.0)
+clump('birch_a', 83, 4, 11.0, 3.2, 1.5, 0.12, 5, (1.25, 0.8), 900, 0.27, bark=1.0, bands=True, core=0.5)
+clump('crab_a', 97, 4, 4.4, 1.7, 1.45, 0.11, 3, (1.15, 0.85), 620, 0.24, crook=0.22)
+clump('young_a', 101, 1, 5.6, 2.0, 0, 0.065, 6, (0.95, 0.5), 420, 0.23, core=0.66, crook=0.03, mulch=0.85)
+arborvitae('arbor_a', 103, 3.2, 0.62)
+shrub('shrub_a', 107, [(-0.24, 0.05, 0.42, 0.82), (0.26, -0.10, 0.44, 0.95), (0.08, 0.27, 0.36, 0.70)], 64)
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', export_yup=True, export_attributes=True,
                           export_materials='NONE', export_normals=True, export_texcoords=False, export_animations=False)
 print('wrote', OUT, os.path.getsize(OUT))

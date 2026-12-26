@@ -1,7 +1,9 @@
 // Loads OpenStreetMap data + Babson campus-map metadata and turns it into
 // plain map-space geometry (meters, x = east, y = north).
 import { project } from '../config.js';
-import { pointInPolygon, polygonArea, polygonCentroid, ensureCCW } from './geom.js';
+import { bbox, distToPolygon, distToSegment, pointInPolygon, polygonArea, polygonCentroid, ensureCCW } from './geom.js';
+import { addStairs, surveyStairs } from './stairs.js';
+import { loadSurvey } from './survey.js';
 import { buildTerrain } from './terrain.js';
 
 const ROAD_WIDTH = {
@@ -71,12 +73,50 @@ function wingFootprint(hub, w) {
   ]);
 }
 
+// Surveyed stalls the map has no lot for: one paved strip per run of stalls, from their heads to the aisle in front.
+// Walks, plazas, stairs and buildings stay clear; a strip laps a little under the road or onto the lot it meets.
+function stallStrips(survey, roads, areas, buildings) {
+  const DEPTH = 5.4, AISLE = 14, boxed = (list) => list.map((o) => ({ o, bb: bbox(o.pts) }));
+  const all = { ways: boxed(roads), lots: boxed(areas.filter((a) => a.kind === 'parking')), houses: boxed(buildings) }, out = [];
+  for (const row of survey?.parkingRows ?? []) {
+    const b = bbox([{ x: row.x1, y: row.y1 }, { x: row.x2, y: row.y2 }]), m = DEPTH + AISLE + 8;
+    const [ways, lots, houses] = [all.ways, all.lots, all.houses].map((l) => l.filter(({ bb }) => bb.minX < b.maxX + m && bb.maxX > b.minX - m && bb.minY < b.maxY + m && bb.maxY > b.minY - m).map(({ o }) => o));
+    const edge = (r, x, y) => { let d = Infinity; for (let i = 1; i < r.pts.length; i++) d = Math.min(d, distToSegment(x, y, r.pts[i - 1].x, r.pts[i - 1].y, r.pts[i].x, r.pts[i].y)); return d - r.width / 2; };
+    const plaza = (r) => r.highway === 'pedestrian' && r.pts.length > 3 && Math.hypot(r.pts[0].x - r.pts.at(-1).x, r.pts[0].y - r.pts.at(-1).y) < 0.1;
+    const paved = (x, y) => lots.some((l) => pointInPolygon(x, y, l.pts)) || ways.some((r) => r.kind === 'road' && edge(r, x, y) < -0.4);
+    const taken = (x, y) => houses.some((h) => distToPolygon(x, y, h.pts) < 0.5) || ways.some((r) => r.kind !== 'road' && (edge(r, x, y) < 0.5 || (plaza(r) && pointInPolygon(x, y, r.pts))));
+    const n = row.stallsPerSide, wx = (row.x2 - row.x1) / n, wy = (row.y2 - row.y1) / n, a = (row.stallAngleDeg * Math.PI) / 180;
+    for (let side = 0; side < row.sides; side++) {
+      const ux = Math.cos(a) * (side ? -1 : 1), uy = Math.sin(a) * (side ? -1 : 1), at = (t, d) => [row.x1 + wx * t + ux * d, row.y1 + wy * t + uy * d];
+      let heads = [], mouths = [];
+      const flush = () => {
+        const pts = ensureCCW([...heads, ...mouths.reverse()].map(([x, y]) => ({ x, y })));
+        if (pts.length) out.push({ pts, kind: 'parking', sport: null, name: null, area: Math.abs(polygonArea(pts)) });
+        heads = []; mouths = [];
+      };
+      for (let i = 0; i < n; i++) {
+        const free = (d) => [0, 0.5, 1].every((t) => !taken(...at(i + t, d)));
+        let from = 0, to = 0;
+        while (from <= 1.2 && !free(from)) from += 0.3;
+        for (let d = from; d <= DEPTH && from <= 1.2; d += 0.4) if (!free(d)) from = 9;
+        if (from > 1.2 || (paved(...at(i + 0.5, 2.6)) && paved(...at(i + 0.5, 4.3)))) { flush(); continue; }
+        for (let d = DEPTH; d < DEPTH + AISLE && free(d); d += 0.4) if (paved(...at(i + 0.5, d))) { to = d + 0.3; break; }
+        if (!to) { flush(); continue; } // no way for a car to get there
+        heads.push(at(i, from), at(i + 1, from)); mouths.push(at(i, to), at(i + 1, to));
+      }
+      flush();
+    }
+  }
+  return out;
+}
+
 export async function loadCampus(onProgress = () => {}) {
   onProgress('Downloading campus map…');
-  const [osm, meta, elevation] = await Promise.all([
+  const [osm, meta, elevation, survey] = await Promise.all([
     fetch('data/campus-osm.json').then((r) => { if (!r.ok) throw new Error('map data ' + r.status); return r.json(); }),
     fetch('data/campus-meta.json').then((r) => { if (!r.ok) throw new Error('meta data ' + r.status); return r.json(); }),
     fetch('data/campus-elevation.json').then((r) => { if (!r.ok) throw new Error('elevation data ' + r.status); return r.json(); }),
+    loadSurvey(),
   ]);
   onProgress('Surveying campus…');
 
@@ -160,7 +200,10 @@ export async function loadCampus(onProgress = () => {}) {
   // The Globe stands on level ground too. Leveling also sets `base`, the ground floor's height, on each of these.
   const globe = meta.globe && { ...meta.globe };
   if (globe) globe.pts = roads.find((r) => r.highway === 'pedestrian' && r.pts.length > 3 && pointInPolygon(globe.x, globe.y, r.pts))?.pts ?? [globe];
-  const terrain = buildTerrain(elevation, globe ? [...buildings, globe] : buildings);
+  const walks = surveyStairs(roads, survey, globe);
+  const terrain = buildTerrain(elevation, globe ? [...buildings, globe] : buildings, walks);
+  const ways = addStairs(walks, terrain, buildings);
+  areas.push(...stallStrips(survey, ways, areas, buildings));
 
   // world bounds: everything we have data for, trimmed to a sensible play area
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -177,5 +220,5 @@ export async function loadCampus(onProgress = () => {}) {
   ];
 
   onProgress('Campus surveyed');
-  return { boundary, buildings, roads, areas, streams, labels, bounds, terrain, globe, spawn: meta.spawn };
+  return { boundary, buildings, roads: ways, areas, streams, labels, bounds, terrain, globe, survey, spawn: meta.spawn };
 }

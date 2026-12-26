@@ -33,7 +33,7 @@ const WARM = new THREE.Color(PALETTE.lampGlow);
 const FLOODLIGHT = new THREE.Color(PALETTE.lampGlow).lerp(new THREE.Color(PALETTE.white), 0.3);
 // The palette brick is meant as a surface average; under full sun it needs a deeper pigment.
 const BRICK_TINT = 0.62;
-// Strengths are linear light. Lit glass stays under the bloom threshold in pixel.js so it reads as amber.
+// Most glass stays amber. The earliest lit rooms cross the HDR bloom threshold.
 // HOT is added where the baked light is saturated (the cupola), which takes it over the bloom threshold.
 const FLOOD = 1.12, HOT = 0.55, GLASS = 0.78;
 
@@ -88,18 +88,41 @@ function paneMaterial(color = PALETTE.window) {
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 float lit = step(0.01, uGlow) * step(vLit, uGlow * ${f(LIT_SHARE)});
 diffuseColor.rgb *= 1.0 - 0.6 * max(lit, uNight);
-totalEmissiveRadiance += ${vec3(WARM)} * lit * mix(0.6, 1.0, uGlow) * ${f(GLASS)};`);
+float emission = ${f(GLASS)} + 0.36 * (1.0 - smoothstep(0.04, 0.22, vLit));
+totalEmissiveRadiance += ${vec3(WARM)} * lit * mix(0.6, 1.0, uGlow) * emission;`);
   };
   mat.customProgramCacheKey = () => 'pane';
   return mat;
 }
 
 const tiles = []; // promises: an unloaded tile would draw its walls black
+// Both tiles have dark joints. Pack relief (R) and roughness (G) into one
+// linear texture per tile, keeping the joints aligned with the existing UVs.
+function surfaceMap(image, slate) {
+  const { width, height } = image;
+  const canvas = document.createElement('canvas');
+  canvas.width = width; canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(image, 0, 0);
+  const pixels = ctx.getImageData(0, 0, width, height);
+  const data = pixels.data;
+  for (let i = 0; i < data.length; i += 4) {
+    const face = THREE.MathUtils.smoothstep(data[i], 110, 205);
+    data[i + 1] = 248 - face * (slate ? 100 : 36);
+    data[i] = 220 * face + 0.13 * data[i];
+  }
+  ctx.putImageData(pixels, 0, 0);
+  return setupTile(new THREE.CanvasTexture(canvas));
+}
+
 // Adds a grey tile to a material once its image has arrived. Without it the walls stay plain, not black.
 function addTile(mat, file) {
   const get = () => new THREE.TextureLoader().loadAsync(url(file));
   tiles.push(get().catch(get).then((t) => {
     mat.map = setupTile(t);
+    const slate = file === 'slate.png';
+    mat.bumpMap = mat.roughnessMap = surfaceMap(t.image, slate);
+    mat.bumpScale = slate ? 0.005 : 0.008;
     mat.needsUpdate = true;
   }).catch((e) => console.warn(`${file} not loaded, its walls stay plain.`, e)));
 }
@@ -113,7 +136,7 @@ function setupTile(t) {
 function materials() {
   if (shared) return shared;
   const textured = (file, tint) => {
-    const m = flood(new THREE.MeshLambertMaterial({ vertexColors: true }), tint);
+    const m = flood(new THREE.MeshStandardMaterial({ vertexColors: true }), tint);
     addTile(m, file);
     m.color.setScalar((tint ?? 1) / TILE_MEAN);
     return m;
@@ -377,6 +400,7 @@ export async function buildGlobeModel(pos, collision) {
   const stand = assemble(scene, 16, 'globe-stand');
   // ground.js draws its own flat plaza with a polygon offset; a stronger one keeps this plaza on top
   for (const mesh of stand.children) {
+    pos.neck?.(mesh); // the walk to the north-east has steps, built by pavement.js
     mesh.material = flood(mesh.material.clone());
     Object.assign(mesh.material, { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 });
   }

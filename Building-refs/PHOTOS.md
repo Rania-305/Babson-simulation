@@ -1,6 +1,6 @@
 # Campus photo references
 
-188 images: 169 across 39 of the 60 building entries, plus 19 campus-wide. Per-image source, author, licence, date, confidence and doubts are in `photo-index.json`. Folders are map ids: `photos/<id>/`.
+280 images: 221 across 49 of the 60 building entries, 39 of campus-wide details and 20 aerials. The sections below describe the first 188; see "Added 26 December 2026" for the rest. Per-image source, author, licence, date, confidence and doubts are in `photo-index.json`. Folders are map ids: `photos/<id>/`.
 
 **References only, not game textures.** Most licences are "unknown, reference only". A facade direction is given only where it was worked out from map footprints; other views are described without a compass direction. Storey and bay counts come from the photos; "about" marks an estimate.
 
@@ -65,17 +65,28 @@ Best: `01` dusk close view with the stand, `02` aerial oblique, `03`/`19` top-do
 
 **Unplaced** (`general/`): `16` is Canfield or Keith; `17` is one of halls 10-14; `18` is a 1917 Woodland Hill building; `19` Peavey Hall (2010) is not on the current map.
 
+## Added 26 December 2026 (92 images)
+Details per place are in `notes/`: `landmarks.md`, `halls.md`, `outdoor-details.md`, `aerial-survey.md`. Positions of trees, stairs, parking rows and seating are in `assets/survey/campus-survey.json`.
+
+- **Aerials (20):** `aerial/01`-`20`, MassGIS 2025, 15 cm, leaf-off, no use restrictions.
+- **Site details (20):** `general/20`-`39`. Best: `21` gooseneck lamp, `22` paired bins, `24` quad stairs with silver rails, `25` slatted block benches, `20` beaver statue, `37` Roger Babson statue, `31` tennis courts.
+- **27 Chapel:** `06` is the best massing view. It has two glass sides: west at full height, south above a granite base. A curved outdoor stair climbs round the lobby on the north side to a bluestone patio on the west.
+- **7 Trim:** `15`, `16`, `19` show the main hall inside, with its curved glass wall. `17` and `18` are designs, not the building as built. **Still no ground-level photo of the main hall's outside.**
+- **26 Sorenson:** `05` is the best single view of street furniture. **30 Recreation:** `08`, `09` show the rear entrance (south side inferred). **48 Blank:** `04` shows the curved glass side (southeast inferred).
+- **First photos of** 4, 6, 21 (low confidence), 57, 58, 60, 70, 76, 80. `74/01` is a 1917 site plan. 70, 76 and 83 are numbered from map pins and 80 from a video title.
+- **Corrections:** 25's terrace and curved glass are on the west side. 30's College Drive front faces closer to north than northeast.
+
 ## No photo found
-3 Forest Annex, 4 Central Services, 5 Sullivan, 6 Public Safety, 19 Longfellow, 21 Babson Hall, 40 Westgate, 57 Millea, 58 Post Office, 60 Nichols, 70-78 Woodland Hill 1-8 (including 2A), 80 Woodland Hill 10. 24 Kriebel has no folder but is at the left of `23/01`.
+3 Forest Annex, 5 Sullivan, 19 Longfellow, 40 Westgate, 71, 72, 73, 75, 77, 78 Woodland Hill 2, 2A, 3, 5, 7, 8. 24 Kriebel has no folder but is at the left of `23/01`. `notes/halls.md` describes most of them from aerials and 360-degree views.
 
 ## Photos the owner should take
 1. **Tomasso:** NW end; SE end at ground level; the tower from below on two sides.
 2. **Park Manor North:** straight on from the quad, both ends, the NE side, and a door close-up.
 3. **Globe:** the stand at eye level from all four sides, with a person for scale.
-4. **Trim:** the main dining hall, all sides.
+4. **Trim:** the main dining hall from outside: main doors, west patio, south yard, curved glass on the east.
 5. **Blank Center:** the SE side. **Recreation center:** the ends and rear.
 6. **Horn Library:** the older building behind the Commons.
-7. **21 Babson Hall**, then Westgate, Millea, Nichols, Sullivan, Public Safety, Post Office.
+7. **21 Babson Hall**, then Westgate, Sullivan, Forest Annex and Longfellow.
 8. One lamp, bench, bike rack, bin and sign, each with a tape measure or person in frame.
 9. A second side of halls 10-14, and one photo per Woodland Hill building with its number visible.
 

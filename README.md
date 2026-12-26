@@ -6,10 +6,11 @@ A 3D, open-world simulator of Babson College's campus, built to scale from real 
 - Homepage (`index.html`) with a 3D campus flyover, links to Campus Simulation and Founder Mode (coming soon), save slots, export/import, and credits
 - The whole campus generated from OpenStreetMap: 74 campus buildings plus the surrounding neighborhood, paths, roads, fields, parking, wetlands, and Fuller Brook
 - Real hills from USGS elevation data (about 50 m from lowest to highest point), with level ground and foundations under buildings
-- Grey concrete sidewalks, raised granite curbs that ramp down at crosswalks, dark asphalt roads, tan woodland trails, and outdoor stairways with real steps
+- Grey concrete sidewalks, raised granite curbs that ramp down at crosswalks, dark asphalt roads, tan woodland trails, and outdoor stairways with real steps, both the mapped ones and wherever a walk is too steep
+- Benches, litter bins, bike racks, and a sign with the name and number of every numbered building
 - Official building names and numbers from the Babson campus map, plus the Babson Globe
 - Blender models for every campus building and the Babson Globe, with simplified versions at a distance. Buildings without reference photos are plain and provisional (see [Building-refs/PHOTOS.md](Building-refs/PHOTOS.md)). Off-campus houses and small sheds are generated in `js/world/houses.js`
-- Early-fall trees, patchy lawns with grass and fallen leaves, brick plazas, and lamp posts that light the paths after dark
+- Early-fall trees, patchy lawns with grass and fallen leaves, brick plazas, flags of 29 countries around the Globe and along the park walks (USA at the College Drive entrance), and lamp posts that light the paths after dark
 - Day/night cycle (20 minutes in game, 4 on the homepage) with clouds, stars, fog, and lit windows on the Blender buildings
 - Refined pixels on the homepage and in-game, with warmer sunlight, cooler shadows and blue window panes. The scene still renders about 540 px high and enlarges by a whole number.
 - Rigged, animated third-person student: walk, sprint, jump, collision with buildings, trees, and the Globe. The camera avoids walls and fades trees that block the view
@@ -43,8 +44,8 @@ Then open http://localhost:8080/. Any static server also works (for example the 
 index.html, campus.html, founder.html   pages
 css/style.css                           all styling
 js/config.js                            constants (projection, player tuning, palette)
-js/map/                                 map loading, 2D geometry, ground heights (terrain.js)
-js/world/                               3D world: ground (ground.js, drape.js, pavement.js, steps.js), grass, trees, lamps, buildings, Blender model loader (models.js), sky and time of day, pixel filter
+js/map/                                 map loading, 2D geometry, ground heights (terrain.js), added stairways (stairs.js)
+js/world/                               3D world: ground (ground.js, drape.js, pavement.js, steps.js), grass, trees, lamps, benches and signs (furniture.js), buildings, Blender model loader (models.js), sky and time of day, pixel filter
 assets/models/                          building and Globe GLBs + textures
 assets/blender/                         Blender sources and the scripts that generate the models
 assets/nature/                          tree and lamp GLBs + their Blender scripts
