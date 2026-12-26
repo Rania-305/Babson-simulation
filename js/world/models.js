@@ -17,6 +17,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { PALETTE } from '../config.js';
 import { distToPolygon, mulberry32 } from '../map/geom.js';
+import { CLOUD_GLSL } from './sky.js';
 import { daylight } from './daylight.js';
 
 const url = (file) => new URL(`../../assets/models/${file}`, import.meta.url).href;
@@ -79,7 +80,7 @@ function paneMaterial(color = PALETTE.window) {
   mat.onBeforeCompile = (s) => {
     s.uniforms.uGlow = daylight.windowGlow;
     Object.assign(s.uniforms, { uSky: daylight.top, uHorizon: daylight.horizon,
-      uSunDir: daylight.sunDir, uSunUp: daylight.sunUp, uCloud: daylight.cloud });
+      uSunDir: daylight.sunDir, uSunUp: daylight.sunUp, uCloud: daylight.cloud, uDrift: daylight.drift });
     s.uniforms.uNight = daylight.night;
     // aLit: 0-1 random per window. Windows switch on one after another as the glow rises.
     s.vertexShader = s.vertexShader
@@ -88,7 +89,8 @@ function paneMaterial(color = PALETTE.window) {
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform vec3 uSky, uHorizon, uSunDir;
-uniform float uGlow, uNight, uSunUp, uCloud;
+uniform float uGlow, uNight, uSunUp, uCloud, uDrift;
+${CLOUD_GLSL}
 varying float vLit;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 float lit = step(0.01, uGlow) * step(vLit, uGlow * ${f(LIT_SHARE)});
@@ -97,18 +99,21 @@ diffuseColor.rgb *= mix(0.46, 0.68, vLit) * (1.0 - 0.6 * max(lit, uNight));
 float emission = ${f(GLASS)} + 0.36 * (1.0 - smoothstep(0.04, 0.22, vLit));
 totalEmissiveRadiance += ${vec3(WARM)} * lit * mix(0.6, 1.0, uGlow) * emission;`)
       .replace('#include <opaque_fragment>', `
-// A continuous sky gradient keeps the glass dark head-on, with a soft sheen at grazing angles.
+// Sample the dome's moving cloud layer along the reflected view, omitting its hills.
 vec3 eye = normalize(vViewPosition);
 vec3 ray = inverseTransformDirection(reflect(-eye, normal), viewMatrix);
-float edge = pow(1.0 - clamp(abs(dot(eye, normal)), 0.0, 1.0), 5.0);
-float elevation = smoothstep(-0.28, 0.6, ray.y);
-vec3 sky = mix(uHorizon, uSky, 0.32 + 0.68 * elevation);
-float cloud = sin(6.0 * ray.x + 3.0 * ray.z) + sin(13.0 * ray.y - 4.0 * ray.z);
-sky = mix(sky, uHorizon, 0.32 * uCloud * smoothstep(-0.6, 1.6, cloud));
-sky *= vec3(0.72, 0.86, 0.96) * mix(0.42, 1.0, elevation);
+float facing = clamp(abs(dot(eye, normal)), 0.0, 1.0);
+float edge = (1.0 - facing) * (1.0 - facing);
+float elevation = smoothstep(-0.11, 0.26, ray.y);
+vec3 sky = mix(uHorizon, uSky, 0.52 + 0.48 * elevation);
+sky *= vec3(0.72, 0.89, 1.0) * mix(0.20, 0.86, elevation);
+if (ray.y > 0.02 && uCloud > 0.0) {
+  float cover = smoothstep(0.43, 0.64, cloudDensity(ray, uDrift));
+  sky = mix(sky, uHorizon, cover * smoothstep(0.02, 0.13, ray.y) * uCloud * 0.85);
+}
 float glint = uSunUp * pow(clamp(dot(ray, uSunDir), 0.0, 1.0), 160.0);
 sky += glint * vec3(0.95, 0.84, 0.68);
-outgoingLight = mix(outgoingLight, sky, (0.105 + 0.48 * edge) * (1.0 - 0.94 * lit));
+outgoingLight = mix(outgoingLight, sky, (0.36 + 0.48 * edge) * (1.0 - 0.96 * lit));
 #include <opaque_fragment>`);
   };
   mat.customProgramCacheKey = () => 'pane';

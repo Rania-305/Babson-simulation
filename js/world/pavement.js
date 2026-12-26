@@ -3,6 +3,7 @@
 import { WALK_TOP } from '../config.js';
 import { bbox, distToPolygon, distToSegment, pointInPolygon } from '../map/geom.js';
 import { Drape, Surface, edged, surfaceIndex } from './drape.js';
+import { planJoints } from './joints.js';
 import { buildFlights, buildStairs } from './steps.js';
 
 export const ROAD_LIFT = 0.026; // road surface above the ground (see LAYER in ground.js)
@@ -189,34 +190,31 @@ function lay(campus) {
   const nearEdge = (x, y) => roadDist(x, y) < 0.1 || globeDist(x, y) < GLOBE_RAMP + 0.3 || stairDist(x, y) < 0.9 || nearGate(x, y);
 
   // ---- walks ----
-  // Walks that share a map point get different levels, a hair apart, so their slab joints don't flicker where they overlap.
-  const taken = new Map(), level = new Map();
-  for (const r of walks) {
-    const keys = r.pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`);
-    let k = 0;
-    while (keys.some((key) => taken.get(key)?.has(k))) k++;
-    for (const key of keys) { if (!taken.has(key)) taken.set(key, new Set()); taken.get(key).add(k); }
-    level.set(r, k * 0.0015);
-  }
+  // joints.js joins the walks into runs and gives runs that meet different levels, a hair apart, so the slabs
+  // of one lie over the others at a junction and nothing flickers.
+  const runs = planJoints(walks.filter((r) => !stairs.has(r)), lines);
+  const hair = Math.min(0.0015, 0.0105 / Math.max(1, ...runs.map((r) => r.level))); // all of them stay below the plazas
   const slabs = new Surface(drape, { detail: nearEdge, keep: walkKeep });
-  walks.forEach((r, i) => {
-    const line = edged(lines.get(r)), hw = r.width / 2, tag = i % 97;
-    if (stairs.has(r)) return;
-    const extra = level.get(r), lift = (x, y) => walkLift(x, y) + extra;
-    slabs.lift = lift; slabs.full = WALK_LOW + WALK_RISE + extra;
-    slabs.ribbon(line, hw, hw, tag);
+  runs.forEach(({ line, level, loop }, i) => {
+    const tag = i % 97, extra = level * hair;
+    slabs.lift = (x, y) => walkLift(x, y) + extra; slabs.full = WALK_LOW + WALK_RISE + extra;
     const at = (p, o) => ({ x: p.x + p.nx * o, y: p.y + p.ny * o, s: p.s });
+    const cap = (piece, end, hw) => {
+      const rim = halfDisc(piece, end, hw);
+      slabs.poly(rim.flatMap((p) => [p.x, p.y, p.s, tag]));
+      for (let k = 1; k < rim.length; k++) slabs.wall(rim[k - 1], rim[k], tag);
+    };
     for (let k = 1; k < line.length; k++) {
-      slabs.wall(at(line[k - 1], -hw), at(line[k], -hw), tag);
-      slabs.wall(at(line[k], hw), at(line[k - 1], hw), tag);
+      const a = line[k - 1], b = line[k], hw = a.hw;
+      slabs.ribbon([a, b], hw, hw, tag);
+      slabs.wall(at(a, -hw), at(b, -hw), tag);
+      slabs.wall(at(b, hw), at(a, hw), tag);
+      // where the width changes, the wider piece ends round
+      if (k > 1 && line[k - 2].hw < hw) cap([a, b], 0, hw);
+      if (k < line.length - 1 && b.hw < hw) cap([a, b], -1, hw);
     }
-    const a = line[0], z = line.at(-1);
-    if (Math.hypot(a.x - z.x, a.y - z.y) < 0.01) return; // a loop has no ends
-    for (const end of [0, -1]) {
-      const cap = halfDisc(line, end, hw);
-      slabs.poly(cap.flatMap((p) => [p.x, p.y, p.s, tag]));
-      for (let k = 1; k < cap.length; k++) slabs.wall(cap[k - 1], cap[k], tag);
-    }
+    if (loop) return; // a loop has no ends
+    cap(line, 0, line[0].hw); cap(line, -1, line.at(-2).hw);
   });
 
   // ---- plazas ----

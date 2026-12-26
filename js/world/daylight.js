@@ -8,6 +8,7 @@ export const daylight = {
   sunDir: { value: new THREE.Vector3() },
   sunUp: { value: 0 },
   cloud: { value: 0 },
+  drift: { value: 0 },
   hour: { value: 14 }, // 0–24
   night: { value: 0 }, // 0 = full day, 1 = full night
   windowGlow: { value: 0 }, // 0–1, how strongly lit windows shine

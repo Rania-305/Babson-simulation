@@ -33,7 +33,7 @@ const TIMELINE = [
   [HOURS.golden, 'golden'], [HOURS.dusk, 'dusk'], [20.8, 'night'], [28.7, 'night'],
 ];
 
-const NOISE = `
+export const CLOUD_GLSL = `
 float hash(vec2 p) { vec3 q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -43,6 +43,11 @@ float fbm(vec2 p) {
   float s = 0.0, a = 0.5;
   for (int i = 0; i < 5; i++) { s += a * noise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 7.3; a *= 0.5; }
   return s;
+}
+float cloudDensity(vec3 d, float drift) {
+  vec2 p = d.xz / (d.y + 0.14) * vec2(0.85, 1.15) + vec2(drift, drift * 0.35);
+  p += 0.55 * vec2(noise(p * 0.9 + 3.1), noise(p * 0.9 + 11.7));
+  return fbm(p);
 }`;
 
 // Depth is forced to the far plane so the dome only fills pixels nothing else covered.
@@ -58,7 +63,7 @@ const DOME_FRAG = `
 uniform vec3 top, horizon, fogColor, sunDir, sunColor, moonDir, moonColor, cloudLit, cloudShade, hillNear, hillFar;
 uniform float haze, curve, cloud, drift, sunUp, moonUp;
 varying vec3 vDir;
-${NOISE}
+${CLOUD_GLSL}
 void main() {
   vec3 d = normalize(vDir);
   float h = max(d.y, 0.0);
@@ -72,9 +77,7 @@ void main() {
 
   // clouds on a flat layer overhead, stretched by perspective toward the horizon
   if (cloud > 0.0 && d.y > 0.02) {
-    vec2 p = d.xz / (d.y + 0.14) * vec2(0.85, 1.15) + vec2(drift, drift * 0.35);
-    p += 0.55 * vec2(noise(p * 0.9 + 3.1), noise(p * 0.9 + 11.7));
-    float n = fbm(p);
+    float n = cloudDensity(d, drift);
     float cover = smoothstep(0.45, 0.60, n) * smoothstep(0.02, 0.13, d.y) * cloud;
     vec3 body = mix(cloudLit, cloudShade, smoothstep(0.55, 0.85, n) * 0.5);
     c = mix(c, body + sunColor * sunUp * glow * 0.8, cover);
@@ -147,7 +150,7 @@ export function buildSky(scene, { hour = 10, dayMinutes = DAY_MINUTES.game, runn
     top: daylight.top, horizon: daylight.horizon, fogColor: color(), sunColor: color(), moonColor: { value: KEYS.night.key },
     cloudLit: color(), cloudShade: color(), hillNear: color(), hillFar: color(),
     sunDir: daylight.sunDir, moonDir: { value: new THREE.Vector3() },
-    haze: num(1), curve: num(1), cloud: daylight.cloud, drift: num(), sunUp: daylight.sunUp, moonUp: num(),
+    haze: num(1), curve: num(1), cloud: daylight.cloud, drift: daylight.drift, sunUp: daylight.sunUp, moonUp: num(),
   };
   const dome = new THREE.Mesh(new THREE.SphereGeometry(R, 32, 16), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, uniforms: u, vertexShader: DOME_VERT, fragmentShader: DOME_FRAG,

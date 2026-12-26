@@ -15,7 +15,7 @@ A 3D, open-world simulator of Babson College's campus, built to scale from real 
 - Early-fall trees standing where the aerial survey shows real ones, patchy lawns with grass and fallen leaves, brick plazas, flags of 73 countries, one pole each, around the Globe and along the park walks (USA, Massachusetts and Babson on taller poles at the College Drive entrance), and lamp posts that light the paths after dark
 - Day/night cycle (20 minutes in game, 4 on the homepage) with clouds, stars, fog, and lit windows on the Blender buildings
 - The homepage and game start at up to 900p and adjust between 720p, 900p and 1080p to target 60 FPS. The display height caps the resolution. FXAA smooths edges at every level. At the highest level, a stationary camera also blends subpixel samples over time.
-- Blue-grey windows reflect soft sky and cloud highlights that strengthen at grazing angles. Pavement has a satin sheen, railings have a clear coat, and sunlight shines through grass and leaves. Soft shadows and atmospheric haze add depth. The two higher settings also darken contact areas using screen-space ambient occlusion.
+- Blue-grey windows reflect the sky’s moving clouds, with stronger reflections at grazing angles. Pavement has a satin sheen, railings have a clear coat, and sunlight shines through grass and leaves. Soft shadows and atmospheric haze add depth. The two higher settings also darken contact areas using screen-space ambient occlusion.
 - Brick and slate have textured relief and roughness. The main pond reflects nearby scenery, fading to sky shimmer between 65 and 100 m from the water. The brightest windows glow after dark, sunlight scatters through gaps in the trees, and color grading cools the shadows as night falls.
 - Rigged, animated third-person student: walk, sprint, jump, collision with buildings, trees, and the Globe. The camera avoids walls and fades trees that block the view
 - HUD: location card, minimap with the current building name underneath (no floating labels in the world), full campus map (M), place discovery (69 places)
@@ -51,7 +51,7 @@ index.html, campus.html, founder.html   pages
 css/style.css                           all styling
 js/config.js                            constants (projection, player tuning, palette)
 js/map/                                 map loading, 2D geometry, ground heights (terrain.js), the outdoor survey (survey.js) and stairways (stairs.js)
-js/world/                               3D world: ground (ground.js, drape.js, pavement.js, steps.js), grass, trees, lamps, benches and signs (furniture.js, seating.js), statues, parked vehicles (vehicles.js), low walls (walls.js), the Trim and chapel grounds (sites.js), buildings, Blender model loader (models.js), sky and time of day, adaptive rendering
+js/world/                               3D world: ground (ground.js, drape.js, pavement.js, joints.js, steps.js), grass, trees, lamps, benches and signs (furniture.js, seating.js), statues, parked vehicles (vehicles.js), low walls (walls.js), the Trim and chapel grounds (sites.js), buildings, Blender model loader (models.js), sky and time of day, adaptive rendering
 assets/models/                          building and Globe GLBs + textures
 assets/blender/                         Blender sources and the scripts that generate the models
 assets/nature/                          tree and lamp GLBs + their Blender scripts
