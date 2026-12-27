@@ -5,12 +5,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PALETTE } from '../config.js';
-import { bbox, distToSegment, pointInPolygon, segmentIntersectT } from '../map/geom.js';
+import { bbox, distToSegment, ensureCCW, pointInPolygon, segmentIntersectT } from '../map/geom.js';
 import { TERRAIN_GLSL } from '../map/terrain.js';
 import { Surface, edged } from './drape.js';
 import { KERB_WIDTH, ROAD_LIFT, centerLine, halfDisc, isGlobePlaza, isPlaza, pavement, smoothLine, walkLine } from './pavement.js';
 import { stripeTexture } from './textures.js';
 import { daylight } from './daylight.js';
+import { COURTS } from './fence-lines.js';
 import { reflectPond } from './pond.js';
 
 export { isPlaza, smoothLine, walkLine } from './pavement.js';
@@ -20,7 +21,7 @@ export { isPlaza, smoothLine, walkLine } from './pavement.js';
 // The last four have real height, set in pavement.js. They get no slope-dependent offset, which would pull their
 // steep sides in front of the tops.
 const LAYER = {
-  water: { y: 0.008, order: 1 }, track: { y: 0.009, order: 2 }, pitch: { y: 0.01, order: 3 }, line: { y: 0.013, order: 4 },
+  water: { y: 0.008, order: 1 }, track: { y: 0.009, order: 2 }, court: { y: 0.0095, order: 2.5 }, pitch: { y: 0.01, order: 3 }, line: { y: 0.013, order: 4 },
   parking: { y: 0.016, order: 5 }, path: { y: 0.021, order: 6 }, road: { y: ROAD_LIFT, order: 7 }, mark: { y: 0.029, order: 8 }, symbol: { y: 0.033, order: 8.5 },
   walk: { order: 9 }, plaza: { order: 10 }, steps: { order: 11 }, kerb: { order: 12 },
 };
@@ -57,6 +58,7 @@ export function groundField(campus) {
     g.fillStyle = '#fff'; g.fillRect(b.minX, b.minY, w, h);
     g.fillStyle = g.strokeStyle = '#000';
     for (const a of campus.areas) if (/^(pitch|parking|water|track)$/.test(a.kind)) fill(g, a.pts, 0.3);
+    for (const pts of [...COURTS.surrounds, COURTS.strip]) fill(g, pts);
     for (const o of campus.buildings) fill(g, o.pts, 0.4);
     for (const r of campus.roads) {
       if (isPlaza(r)) { fill(g, r.pts, 0.4); continue; }
@@ -207,6 +209,8 @@ const glslFade = (hex, near, far) => `diffuseColor.rgb = mix(diffuseColor.rgb, $
 const glslPaint = (hex, width) => `vec2 mx = dFdx(map), my = dFdy(map);
   diffuseColor.rgb = mix(diffuseColor.rgb, ${v3(hex)}, 0.08 + 0.92 * smoothstep(${(width * 0.8).toFixed(3)}, ${(width * 4.5).toFixed(3)}, sqrt(abs(mx.x * my.y - mx.y * my.x))));`;
 const GLSL_PITCH = '';
+const GLSL_COURT = 'diffuseColor.rgb *= 0.96 + 0.06 * gNoise(map / 3.0) + fine * 0.04 * (gNoise(map * 9.0) - 0.5);'; // acrylic paint
+const COURT = { blue: 0x54799f, green: 0x5f8f6a }; // Building-refs/photos/general/30 and 31
 // Slow color shimmer; the sky is picked up through the fog color, which follows the time of day.
 const GLSL_WATER = `float wt = uGTime * 0.35;
   float broad = gNoise(map * 0.16 + vec2(wt * 0.3, -wt * 0.2));
@@ -216,6 +220,18 @@ const GLSL_WATER = `float wt = uGTime * 0.35;
   #ifdef USE_FOG
     diffuseColor.rgb = mix(diffuseColor.rgb, fogColor, 0.16 + 0.2 * broad + 0.16 * fine * smoothstep(0.7, 1.0, ripple));
   #endif`;
+
+// The lines of a doubles court that fills the outline: singles sidelines 1.37 m in, service lines 6.4 m from the net.
+function tennisLines(pts, surface) {
+  const k = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) > Math.hypot(pts[2].x - pts[1].x, pts[2].y - pts[1].y) ? 0 : 1;
+  const [o, along, , across] = [0, 1, 2, 3].map((i) => pts[(k + i) % 4]), L = Math.hypot(along.x - o.x, along.y - o.y), W = Math.hypot(across.x - o.x, across.y - o.y), HALF = 0.05;
+  const at = (s, t) => ({ x: o.x + ((along.x - o.x) * s) / L + ((across.x - o.x) * t) / W, y: o.y + ((along.y - o.y) * s) / L + ((across.y - o.y) * t) / W });
+  const line = (s0, t0, s1, t1) => surface.ribbon(edged([at(s0, t0), at(s1, t1)]), HALF, HALF);
+  for (const t of [HALF, 1.37, W - 1.37, W - HALF]) line(0, t, L, t);
+  for (const s of [HALF, L - HALF]) line(s, 0, s, W);
+  for (const s of [L / 2 - 6.4, L / 2 + 6.4]) line(s, 1.37, s, W - 1.37);
+  line(L / 2 - 6.4, W / 2, L / 2 + 6.4, W / 2);
+}
 
 export function buildGround(campus) {
   const group = new THREE.Group();
@@ -231,7 +247,7 @@ export function buildGround(campus) {
   }
 
   // land-use areas with their own surface (lawns, woods and wetland are blended into the terrain shader)
-  const areas = {}, outlines = flat(LAYER.line);
+  const areas = {}, outlines = flat(LAYER.line), courtLines = flat(LAYER.line);
   for (const a of campus.areas) {
     if (!/^(pitch|track|parking|water)$/.test(a.kind)) continue;
     if (a.kind === 'water') {
@@ -247,17 +263,24 @@ export function buildGround(campus) {
     }
     const s = areas[a.sport === 'tennis' ? 'tennis' : a.kind] ??= flat(LAYER[a.kind]);
     s.shape(a.pts);
+    if (a.sport === 'tennis' && a.pts.length === 4) tennisLines(a.pts, courtLines);
     if (a.kind === 'pitch' && a.area > 600) outlines.ribbon(edged([...a.pts, a.pts[0]]), 0.16, 0.16);
   }
   const stripes = stripeTexture(); stripes.repeat.set(1 / 12, 1 / 12);
   const mats = {
     pitch: () => groundMaterial(field, GLSL_PITCH, LAYER.pitch, { color: PALETTE.pitch, map: stripes }),
-    tennis: () => groundMaterial(field, GLSL_PITCH, LAYER.pitch, { color: 0x3d7f6d }),
+    tennis: () => groundMaterial(field, GLSL_COURT, LAYER.pitch, { color: COURT.blue }),
     track: () => groundMaterial(field, GLSL_PATH, LAYER.track, { color: PALETTE.track }),
     parking: () => groundMaterial(field, GLSL_ASPHALT, LAYER.parking, { color: PALETTE.parking }),
     water: () => groundMaterial(field, GLSL_WATER, LAYER.water, { color: PALETTE.water }),
   };
   for (const [kind, s] of Object.entries(areas)) show(s, mats[kind](), kind, { uv: kind === 'pitch' });
+
+  const surround = flat(LAYER.court), strip = flat(LAYER.court);
+  for (const pts of COURTS.surrounds) surround.shape(ensureCCW(pts));
+  strip.shape(ensureCCW(COURTS.strip));
+  show(surround, groundMaterial(field, GLSL_COURT, LAYER.court, { color: COURT.green }), 'court-surrounds');
+  show(strip, groundMaterial(field, GLSL_COURT, LAYER.court, { color: PALETTE.concrete }), 'court-strip');
 
   // roads and trails lie flat; walks, plazas, kerbs and stairs are raised
   const roads = flat(LAYER.road), trails = flat(LAYER.path);
@@ -286,6 +309,7 @@ export function buildGround(campus) {
 
   const { yellow, white, stalls, whiteStalls, blue, symbols } = buildMarkings(campus, lines, (layer = LAYER.mark) => flat(layer));
   show(outlines, groundMaterial(field, glslFade(PALETTE.pitch, 120, 320), LAYER.line, { color: PALETTE.trim }), 'pitch-lines');
+  show(courtLines, groundMaterial(field, glslFade(COURT.blue, 150, 400), LAYER.line, { color: PALETTE.trim }), 'court-lines');
   show(yellow, groundMaterial(field, glslPaint(PALETTE.asphalt, 0.16), LAYER.mark, { color: PAINT.yellow }), 'centre-lines');
   show(white, groundMaterial(field, glslPaint(PALETTE.asphalt, 0.48), LAYER.mark, { color: PALETTE.trim }), 'white-lines');
   show(stalls, groundMaterial(field, glslPaint(PALETTE.parking, 0.14), LAYER.mark, { color: PAINT.yellow }), 'stalls');

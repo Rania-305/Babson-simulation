@@ -11,16 +11,21 @@
 </head>
 <body class="home-page founder-page">
   <main class="home">
+    <a class="back-btn" href="index.html#modes" aria-label="Back" title="Back"></a>
     <div class="home-body">
       <h1 class="home-title">Founder Mode</h1>
       <div class="home-panels">
         <div class="home-panel">
           <p class="slot-notice">Coming soon</p>
-          <p>Pick a startup idea (dorm snack delivery… or Uber for Squirrels), choose your founder style (Do-Gooder, Hustler, or Shark), and climb from Freshman With an Idea to Graduating CEO. It’s being built on the same campus as Campus Simulation and arrives after it ships.</p>
-          <div class="menu-list"><a class="menu-item" href="index.html">Back to homepage</a></div>
+          <p>Pick a startup idea (dorm snack delivery… or Uber for Squirrels), choose your founder style (Do-Gooder, Hustler, or Shark), and climb from Freshman With an Idea to Graduating CEO. It’s being built on the same campus as Explore the World and arrives after it ships.</p>
         </div>
       </div>
     </div>
   </main>
+
+  <script>
+    // Esc goes back, as on the homepage
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.querySelector('.back-btn').click(); });
+  </script>
 </body>
 </html>

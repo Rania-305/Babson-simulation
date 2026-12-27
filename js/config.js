@@ -27,6 +27,17 @@ export const RIDES = {
   bike: { name: 'bike', cruise: 10, boost: 15, accel: 6, turn: 2.8 },
 };
 
+// Fancy cars the player can drive (js/game/cars.js; models in js/world/car-models.js). Speeds in m/s, the rest in m/s²:
+// accel from standstill, brake with S, grip sideways in a bend. engine: Hz of the firing note at idle and at the red
+// line, gears, and growl from 0 (hushed) to 1 (raw).
+export const CARS = {
+  supercar: { name: 'supercar', car: true, top: 40, reverse: 7, accel: 11, brake: 17, grip: 13, engine: { idle: 58, red: 420, gears: 6, growl: 1 } },
+  spyder: { name: 'open-top supercar', car: true, top: 37, reverse: 7, accel: 10, brake: 16, grip: 12.5, engine: { idle: 54, red: 380, gears: 6, growl: 0.85 } },
+  tourer: { name: 'grand tourer', car: true, top: 34, reverse: 6, accel: 8, brake: 14, grip: 11, engine: { idle: 46, red: 290, gears: 6, growl: 0.55 } },
+  saloon: { name: 'luxury sedan', car: true, top: 31, reverse: 6, accel: 6.5, brake: 13, grip: 9.5, engine: { idle: 40, red: 220, gears: 7, growl: 0.2 } },
+  crossover: { name: 'luxury crossover', car: true, top: 30, reverse: 6, accel: 6.5, brake: 13, grip: 9, engine: { idle: 42, red: 235, gears: 7, growl: 0.35 } },
+};
+
 // Top of the sidewalk slabs above the lawn, in meters. Stairs, terraces and hand-laid paving line up with it.
 export const WALK_TOP = 0.05;
 
@@ -40,6 +51,7 @@ export const SAVE = {
 // Sound on/off belongs to this browser, not to a save slot, so it has its own localStorage key.
 export const SOUND_KEY = 'babsonsim.sound';
 export const MUSIC_KEY = 'babsonsim.music';
+export const MUSIC_VOLUME_KEY = 'babsonsim.musicVolume';
 
 // Voxel world (DESIGN.md §2.1–2.2). Sizes are meters; layer counts are blocks.
 export const VOXEL = {

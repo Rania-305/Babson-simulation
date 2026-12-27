@@ -1,5 +1,6 @@
 // E-scooters and bikes the player can ride: the player's own scooter plus shared ones beside the campus bike racks.
 // How they drive is in Player.steer(); this file parks them, finds the nearest one and handles getting on and off.
+// The cars (cars.js) are rides too.
 import * as THREE from 'three';
 import { PALETTE, PLAYER, RIDES } from '../config.js';
 import { distToSegment } from '../map/geom.js';
@@ -7,21 +8,30 @@ import { createRideModel } from '../world/ride-models.js';
 
 const REACH = 2.2; // how close the player must stand to get on
 const HIDE = 180; // parked ones vanish beyond this distance
+export const STOPPED = 3; // a car must be slower than this (m/s) to get out
 const KICKSTAND = 0.09; // how far a parked one leans over
 const SHARED = { scooter: [PALETTE.gold, PALETTE.white], bike: [0x2f5f8f, 0xa63a2c, 0x3d4247] };
 
 export class Ride {
-  constructor(kind, color, own = false) {
+  constructor(kind, color, own = false, spec = RIDES[kind], model = createRideModel(kind, color)) {
     this.kind = kind;
     this.own = own;
-    this.spec = RIDES[kind];
-    this.model = createRideModel(kind, color);
+    this.spec = spec;
+    this.model = model;
+    this.range = HIDE;
+    this.exits = [[Math.PI / 2, 0.75], [-Math.PI / 2, 0.75], [Math.PI, 1.3]]; // where to step off, best first: angle from the heading, distance
     this.x = this.y = this.yaw = 0; // map position; yaw as in Player
     this.base = 0;
     this.phase = 0; // of the pedals
   }
 
   get label() { return this.own ? `your ${this.spec.name}` : `this ${this.spec.name}`; }
+  get prompt() { return `Ride ${this.label}`; }
+
+  // The point of it nearest to map (x, y).
+  touch() { return this; }
+
+  unpark() { this.model.parked(false); }
 
   park(collision, x, y, yaw) {
     Object.assign(this, { x, y, yaw });
@@ -100,9 +110,9 @@ export class Rides {
     if (player.ride || !player.grounded) return null;
     let best = null, bestDist = REACH;
     for (const r of this.list) {
-      const d = Math.hypot(r.x - player.mapX, r.y - player.mapY);
+      const at = r.touch(player.mapX, player.mapY), d = Math.hypot(at.x - player.mapX, at.y - player.mapY);
       if (d >= bestDist || Math.abs(r.base - player.pos.y) > 1.2) continue;
-      if (this.collision.raycast(player.mapX, player.mapY, player.pos.y + 0.5, r.x, r.y, r.base + 0.5) < 1) continue; // behind a wall
+      if (this.collision.raycast(player.mapX, player.mapY, player.pos.y + 0.5, at.x, at.y, r.base + 0.5) < 1) continue; // behind a wall
       best = r; bestDist = d;
     }
     return best;
@@ -113,7 +123,7 @@ export class Rides {
     if (player.ride) return this.getOff(player);
     const ride = this.nearest(player);
     if (!ride) return false;
-    ride.model.parked(false);
+    ride.unpark(this.collision);
     player.mount(ride);
     return true;
   }
@@ -121,22 +131,26 @@ export class Rides {
   getOff(player) {
     if (!player.grounded) return false;
     const { collision } = this, { ride, yaw, mapX: x, mapY: y } = player, h = player.pos.y;
-    player.dismount();
-    this.group.add(ride.model.group);
-    ride.park(collision, x, y, yaw);
-    // step off to the left, else to the right or behind; with no room at all the player stays put
-    for (const angle of [Math.PI / 2, -Math.PI / 2, Math.PI]) {
-      const d = angle === Math.PI ? 1.3 : 0.75, px = x + Math.sin(yaw + angle) * d, py = y - Math.cos(yaw + angle) * d;
+    if (ride.spec.car && player.moved > STOPPED) return false;
+    // to the left, else to the right or behind
+    let spot = null;
+    for (const [angle, d] of ride.exits) {
+      const px = x + Math.sin(yaw + angle) * d, py = y - Math.cos(yaw + angle) * d;
       const q = collision.resolve(px, py, PLAYER.radius, h);
       if (Math.hypot(q.x - px, q.y - py) > 0.05 || Math.abs(collision.groundAt(px, py) - h) > 0.5) continue;
       if (collision.raycast(x, y, h + 0.5, px, py, h + 0.5) < 1) continue;
-      player.stepTo(px, py);
+      spot = [px, py];
       break;
     }
+    if (!spot && ride.spec.car) return false; // walled in: no door opens
+    player.dismount();
+    this.group.add(ride.model.group);
+    ride.park(collision, x, y, yaw);
+    if (spot) player.stepTo(...spot); // with no room at all the player stays put
     return true;
   }
 
   update(dt, focus) {
-    for (const r of this.list) if (r.model.group.parent === this.group) r.model.group.visible = Math.hypot(r.x - focus.x, -r.y - focus.z) < HIDE;
+    for (const r of this.list) if (r.model.group.parent === this.group) r.model.group.visible = Math.hypot(r.x - focus.x, -r.y - focus.z) < r.range;
   }
 }

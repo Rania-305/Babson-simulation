@@ -10,6 +10,7 @@ export class CollisionWorld {
     this.cells = new Map();
     this.polys = [];
     this.ceilings = []; // storeys above an open ground floor: nobody bumps into them, but the camera must not enter
+    this.movers = new Set(); // moving circles { x, y, r, height (scene y of the top) }, updated in place by whoever drives them
     this.groundAt = () => 0; // scene y of the walkable surface at map (x, y); world.js plugs in the real ground
   }
 
@@ -42,6 +43,17 @@ export class CollisionWorld {
       minX = Math.min(minX, a.x); maxX = Math.max(maxX, a.x); minY = Math.min(minY, a.y); maxY = Math.max(maxY, a.y);
     }
     this.insert(poly, minX, minY, maxX, maxY);
+    return poly;
+  }
+
+  // Takes away something addPolygon() returned.
+  remove(poly) {
+    this.polys = this.polys.filter((p) => p !== poly);
+    const xs = poly.pts.map((p) => p.x), ys = poly.pts.map((p) => p.y);
+    this.cellsFor(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), (k) => {
+      const c = this.cells.get(k);
+      if (c) this.cells.set(k, c.filter((it) => it !== poly && it.poly !== poly));
+    });
   }
 
   addCircle(x, y, r, height = 4, base = this.groundAt(x, y)) {
@@ -51,10 +63,10 @@ export class CollisionWorld {
   // A block that hangs between two scene heights over an outline
   addCeiling(pts, low, high) { this.ceilings.push({ pts, low, high }); }
 
-  // Underside of the storey above a map position, or Infinity in the open
-  ceilingAt(x, y) {
+  // Underside of the storey above a map position, or Infinity in the open and for a height h over its roof
+  ceilingAt(x, y, h) {
     let low = Infinity;
-    for (const c of this.ceilings) if (pointInPolygon(x, y, c.pts)) low = Math.min(low, c.low);
+    for (const c of this.ceilings) if (h < c.high && pointInPolygon(x, y, c.pts)) low = Math.min(low, c.low);
     return low;
   }
 
@@ -72,6 +84,11 @@ export class CollisionWorld {
   resolve(x, y, r, footY = this.groundAt(x, y)) {
     for (let iter = 0; iter < 3; iter++) {
       let moved = false;
+      for (const m of this.movers) {
+        const dx = x - m.x, dy = y - m.y, min = r + m.r, d = Math.hypot(dx, dy);
+        if (d >= min || m.height <= footY + 0.05) continue;
+        x = m.x + (d > 1e-6 ? dx / d : 1) * min; y = m.y + (d > 1e-6 ? dy / d : 0) * min; moved = true;
+      }
       for (const it of this.query(x - r - 1, y - r - 1, x + r + 1, y + r + 1)) {
         if (it.height <= footY + 0.05) continue;
         if (it.type === 'seg') {
@@ -79,12 +96,11 @@ export class CollisionWorld {
           const dx = x - c.x, dy = y - c.y;
           const d = Math.hypot(dx, dy);
           if (d < r && d > 1e-6) {
-            // only push outward (polygons are CCW, outward normal is to the right of a->b)
-            const nx = it.by - it.ay, ny = -(it.bx - it.ax);
-            const side = dx * nx + dy * ny;
-            const push = side >= 0 ? r - d : r + d;
-            const ux = side >= 0 ? dx / d : -dx / d, uy = side >= 0 ? dy / d : -dy / d;
-            x += ux * push; y += uy * push; moved = true;
+            // Behind this edge (polygons are CCW, outward is to the right of a->b) is not always inside the polygon: beside
+            // a thin wall one is behind its end faces and its far side. Pushed "outward" there, one would pass through it.
+            const behind = dx * (it.by - it.ay) - dy * (it.bx - it.ax) < 0;
+            if (behind && pointInPolygon(x, y, it.poly.pts)) continue; // really inside: the polygon itself ejects
+            x += (dx / d) * (r - d); y += (dy / d) * (r - d); moved = true;
           }
         } else if (it.type === 'circle') {
           const dx = x - it.x, dy = y - it.y;

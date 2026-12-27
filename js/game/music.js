@@ -54,16 +54,19 @@ export class Music {
     this.sound = sound;
     this.muted = muted;
     this.level = 1;
+    this.setting = 50; // the volume slider, 0 to 100
     this.at = 0; // position in the song, in eighth notes
     this.next = 0; // when that note is due, in context time
     this.ctx = null;
   }
 
   setMuted(muted) { this.muted = !!muted; this.refresh(); }
-  // 0 = silent, 1 = full volume
+  setVolume(setting) { this.setting = setting; this.refresh(0.05); }
+  // set by the game, not the player: 0 = silent, 1 = as loud as the slider says
   setLevel(level) { this.level = level; this.refresh(); }
 
-  get volume() { return this.muted ? 0 : VOLUME * this.level; }
+  // squared, because ears judge loudness by ratio: the middle of the slider is VOLUME and the top is 4 times that
+  get volume() { return this.muted ? 0 : VOLUME * (this.setting / 50) ** 2 * this.level; }
 
   refresh(fade = 0.12) {
     if (!this.ctx) return;

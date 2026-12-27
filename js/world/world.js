@@ -11,6 +11,9 @@ import { buildGrass } from './grass.js';
 import { buildFurniture } from './furniture.js';
 import { buildFlags } from './flags.js';
 import { buildLamps } from './lamps.js';
+import { buildSpirit } from './spirit.js';
+import { buildTraffic } from './traffic.js';
+import { buildWalkers } from './walkers.js';
 import { buildVehicles } from './vehicles.js';
 import { buildWalls } from './walls.js';
 import { buildFences } from './fences.js';
@@ -113,16 +116,22 @@ export async function buildWorld(campus, onProgress = () => {}, { sky: skyOption
 
   if (campus.globe) add(await buildGlobeModel(campus.globe, collision).catch(() => buildGlobe(campus.globe, collision)));
   if (campus.globe) add(buildFlags(campus, collision));
-  add(buildLamps(campus, collision)); // after the trees, so posts avoid the trunks
+  const lamps = add(buildLamps(campus, collision)); // after the trees, so posts avoid the trunks
   const furniture = add(buildFurniture(campus, collision)); // and after the lamps
+  const spirit = add(buildSpirit(campus, collision, lamps.positions)); // banners hang on the lamp posts
   add(buildGrass(campus, collision));
+  // What moves shares one list, so cars, people and the player can keep out of each other's way.
+  // player is { x, y } in map meters once the game sets it; running is false while the game is paused.
+  const street = { cars: [], people: [], player: null, running: true };
+  const traffic = add(buildTraffic(campus, collision, street));
+  const walkers = add(buildWalkers(campus, collision, street));
 
   const labels = buildLabels(campus.labels, campus.terrain.heightAt);
   scene.add(labels.group);
 
   onProgress('Almost there…'); await nextFrame();
   return {
-    scene, collision, sky, labels, treeCount: trees.count, furnitureCount: furniture.count, racks: furniture.racks, vehicleCount: vehicles.count, wallCount: walls.count, fenceCount: fences.count, siteCount: sites.count, add,
+    scene, collision, sky, labels, treeCount: trees.count, furnitureCount: furniture.count, racks: furniture.racks, vehicleCount: vehicles.count, stalls: vehicles.spots, wallCount: walls.count, fenceCount: fences.count, siteCount: sites.count, spirit, street, traffic, walkers, add,
     update(dt, focus, cameraPos, labelDist) {
       sky.update(dt, focus, cameraPos); // first, so the parts read this frame's daylight
       for (const p of parts) p.update(dt, focus);

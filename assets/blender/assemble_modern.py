@@ -222,11 +222,18 @@ def lgrac(K, f):
     red = shade(BRICK, 0.82)
     wide = blind_arches(5.4, 3.0, False, ((1.6, 7.4),))
     top = flat(STONE, 0.7, PAL['hvac'], units=4)
+
+    def over_door(K, s):
+        """Garden wall of the fitness wing: the last window starts above the canopy of the side door below it."""
+        cut = 13.4  # between the second and third window
+        for x0, x1, face in ((s.x0, cut, wide), (cut, s.x1, blind_arches(5.4, 3.0, False, ((3.3, 7.4),)))):
+            face(K, Wall(s.M, x0, x1, s.z0, s.z1, s.L, s.vol, s.edge))
+
     # field house west of the entrance
     K.add([f[10], f[11], f[12], (-180.4, 352.5)], 10.0, wide, {1: plain([(9.0, .12, shade(BRICK, .7))])}, roof=top, color=red,
           doors={1: [dict(x=6.7, w=1.8, h=2.4, canopy=PAL['coping'], cd=1.1)]})  # at the end of the service drive, photos/30/04
     # fitness wing east of it, arches in front
-    K.add([(-171.0, 390.4), (-171.0, 352.3), f[17], (-151.0, 376), (-109.5, 376), f[4], f[5]], 10.0, wide, {6: blind_arches()}, roof=top, color=red)
+    K.add([(-171.0, 390.4), (-171.0, 352.3), f[17], (-151.0, 376), (-109.5, 376), f[4], f[5]], 10.0, wide, {1: over_door, 6: blind_arches()}, roof=top, color=red)
     # white entrance tower and the glazed spine behind it
     K.add([(-180.2, 388.8), (-180.4, 352.5), (-171.0, 352.3), (-171.0, 388.8)], 10.9, plain(color=red), roof=flat(TRIM, 0.6, PAL['hvac']), color=red)
     K.add([f[7], f[8], f[9], f[10]], 13.2, tower_glass, base=False, color=TRIM,
@@ -530,7 +537,9 @@ def sorenson(K, f):
     L = math.hypot(*v)
     go = lambda p, d: (p[0] + v[0] / L * d, p[1] + v[1] / L * d)
     pav = [f[5], f[8], f[9], go(f[5], L)]
-    K.add(pav, 10.4, PAVILION, roof=pavilion_roof, doors={1: [dict(x=4.6, w=1.9, h=2.4)]})
+    K.add(pav, 10.4, PAVILION, roof=pavilion_roof, doors={
+        0: [dict(x=7.2, w=1.9, h=2.4)],  # under the bridge, facing the one of Reynolds, 26/03
+        1: [dict(x=4.6, w=1.9, h=2.4)]})
     front = kit.frame(*K.local([f[8], f[9]]))
     h, x, words = 0.1, 0.0, []  # 25/07: the donors' names, a gap at the middle, then the rest
     for word in ('RICHARD', '&', 'SANDRA', 'SORENSON', '', 'CENTER', 'FOR', 'THE', 'ARTS'):
@@ -603,9 +612,35 @@ def mandell(K, f):
     # The map footprint includes the open terrace behind the building. The real walls follow aerial/12: the concave
     # side runs on in a curve to A, then the west end steps back (A, B, C) like the front does at f[10].
     m, A, B, C = (243.2, -89.6), (238.0, -90.8), (238.0, -95.6), (232.87, -95.6)
-    rows = [0.9 + 2.95 * i for i in range(5)]
-    courses = [(3.3, 0.14, shade(BRICK, .75)), (12.4, 0.14, shade(BRICK, .75))]
-    w = punched(rows, 1.2, 1.75, 3.0, 0.7, 1, 2, bands=courses, pair=0.25)
+    sills, tall = [0.6 + 2.95 * i for i in range(5)], 1.95
+    LIGHT, PAIR, GRID = 1.1, 2.6, 1.8  # widths: one light, two lights with a brick pier, white grid
+    width = {'S': LIGHT, 'P': PAIR, 'G': GRID, 'R': 4 * GRID}
+
+    def windows(row=''):
+        """Brick with one row of windows on every floor, evenly spread, left to right as seen from outside (81/01, 81/02):
+        S single light, P pair, G white grid that stands proud of the brick, R four grids side by side."""
+        def face(K, s):
+            gap = (s.L - sum(width[c] for c in row)) / max(1, len(row))
+            holes, grids, x = [], [], gap / 2
+            for c in row:
+                n, lw, step = {'S': (1, LIGHT, 0), 'P': (2, LIGHT, PAIR - LIGHT), 'G': (1, GRID, 0), 'R': (4, GRID, GRID)}[c]
+                for i in range(n):
+                    a = x + i * step
+                    if a > s.x0 + 0.1 and a + lw < s.x1 - 0.1:
+                        (grids if c in 'GR' else holes).extend((a, a + lw, z, z + tall, False) for z in sills if z > s.z0 + 0.1 and z + tall < s.z1 - 0.3)
+                x += width[c] + gap
+            brick_wall(K, s, holes, jambs=False)
+            for a, c, z, top, _ in holes:  # a low vent, a tall pane and a top light
+                glazing(K, s.M, a, c, z, top, 1, (0.2, 0.83), case=(tuple(shade(s.color, 0.85)), None, 0))
+            for a, c, z, top, _ in grids:
+                glazing(K, s.M, a, c, z, top, (0.17, 0.83), (0.17, 0.83), y=-0.03)
+            if K.near:  # soldier courses above and below every row
+                for z in sills:
+                    for low in (z - 0.32, z + tall + 0.04):
+                        band(K, s, low, 0.2, shade(s.color, 0.72), 0.015)
+        return face
+
+    brick = windows()
     # ribbons of glass between white floor panels (81/01)
     bars = [2.95, 3.75, 5.9, 6.7, 8.85, 9.65, 11.8, 12.6, 14.4]
     window_wall = curtain(bars, 1.55, TRIM, {i: TRIM for i in range(2, 11, 2)}, kind='pane', lit=0.9)
@@ -620,19 +655,31 @@ def mandell(K, f):
     glass = 6.2  # width of the glass beside the front doors; brick from there to the corner
 
     def front(K, s):
-        for piece, face in ((part(s, 0, glass, 0, 99), ribbons), (part(s, glass, 99, 0, 99), plain(courses))):
+        for piece, face in ((part(s, 0, glass, 0, 99), ribbons), (part(s, glass, 99, 0, 99), brick)):
             if piece:
                 face(K, piece)
 
     def terrace_side(K, s):
-        for piece, face in ((part(s, 0, 99, 0, 3.25), lobby), (part(s, 0, 99, 3.25, 99), w)):
+        for piece, face in ((part(s, 0, 99, 0, 3.25), lobby), (part(s, 0, 99, 3.25, 99), windows('SP'))):
             if piece:
                 face(K, piece)
 
+    def north(K, s):  # two strips of glass from the ground to the roof, the far one behind a white fin (81/01)
+        at_x = (0, 1.0, 2.2, s.L - 2.0, s.L - 0.7, s.L)
+        for i, (a, c) in enumerate(zip(at_x, at_x[1:])):
+            piece = part(s, a, c, 0, 99)
+            if piece:
+                (ribbons if i in (1, 3) else brick)(K, piece)
+        if K.near:
+            K.b.box(s.M, at_x[3] - 0.12, at_x[3], -0.5, 0, 0.42, s.z1 - 0.8, TRIM, 'Y')
+
     main = [*f[1:11], *f[13:19], m, A, B, C]
     edge = lambda p: main.index(p)
-    K.add(main, 15.0, w, {edge(f[9]): plain(courses), edge(m): terrace_side, edge(B): ribbons}, roof=flat(TRIM, 0.35, units=5))
-    K.add([f[10], f[11], f[12], f[13]], 15.6, w, {0: front}, roof=flat(TRIM, 0.35))
+    # the curved front from the drive's end round to the doors, then the hollow side from the north block to the terrace
+    rows = {1: 'SP', 2: 'PG', 3: 'R', 4: 'PP', 5: 'PP', 6: 'R', 7: 'GP', 8: 'PS', 13: 'PS', 14: 'GG', 15: 'PSP', 16: 'PS', 17: 'GG', 18: 'P'}
+    faces = {edge(f[i]): windows(row) for i, row in rows.items()}
+    K.add(main, 15.0, brick, {**faces, edge(m): terrace_side, edge(A): windows('P'), edge(B): ribbons, edge(C): windows('PSP')}, roof=flat(TRIM, 0.35, units=5))
+    K.add([f[10], f[11], f[12], f[13]], 15.6, brick, {0: front, 1: north, 2: windows('PSP')}, roof=flat(TRIM, 0.35))
     K.outline = [*f[1:19], m, A, B, C]
 
     # front canopy: from the end wall across the doors and round the corner of the north block
@@ -1196,7 +1243,7 @@ DORM_ROOF = lambda n=0: flat(PAL['granite'], 0.22, GREY_ROOF, units=n)
 
 def tower_front(word='', stacked=False, broad=None):
     """Lettered 7 m block of a tower: slim windows near both edges leave the brick between them free (10/02, 11/01).
-    broad: (row, x0, x1) of the one wide window that replaces a pair of slim ones."""
+    broad: (row, x0, x1) of the one wide window that replaces a pair of slim ones. A word may have two lines."""
     def f(K, s):
         rows = [0.75, 3.4, 6.05, 8.7]
         wins = [(x - 0.55, x + 0.55, z) for i, z in enumerate(rows) for x in (0.95, s.L - 0.95) if not (broad and i == broad[0])]
@@ -1211,10 +1258,38 @@ def tower_front(word='', stacked=False, broad=None):
         if broad[0] == 0:  # Canfield: across the middle of the block
             x, z, h = s.L / 2, 4.9, 1.25
         else:  # Keith: left of the wide window; a stacked word climbs on between the slim ones
-            x, z, h = (3.2, 3.75, 4.5 / len(word)) if stacked else (2.25, 3.75, 1.2)
-        serif(K, s.M @ at(x, 0, z), word, h, TRIM, stacked)
+            x, z, h = (3.2, 3.75, 4.5 / len(word)) if stacked else (2.25, 3.75, 0.85 if '\n' in word else 1.2)
+        for i, line in enumerate(word.split('\n')[::-1]):
+            serif(K, s.M @ at(x, 0, z + 1.28 * h * i), line, h, TRIM, stacked)
         K.lights.append((tuple(s.M @ Vector((x, -2.2, z - 0.8))), 0.5, 3.0))
     return f
+
+
+def johnson_house(K, M, x):
+    """Emblem and sign of The Johnson House: an impossible triangle in red, green and black with pale edges, over its
+    name on a white board (logo from the owner; place and size after 10/02). x: middle, along the wall."""
+    red, green, black = tint('b01f2e'), tint('15844a'), tint('0c0c0c')
+    p = lambda *q: [((a - 572) / 910 * 1.75, (990 - c) / 910 * 1.75) for a, c in q]  # logo pixels -> metres, 1.75 m high
+    top, apex, foot, heel = (498, 80), (498, 345), (848, 680), (365, 835)
+    left, right = (130, 990), (1090, 835)
+    bars = [(red, p((55, 840), left, apex, top)), (red, p(top, apex, (700, 680), foot)),
+            (green, p(top, foot, right, (655, 80))), (green, p((455, 680), heel, right, foot)),
+            (black, p(left, (1020, 990), right, heel)), (black, p(left, heel, (570, 470), apex))]
+    E = M @ at(x, 0, 4.72)
+    y0, y1 = (-0.05, -0.065) if K.near else (-2 * FAR_STEP, -3 * FAR_STEP)
+    # each half of a bar lies on a slightly larger pale one, which shows as the line between the colours
+    for color, pts in bars:
+        for c, grow, y in ((TRIM, 0.022, y0), (color, -0.011, y1)):
+            K.b.add([(a, y, z) for a, z in kit.offset(pts, grow)], [[0, 1, 2, 3]], c, 'decal', E)
+    for pts in (bars[0], bars[2], bars[4]) if K.near else ():  # the pale edge is as thick as the emblem stands out
+        o = kit.offset(pts[1], 0.022)
+        K.b.add([(a, y, z) for y in (y0, 0) for a, z in o], [[k, k + 4, (k + 1) % 4 + 4, (k + 1) % 4] for k in range(4)], TRIM, 'decal', E)
+    if K.near:
+        K.b.box(M, x - 1.35, x + 1.35, -0.06, 0, 4.0, 4.44, TRIM, 'Y')
+        serif(K, M @ at(x, -0.06, 4.12), 'JOHNSON HOUSE', 0.2, black, depth=0.012)
+    else:
+        K.b.quad(M, [(x - 1.35, y0, 4.0), (x + 1.35, y0, 4.0), (x + 1.35, y0, 4.44), (x - 1.35, y0, 4.44)], TRIM)
+    K.lights.append((tuple(M @ Vector((x, -2.2, 4.1))), 0.5, 3.0))
 
 
 def tower_entrance(letter=''):
@@ -1248,8 +1323,12 @@ def stepped(K, f, deg, faces, doors=None):
 def canfield(K, f):
     """Letters face the plaza to the west. Entrances A to C from north to south, and a lavender door at the road end (10/01, 10/02)."""
     front = lambda word='': tower_front(word, broad=(0, 0.45, 2.75))
+
+    def johnson(K, s):
+        front()(K, s)
+        johnson_house(K, s.M, s.L / 2)
     door = lambda i, leaf=IRON: [dict(x=math.dist(f[i], f[i + 1]) / 2, w=1.4, h=2.3, color=IRON, leaf=leaf)]
-    stepped(K, f, -25.7, {16: front(), 20: front('ΣΦΕ'), 24: front('ΔΤΔ'), 28: front('ΣΚ'),  # the small sign on the first block is illegible
+    stepped(K, f, -25.7, {16: johnson, 20: front('ΣΦΕ'), 24: front('ΔΤΔ'), 28: front('ΣΚ'),
                           18: tower_entrance('A'), 22: tower_entrance('B'), 26: tower_entrance('C'), 30: tower_entrance()},
             {18: door(18), 22: door(22), 26: door(26), 30: door(30, LILAC)})
 
@@ -1260,7 +1339,7 @@ WALK_BACK = -2.2         # its back wall, in the frame of turned(); the towers' 
 
 
 def stair_lobby(K, s):
-    """Back wall of the covered walk. Behind the ONE, GIVE and chi omega bays: navy door and glazed stair, 11/01."""
+    """Back wall of the covered walk. Behind the ONE, FIRST GEN and chi omega bays: navy door and glazed stair, 11/01."""
     spots = [15.14 - y for y in (4.9, -4.5, -13.8)]  # left side of each lobby, seen from outside
     brick_wall(K, s, [(x, x + 3.9, 0, 2.45, False) for x in spots], z1=CLEAR + 0.05)
     b = K.b
@@ -1280,10 +1359,10 @@ def stair_lobby(K, s):
 
 
 def keith(K, f):
-    """Letters face the sunken court to the west (11/01, 11/02). Below them one walks behind brick piers, past the
-    doors of three towers. The walk opens to the south as well: daylight shows there behind the last bay."""
+    """Letters face the sunken court to the west (11/01, 11/02; the third tower was GIVE there
+    and is First Gen now). Below them one walks behind brick piers, past the doors of three towers. The walk opens to the south as well: daylight shows there behind the last bay."""
     front = lambda word, stacked=False: tower_front(word, stacked, (1, 4.4, 6.5))
-    stepped(K, f, 22.6, {2: front('ΚΚΓ'), 6: front('ONE', True), 10: front('GIVE', True), 14: front('ΧΩ')})
+    stepped(K, f, 22.6, {2: front('ΚΚΓ'), 6: front('ONE', True), 10: front('FIRST\nGEN'), 14: front('ΧΩ')})
     c = [sum(p[i] for p in f) / len(f) for i in (0, 1)]
     t, box = turned(*c, 22.6)
     upper = K.volumes[-1]

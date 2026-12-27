@@ -8,6 +8,7 @@ const EDGE = 2; // meters kept from the edge of the world
 const SHORE = 0.5; // and from water
 const TILT = 0.35; // most the ground may differ within SPAN meters of a landing
 const SPAN = 0.6;
+const ON_ROAD = 15; // a car goes this much further to land on one
 const LIMIT = 120; // the search gives up this far from the pick
 const DOORSTEP = 9; // a landing for a building is at most this far from its walls
 const OFF_ROAD = 6; // walk this much further to stay off a road
@@ -48,7 +49,11 @@ const compass = (dx, dy) => (Math.hypot(dx, dy) < 0.01 ? 0 : ((Math.atan2(dx, dy
 
 // The rules for one search. It remembers the closed-off pockets it has found.
 class Search {
-  constructor(campus, collision) {
+  // hull: { r, reach } of the car the player is in, which needs more room
+  constructor(campus, collision, hull = null) {
+    this.hull = hull;
+    this.room = hull ? hull.r + hull.reach : ROOM;
+    this.body = hull ? hull.r : PLAYER.radius;
     this.index = indexOf(campus);
     this.collision = collision;
     this.bounds = campus.bounds;
@@ -62,7 +67,7 @@ class Search {
   }
 
   // Dry, level, open ground?
-  safe(x, y, room = ROOM) {
+  safe(x, y, room = this.room) {
     const { index, collision } = this, b = this.bounds;
     if (x < b.minX + EDGE || x > b.maxX - EDGE || y < b.minY + EDGE || y > b.maxY - EDGE) return false;
     if (index.water.some(({ o, bb }) => within(bb, x, y, SHORE) && distToPolygon(x, y, o.pts) < SHORE) || onLine(index.streams, x, y, SHORE)) return false;
@@ -89,7 +94,7 @@ class Search {
       if (!cell) { rings.pop(); continue; }
       for (const [di, dj] of [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]]) {
         const i = cell[0] + di, j = cell[1] + dj, k = key(i, j), px = i * STEP, py = j * STEP;
-        if (seen.has(k) || px < b.minX || px > b.maxX || py < b.minY || py > b.maxY || !this.fits(px, py, PLAYER.radius)) continue;
+        if (seen.has(k) || px < b.minX || px > b.maxX || py < b.minY || py > b.maxY || !this.fits(px, py, this.body)) continue;
         seen.add(k);
         const d = Math.hypot(i - i0, j - j0);
         if (d * STEP >= WAY_OUT) return true;
@@ -102,6 +107,9 @@ class Search {
 
   good(x, y, room) { return this.safe(x, y, room) && this.leadsOut(x, y); }
   onRoad(x, y) { return onLine(this.index.roads, x, y, 0.5); }
+
+  // What a spot costs for being on a road, or for a car, off it.
+  roadCost(x, y) { return this.onRoad(x, y) ? (this.hull ? 0 : OFF_ROAD) : this.hull ? ON_ROAD : 0; }
 
   // Just outside a building, near the pick (x, y). A walk that ends at the wall leads to a door, so that is
   // worth going round the building for; a walk passing by is the next best, then a gap in the hedge.
@@ -133,7 +141,7 @@ class Search {
       if (best && s.cost >= best.cost) break;
       const d = distToPolygon(s.x, s.y, pts);
       if (d === 0 || d > DOORSTEP) continue;
-      s.cost += 1.5 * Math.abs(d - 2.5) + (this.onRoad(s.x, s.y) ? OFF_ROAD : 0);
+      s.cost += 1.5 * Math.abs(d - 2.5) + this.roadCost(s.x, s.y);
       if ((!best || s.cost < best.cost) && this.good(s.x, s.y)) best = s;
     }
     return best;
@@ -147,7 +155,7 @@ class Search {
       for (let i = 0; i < n; i++) {
         const a = (i / n) * 2 * Math.PI, px = x + Math.sin(a) * r, py = y + Math.cos(a) * r;
         if (!this.safe(px, py)) continue;
-        const cost = r + (this.onRoad(px, py) ? OFF_ROAD : 0);
+        const cost = r + this.roadCost(px, py);
         if (cost < bestCost && this.leadsOut(px, py)) { best = { x: px, y: py }; bestCost = cost; }
       }
     }
@@ -157,12 +165,13 @@ class Search {
 
 // A safe landing { x, y, heading } near map (x, y), or null when there is none close by.
 // place: the entry from HUD.places that was picked, if any (it has x, y, and poly for buildings).
-export function findLanding(campus, collision, x, y, place = null) {
+// hull: of the car they are in (see Car), if any.
+export function findLanding(campus, collision, x, y, place = null, hull = null) {
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
-  const b = campus.bounds, search = new Search(campus, collision);
+  const b = campus.bounds, search = new Search(campus, collision, hull);
   x = Math.min(b.maxX - EDGE, Math.max(b.minX + EDGE, x)); y = Math.min(b.maxY - EDGE, Math.max(b.minY + EDGE, y));
   const pts = place?.poly ?? search.index.buildings.find(({ o, bb }) => within(bb, x, y, 0) && pointInPolygon(x, y, o.pts))?.o.pts;
-  if (!pts && search.good(x, y, TIGHT)) return { x, y, heading: 0 };
+  if (!pts && search.good(x, y, hull ? undefined : TIGHT)) return { x, y, heading: 0 };
   const spot = (pts && search.doorstep(x, y, pts)) ?? search.around(x, y);
   if (!spot) return null;
   const face = pts ? nearestOnOutline(spot.x, spot.y, pts) : { x, y };
@@ -171,7 +180,7 @@ export function findLanding(campus, collision, x, y, place = null) {
 
 // Puts the player there, along with the ride they are on. The caller snaps the camera.
 export function teleport(player, spot) {
-  player.lean = player.pitch = player.bar = player.drive = player.speed = player.moved = 0;
+  player.lean = player.pitch = player.bar = player.drive = player.speed = player.moved = player.rolling = player.skid = 0;
   player.sprinting = false;
   player.landed = 1;
   if (!player.ride) player.model.animator?.stopRiding(); // standing, also when this cuts a jump short

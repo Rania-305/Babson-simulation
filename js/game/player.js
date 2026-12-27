@@ -11,6 +11,8 @@ const SNAP = 0.3; // feet stay down over drops up to this high (a kerb, a stair 
 const SNAP_SLOPE = 1.5; // …plus this much per meter walked, for steep slopes
 const EASE_REACH = 0.6; // the shown height averages the ground this far ahead and behind: almost two treads each way
 const COAST = 4, BRAKE = 16; // how fast a ride slows down without input and against it, in m/s²
+const STEER = 0.58; // furthest a car's front wheels turn, in radians
+const HANDBRAKE = 7; // m/s²
 const RIDE_RADIUS = 0.35, RIDE_REACH = 0.5; // a ride collides as two circles, this far ahead of and behind its middle
 let studentFile; // one download shared by every student
 
@@ -87,6 +89,7 @@ class RiderPose {
     this.before ??= this.rest.map(([b]) => [b, b.position.clone(), b.quaternion.clone()]);
     for (const [b, p, q] of this.rest) { b.position.copy(p); b.quaternion.copy(q); }
     B.hips.position.fromArray(hips);
+    const seat = shape.rider.seat ?? 0; // the rig is moved aside to the driver's seat, the steering wheel is not
     const back = new THREE.Quaternion().setFromAxisAngle(X_AXIS, lean);
     B.spine.quaternion.copy(back);
     B.neck.quaternion.premultiply(back.clone().invert()); // eyes stay on the road
@@ -96,6 +99,7 @@ class RiderPose {
     for (const [side, s] of [['L', 1], ['R', -1]]) {
       const shoulder = B['arm' + side].position.clone().applyQuaternion(back).add(chest);
       this.end.set(grip[0] * s, grip[1], grip[2]).applyMatrix4(steer.matrix);
+      this.end.x -= seat;
       this.end.y += 0.04; this.end.z -= 0.075; // from the grip back to the wrist
       this.pole.set(s * 0.7, -1, -0.4);
       this.limb(B['arm' + side], B['forearm' + side], B['hand' + side], shoulder, back);
@@ -276,6 +280,9 @@ export class Player {
     this.ride = null;                 // the Ride being ridden (rides.js)
     this.drive = 0;                   // of the ride: 1 under power or pedalling, 0 coasting, -1 braking
     this.lean = this.pitch = this.bar = 0; // of the ride: into the turn, with the slope, handlebar angle
+    this.rolling = 0;                 // speed of a car along its heading, negative in reverse
+    this.skid = 0;                    // how much a car's tyres slide, 0 to 1
+    this.tip = { pitch: 0, roll: 0 }; // how a car's body leans on its springs
     this.model.root.rotation.order = 'YXZ';
   }
 
@@ -300,7 +307,8 @@ export class Player {
     this.pos.set(ride.x, this.collision.groundAt(ride.x, ride.y), -ride.y);
     this.yaw = ride.yaw;
     this.vel.set(0, 0, 0);
-    this.lean = this.bar = this.drive = 0;
+    this.bar = this.drive = this.rolling = this.skid = 0;
+    this.lean = ride.spec.car ? ride.model.group.rotation.z : 0;
     this.pitch = ride.model.group.rotation.x;
     this.shownY = ride.base;
     this.ramp = this.shownY - this.pos.y;
@@ -315,6 +323,7 @@ export class Player {
   // Leaves the ride's model for the caller to park.
   dismount() {
     this.ride = null;
+    for (const part of this.model.root.children) { part.visible = true; part.position.x = 0; }
     this.model.animator?.stopRiding();
     this.model.body.position.y = 0;
     this.stepTo(this.mapX, this.mapY);
@@ -325,7 +334,7 @@ export class Player {
     this.pos.set(x, this.collision.groundAt(x, y), -y);
     this.shownY = this.pos.y;
     this.vel.set(0, 0, 0);
-    this.easing = this.ramp = this.lean = this.pitch = this.speed = this.moved = 0;
+    this.easing = this.ramp = this.lean = this.pitch = this.speed = this.moved = this.skid = 0;
     this.syncModel(0);
   }
 
@@ -358,11 +367,44 @@ export class Player {
     this.bar += (THREE.MathUtils.clamp((rate * 0.9) / (1 + v * 0.4), -0.6, 0.6) - this.bar) * ease;
   }
 
+  // Driving a car: W is the gas, S brakes and then backs up, A and D turn the front wheels, Space pulls the handbrake.
+  // It goes where it points, not where the camera looks, apart from some sliding sideways.
+  driveCar(dt, input) {
+    const { spec, model } = this.ride, { f, r } = input.axis(), base = model.wheelbase, hand = input.isDown('Space');
+    this.sprinting = false;
+    this.drive = 0;
+    if (!this.grounded) return;
+    let v = this.vel.x * Math.sin(this.yaw) + this.vel.z * Math.cos(this.yaw); // taken from the velocity, so walls slow it down
+    // the faster it goes, the less the wheels turn: just enough for the tyres to hold the bend
+    const most = Math.min(STEER, Math.atan((spec.grip * base) / Math.max(1, v * v))) * (hand ? 1.5 : 1);
+    this.bar += (-r * most - this.bar) * (1 - Math.exp(-(r ? 7 : 11) * dt));
+    const rate = (v * Math.tan(this.bar)) / base;
+    this.yaw += rate * dt;
+
+    const ux = Math.sin(this.yaw), uz = Math.cos(this.yaw);
+    v = this.vel.x * ux + this.vel.z * uz;
+    let side = this.vel.x * uz - this.vel.z * ux; // to the left
+    const toward = (to, by) => { v = v < to ? Math.min(to, v + by * dt) : Math.max(to, v - by * dt); };
+    if (hand) { toward(0, HANDBRAKE); if (Math.abs(v) > 0.3) this.drive = -1; }
+    else if (f && v * f < -0.3) { toward(0, spec.brake); this.drive = -1; }
+    else if (f > 0) { v += spec.accel * (1 - (v / spec.top) ** 2) * dt; this.drive = 1; } // drag eats the pull near top speed
+    else if (f < 0) { toward(-spec.reverse, spec.accel * 0.5); this.drive = 1; }
+    else toward(0, 1.5 + Math.abs(v) * 0.08);
+    // the middle of the car swings out around the rear axle; anything beyond that is sliding, which the tyres stop
+    const swing = (rate * base) / 2, slide = (side - swing) * Math.exp(-(hand ? 1.6 : 9) * dt);
+    side = swing + slide;
+    this.vel.x = ux * v + uz * side; this.vel.z = uz * v - ux * side;
+    this.rolling = v;
+    this.skid = clamp((Math.abs(slide) - 1.8) / 4 + (hand && Math.abs(v) > 3 ? 0.4 : 0), 0, 1);
+    this.tip = { pitch: -this.drive * 0.012 * Math.sign(v), roll: clamp(rate * v * 0.003, -0.035, 0.035) }; // the body leans out of the bend
+  }
+
   // Collision for a ride: its nose and tail are pushed out of things and take the middle along.
   resolveRide(x, y) {
-    const ux = Math.sin(this.yaw) * RIDE_REACH, uy = -Math.cos(this.yaw) * RIDE_REACH;
+    const { r, reach } = this.ride.hull ?? { r: RIDE_RADIUS, reach: RIDE_REACH };
+    const ux = Math.sin(this.yaw) * reach, uy = -Math.cos(this.yaw) * reach;
     for (const s of [1, -1, 0]) {
-      const px = x + ux * s, py = y + uy * s, q = this.collision.resolve(px, py, RIDE_RADIUS, this.pos.y);
+      const px = x + ux * s, py = y + uy * s, q = this.collision.resolve(px, py, r, this.pos.y);
       x += q.x - px; y += q.y - py;
     }
     return { x, y };
@@ -371,6 +413,7 @@ export class Player {
   // Physics takes each stair tread in one hop. Shown that way the student and camera would shake, so while
   // walking they follow the average height of the ground just ahead and behind, which turns stairs into a ramp.
   easeHeight(dt) {
+    if (this.ride?.spec.car) { this.settle(dt); return; }
     const v = Math.hypot(this.vel.x, this.vel.z);
     const want = this.grounded ? (this.ride ? 1 : smoothstep(this.moved, 0.2, 1.5)) : 0; // wheels always bridge the treads
     this.easing += (want - this.easing) * (1 - Math.exp(-14 * dt));
@@ -392,7 +435,20 @@ export class Player {
     this.shownY = this.pos.y + this.ramp * this.easing;
   }
 
+  // A car stands on its four wheels.
+  settle(dt) {
+    const { base, pitch, roll } = this.ride.stance(this.collision, this.mapX, this.mapY, this.yaw), ease = 1 - Math.exp(-14 * dt), { tip } = this;
+    this.easing += ((this.grounded ? 1 : 0) - this.easing) * ease;
+    if (this.grounded) {
+      this.ramp = base - this.pos.y;
+      this.pitch += (pitch + tip.pitch - this.pitch) * ease;
+      this.lean += (roll + tip.roll - this.lean) * ease;
+    }
+    this.shownY = this.pos.y + this.ramp * this.easing;
+  }
+
   update(dt, input, cameraYaw) {
+    if (this.ride?.spec.car) { this.driveCar(dt, input); this.move(dt, input); return; }
     const { f, r } = input.axis();
     // camera forward on the ground plane
     const fx = -Math.sin(cameraYaw), fz = -Math.cos(cameraYaw);
@@ -483,13 +539,17 @@ export class Player {
     m.root.position.set(this.pos.x, this.shownY, this.pos.z);
     m.root.rotation.set(this.pitch, this.yaw, this.lean);
     if (this.ride) {
-      const { model, phase } = this.ride;
-      model.roll(this.moved * dt);
+      const { model, phase, spec } = this.ride, { rider } = model.shape;
+      model.roll((spec.car ? Math.sign(this.rolling) : 1) * this.moved * dt);
+      model.brake?.(this.drive < 0);
       model.turn(this.bar);
       model.pedal(phase);
+      // nobody is seen behind the dark glass of a closed car
+      for (const part of m.root.children) if (part !== model.group) { part.visible = !!rider; part.position.x = rider?.seat ?? 0; }
+      if (!rider) return;
       if (m.animator) { m.animator.ride(dt, model, phase); return; }
       // the stand-in figure just stands on it
-      m.body.position.y = model.shape.rider.hips[1] - 0.9;
+      m.body.position.y = rider.hips[1] - 0.9;
       m.body.rotation.x = 0;
       m.legL.rotation.x = m.legR.rotation.x = 0;
       m.armL.rotation.x = m.armR.rotation.x = -1;

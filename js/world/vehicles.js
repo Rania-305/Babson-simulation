@@ -13,7 +13,7 @@ const DECK = { x: -257.4, y: 270.2, turn: (44.8 * Math.PI) / 180, rows: [-20.2, 
 const BACKED_IN = 0.12; // share of cars parked tail first
 
 // Aerials 13, 14 and 17: mostly black, white and grey, a few blue and red. White stays under the bloom threshold.
-const COLORS = [[0xd6d7d4, 25], [0x26292d, 23], [0x5f6469, 18], [0xa3a8ab, 15], [0x3d4247, 7], [0x27446f, 6], [0x8c2923, 5], [0x1d2a42, 4], [0x8b8474, 2]];
+export const COLORS = [[0xd6d7d4, 25], [0x26292d, 23], [0x5f6469, 18], [0xa3a8ab, 15], [0x3d4247, 7], [0x27446f, 6], [0x8c2923, 5], [0x1d2a42, 4], [0x8b8474, 2]];
 const GLASS = 0x34424f, TYRE = 0x17181a, HUB = 0x92969a, PLASTIC = 0x25272a, LAMP = 0xe4e6e2, TAIL = 0x9c1f1c, PLATE = 0xd9dad3;
 const POLICE = 0x1a2024, SILVER = 0xb9bfc2, POLICE_GREEN = 0x3c8f4d, POLICE_BLUE = 0x3f74ff; // photo 51/19
 const ORANGE = 0xd9541e, CART_ROOF = 0xcfcabb; // photo general/35
@@ -278,7 +278,7 @@ const deckLine = () => { const m = new Model(); m.quad([-2.4, 0, 0.06], [2.4, 0,
 const carModel = (name) => (near) => { const m = new Model(); addCar(m, CARS[name], near); return m.geometry(); };
 // length, width and height are what the placement and the collision need
 const size = (s) => ({ L: s.L, W: s.W, H: s.H });
-const KINDS = [
+export const KINDS = [
   ...Object.keys(CARS).map((name) => ({ name, ...size(CARS[name]), make: carModel(name) })),
   { name: 'police-pickup', ...size(CARS.pickup), color: POLICE, make: (near) => policeModel('pickup', near) },
   { name: 'police-suv', ...size(CARS.suv), color: POLICE, make: (near) => policeModel('suv', near) },
@@ -298,10 +298,20 @@ const SERVICE = [
   ['shuttle', 286.2, 111, 94], // kerb strip of the Hollister lot
 ];
 
+// Material for KINDS models, parked or driving.
+// iLook = (colour as 0xrrggbb, slope of the ground toward +x and +z, height scale); negative paint takes the car's colour
+export const vehicleMaterial = (field) => instancedMaterial(field, {
+  pars: 'attribute vec3 _paint;',
+  vertGLSL: `transformed.y += dot(transformed.xz - iPlace.xy, iLook.yz);
+    vec3 coat = floor(mod(iLook.x / vec3(65536.0, 256.0, 1.0), 256.0)) / 255.0;
+    vTint = _paint.r < 0.0 ? pow(coat, vec3(2.2)) : _paint;
+    vGlow = lampLight(vTint, pool);`,
+});
+
 // ---- placement ----
 
 export function buildVehicles(campus, collision) {
-  const field = groundField(campus), rand = mulberry32(2025), items = [], parked = [];
+  const field = groundField(campus), rand = mulberry32(2025), items = [], parked = [], spots = [];
   const pick = (list) => { let r = rand() * list.reduce((s, [, w]) => s + w, 0); for (const [v, w] of list) if ((r -= w) < 0) return v; return list[0][0]; };
 
   // Stands a vehicle on the ground (or on a floor at a given height), tilted to the slope under its wheels.
@@ -340,8 +350,9 @@ export function buildVehicles(campus, collision) {
   for (const list of rows.values()) {
     const wave = rand() * 6, scored = list.map((s) => ({ s, score: rand() + 0.35 * Math.sin(s.i * 0.7 + wave) + (s.kind === 'blue' ? 0.8 : 0) })).filter(({ s }) => s.open && s.kind !== 'hatch');
     scored.sort((p, q) => p.score - q.score);
-    const work = /service/i.test(list[0].row.lot);
-    for (const { s } of scored.slice(0, Math.round(list[0].row.occupancy * scored.length))) {
+    const work = /service/i.test(list[0].row.lot), full = Math.round(list[0].row.occupancy * scored.length);
+    for (const { s } of scored.slice(full)) if (!s.deck && !work && s.kind === 'car') spots.push(s); // left empty: room for the fancy cars (js/game/cars.js)
+    for (const { s } of scored.slice(0, full)) {
       const kind = kindOf[work && rand() < 0.35 ? (rand() < 0.5 ? 'van' : 'pickup') : pick(MIX)], k = KINDS[kind], back = rand() < BACKED_IN;
       const off = 0.4 + rand() * 0.3 + k.L / 2, slip = (rand() - 0.5) * 0.24, W = Math.hypot(s.wx, s.wy);
       const x = s.x + s.ux * off + (s.wx / W) * slip, y = s.y + s.uy * off + (s.wy / W) * slip;
@@ -371,15 +382,8 @@ export function buildVehicles(campus, collision) {
   const group = new THREE.Group();
   group.name = 'vehicles';
   if (items.length) {
-    const material = instancedMaterial(field, {
-      pars: 'attribute vec3 _paint;',
-      // iLook = (colour as 0xrrggbb, slope of the ground toward +x and +z, height scale); negative paint takes the car's colour
-      vertGLSL: `transformed.y += dot(transformed.xz - iPlace.xy, iLook.yz);
-        vec3 coat = floor(mod(iLook.x / vec3(65536.0, 256.0, 1.0), 256.0)) / 255.0;
-        vTint = _paint.r < 0.0 ? pow(coat, vec3(2.2)) : _paint;
-        vGlow = lampLight(vTint, pool);`,
-    });
+    const material = vehicleMaterial(field);
     group.add(new InstanceLod('vehicles', [...KINDS.map((k) => ({ geos: [k.make(true), k.make(false)], reach: 2 })), { geos: [deckLine()], max: 130 }], [...items, ...paint], material).group);
   }
-  return { group, count: items.length };
+  return { group, count: items.length, spots };
 }

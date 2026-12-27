@@ -20,7 +20,9 @@
   <div id="stage"></div>
 
   <main class="home">
-    <nav class="home-nav" aria-label="Saves and credits">
+    <button class="back-btn hidden" id="btn-back" aria-label="Back" title="Back"></button>
+    <nav class="home-nav" aria-label="Settings, saves and credits">
+      <button class="text-btn" data-show="settings">Settings</button>
       <button class="text-btn" data-show="saves">Saves</button>
       <button class="text-btn" data-show="credits">Credits</button>
     </nav>
@@ -32,23 +34,31 @@
         <section id="panel-main" class="home-panel menu-list" aria-label="Main menu">
           <button class="menu-item" data-show="modes">Play</button>
           <button class="menu-item" disabled>Customize character <small>Coming soon</small></button>
-          <button class="menu-item" disabled>Explore the world <small>Coming soon</small></button>
         </section>
 
-        <section id="panel-modes" class="home-panel menu-list hidden" aria-label="Choose a mode">
-          <button class="menu-item" data-show="campus">Campus Simulation <small id="campus-sub"></small></button>
+        <section id="panel-modes" data-parent="main" class="home-panel menu-list hidden" aria-label="Choose a mode">
+          <button class="menu-item" data-show="campus">Explore the World <small id="campus-sub"></small></button>
           <a class="menu-item soon" href="founder.html">Founder Mode <small>Coming soon</small></a>
           <button class="menu-item" disabled>Babson Romance <small>Coming soon</small></button>
-          <button class="menu-item back" data-show="main" data-back>Back</button>
         </section>
 
-        <section id="panel-campus" class="home-panel hidden" aria-labelledby="campus-title">
-          <h2 id="campus-title">Campus Simulation</h2>
+        <section id="panel-campus" data-parent="modes" class="home-panel hidden" aria-labelledby="campus-title">
+          <h2 id="campus-title">Explore the World</h2>
           <div id="slot-list"></div>
-          <button class="text-btn back" data-show="modes" data-back>Back</button>
         </section>
 
-        <section id="panel-saves" class="home-panel hidden" aria-labelledby="saves-title">
+        <section id="panel-settings" data-parent="main" class="home-panel hidden" aria-labelledby="settings-title">
+          <h2 id="settings-title">Settings</h2>
+          <div class="menu-list">
+            <button class="menu-item" id="btn-sound">Sound effects <small id="sound-state" role="status">On</small></button>
+            <div class="menu-row">
+              <button class="menu-item" id="btn-music">Music <small id="music-state" role="status">On</small></button>
+              <input class="volume" id="music-volume" type="range" min="0" max="100" step="5" value="50" aria-label="Music volume">
+            </div>
+          </div>
+        </section>
+
+        <section id="panel-saves" data-parent="main" class="home-panel hidden" aria-labelledby="saves-title">
           <h2 id="saves-title">Saves</h2>
           <p>Your progress is stored in this browser. Export a backup before you clear browser data or switch computers.</p>
           <div class="home-actions">
@@ -57,16 +67,14 @@
             <input id="file-import" type="file" accept="application/json,.json" hidden>
           </div>
           <p id="import-msg" role="status"></p>
-          <button class="text-btn back" data-show="main" data-back>Back</button>
         </section>
 
-        <section id="panel-credits" class="home-panel hidden" aria-labelledby="credits-title">
+        <section id="panel-credits" data-parent="main" class="home-panel hidden" aria-labelledby="credits-title">
           <h2 id="credits-title">Credits</h2>
           <p>Built for Babson students. Fan-made; not an official Babson College product.</p>
           <p>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, available under the ODbL. Building names and numbers follow the Babson College campus map.</p>
           <p>Elevation data: <a href="https://www.usgs.gov/3d-elevation-program" target="_blank" rel="noopener">U.S. Geological Survey</a> 3D Elevation Program (public domain).</p>
           <p>3D engine: <a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> (MIT).</p>
-          <button class="text-btn back" data-show="main" data-back>Back</button>
         </section>
       </div>
     </div>

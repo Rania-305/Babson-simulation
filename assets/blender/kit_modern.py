@@ -160,7 +160,7 @@ class Building:
         linked = set(sorted((k for k in count if count[k] >= 14), key=lambda k: -count[k])[:3])  # each costs a draw call
         for k, M in self.frames:
             if k in linked:
-                key = 'frame_%dx%d_%dx%d_%d' % (k[2], k[3], k[0] * 100, k[1] * 100, sorted(linked).index(k))
+                key = 'frame_%dx%d_%dx%d_%d' % (len(splits(k[2])) + 1, len(splits(k[3])) + 1, k[0] * 100, k[1] * 100, sorted(linked).index(k))
                 if key not in parts:
                     parts[key] = kit.Builder('kit_' + key)
                     frame_bars(parts[key], at(-k[0] / 2, k[5]), *k[:5])
@@ -322,18 +322,23 @@ def brick_wall(K, w, openings=(), color=None, z0=None, z1=None, jambs=True):
         b.add([(x0, 0, c), (arc[6][0], 0, arc[6][1]), (x1, 0, c)], [[0, 1, 2]], color, 'brick', M, [[uv(x0, c), uv(*arc[6]), uv(x1, c)]])
 
 
+def splits(n):
+    """Positions of the bars across a window, 0-1: n equal lights, or given one by one."""
+    return n if isinstance(n, tuple) else [i / n for i in range(1, n)]
+
+
 def frame_bars(b, M, w, h, cols, rows, color):
-    """Bars in front of y = 0. Faces nobody can see (backs, sides against the jamb) are left out."""
+    """Bars in front of y = 0. cols, rows: see splits(). Faces nobody can see (backs, sides against the jamb) are left out."""
     t, d = 0.075, 0.07
     b.box(M, 0, w, -d, 0, 0, t, color, 'YxXz')
     b.box(M, 0, w, -d, 0, h - t, h, color, 'YxXZ')
     b.box(M, 0, t, -d, 0, t, h - t, color, 'YxzZ')
     b.box(M, w - t, w, -d, 0, t, h - t, color, 'YXzZ')
-    for i in range(1, cols):
-        x = w * i / cols
+    for i in splits(cols):
+        x = w * i
         b.box(M, x - 0.03, x + 0.03, -d + 0.015, 0, t, h - t, color, 'YzZ')
-    for j in range(1, rows):
-        z = h * j / rows
+    for j in splits(rows):
+        z = h * j
         b.box(M, t, w - t, -d + 0.02, 0, z - 0.03, z + 0.03, color, 'YxX')
 
 
@@ -623,6 +628,20 @@ def _serif(n):
         'C': (.72, c),
         'D': (.81, _stem(.1, .25, b=0) + [_tr(0, .25, .33, .05, .25, .33), _tr(.95, .25, .33, 1, .25, .33)]
               + _bowl(n, -90, 90, (.33, .5), (.48, .5), (.33, .5), (.325, .45))),
+    }
+    s |= {
+        'F': (.57, _stem(.1, .25, feet='f') + [_tr(.95, 0, .1, 1, 0, .1), _tr(.95, .25, .55, 1, .25, .55), _tr(.77, .535, .565, .95, .41, .55),
+                   _tr(.49, .25, .40, .54, .25, .40), [(.40, .49), (.445, .39), (.475, .39), (.475, .64), (.445, .64), (.40, .54)]]),
+        'H': (.84, _stem(.1, .25) + _stem(.59, .74) + [_tr(.47, .25, .59, .53, .25, .59)]),
+        'J': (.45, [_tr(.2, .2, .35, .955, .2, .35), _tr(.955, .1, .45, 1, .1, .45), _tr(.2, 0, .1, .28, .02, .08)]
+              + _bowl(n, 180, 360, (.175, .2), (.175, .2), (.11, .2), (.09, .155))),
+        'U': (.82, [_tr(.3, .1, .25, .955, .1, .25), _tr(.955, 0, .35, 1, 0, .35), _tr(.3, .66, .715, .955, .66, .715), _tr(.955, .55, .82, 1, .55, .82)]
+              + _bowl(n, 180, 360, (.4075, .3), (.3075, .31), (.455, .3), (.205, .245))),
+        'R': (.80, _stem(.1, .25) + [_tr(z0, .25, .33, z1, .25, .33) for z0, z1 in ((.46, .51), (.955, 1))]
+              + _bowl(n, -90, 90, (.33, .73), (.27, .27), (.33, .7325), (.13, .2225)) + [_tr(.045, .585, .745, .46, .30, .46), _tr(0, .55, .80, .045, .55, .80)]),
+        'S': (.58, _bowl(n, 45, 215, (.28, .755), (.25, .245), (.30, .76), (.155, .195)) + _bowl(n, -140, 35, (.29, .255), (.27, .255), (.27, .25), (.155, .205))
+              + [[(.075, .614), (.145, .51), (.397, .368), (.511, .401), (.445, .515), (.173, .648)],  # the thick spine
+                 _tr(.69, .48, .505, .97, .43, .50), _tr(.03, .02, .10, .32, .01, .04)]),
     }
     for greek, latin in zip('ΕΤΚΧΑΒΟΝΙ', 'ETKXABONI'):  # lookalikes: Greek code point, Latin shape
         s[greek] = s[latin]

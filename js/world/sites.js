@@ -2,7 +2,7 @@
 // Herring Village (HELV), Park Manor West and Mandell Family Hall. Outlines come from Building-refs/photos/aerial/02, 03 and 17, shapes from photos/7, 27 and 33b
 // (numbers in the comments).
 import * as THREE from 'three';
-import { WALK_TOP } from '../config.js';
+import { PALETTE, WALK_TOP } from '../config.js';
 import { bbox, distToPolygon, distToSegment, ensureCCW, mulberry32, pointInPolygon } from '../map/geom.js';
 import { Drape, Surface, edged } from './drape.js';
 import { FIELD_GLSL, GRASS_GLSL, groundField, smoothLine } from './ground.js';
@@ -33,6 +33,9 @@ export function buildSites(campus, collision) {
   if (mandell) buildMandell(site, mandell);
   if (campus.buildings.some((b) => b.num === '11')) buildKeith(site);
   if (campus.buildings.some((b) => b.num === '12')) buildPutney(site);
+  if (campus.buildings.some((b) => b.num === '59')) buildCruickshank(site);
+  if (campus.buildings.some((b) => b.num === '2')) buildForest(site);
+  if (campus.buildings.some((b) => b.num === '28')) buildHorn(site);
   const material = siteMaterial(field);
   for (const m of [site.ground.mesh(material, 'site-paving', false), site.solid.mesh(material, 'site-walls', true), site.tufts.mesh(material, 'site-grass', false)]) if (m) group.add(m);
   if (site.items.length) group.add(new InstanceLod('site-things', site.kinds, site.items, thingMaterial(field)).group);
@@ -822,9 +825,34 @@ function buildMandell(site, b) {
   site.clear(landing); site.floor(landing, slope);
   site.clear([[X, S0], [foot, S0], [foot, S1], [X, S1]].map(P));
   for (const y of [S0 + 0.08, S1 - 0.08]) { const a = P([X - 0.3, y]), b = P([foot, y]); rail(a, b, deck, low, STEEL); site.barrier(a, b, 0.14, deck + 0.95); }
-  // low concrete wall along the podium; the north-west corner stays open, level with the lawn
+  // low concrete wall along the podium, open where the ramp arrives
   const curb = (line) => site.wall(line.map(P), 0.3, () => deck + 0.42, (x, y) => Math.min(soil(x, y), base) - 0.3, PIER, BLOCKS, 0xc2beb5);
   curb([[X - 0.15, -58.2], [X - 0.15, S0 - 0.05]]); curb([[X - 0.15, S1 + 0.05], [X - 0.15, -44.55], [281.6, -44.55]]);
+  // Ramp from the walk round a small lawn to the podium's north end, aerial/12. It climbs evenly while the ground falls away.
+  const way = edged(smoothLine([[291.5, -46.3], [289.7, -43.6], [289, -40.6], [287.4, -37.7], [284.4, -36.2], [281.7, -37.3], [280.5, -40.2], [280.5, -44.45]].map(P), 5)), hw = 0.92, len = way.at(-1).s;
+  const start = site.collision.groundAt(way[0].x, way[0].y) + 0.01, climb = (s) => start + (deck - start) * clamp01(s / (len - 1.4)); // level before the podium
+  const side = (p, o) => ({ x: p.x + p.nx * o, y: p.y + p.ny * o }), strip = [...way.map((p) => side(p, -hw)), ...way.slice().reverse().map((p) => side(p, hw))];
+  const along = (x, y) => { // distance up the ramp of the nearest point on its center line
+    let best = Infinity, s = 0;
+    for (let i = 1; i < way.length; i++) {
+      const p = way[i - 1], q = way[i], L = q.s - p.s, dx = (q.x - p.x) / L, dy = (q.y - p.y) / L, t = Math.min(L, Math.max(0, (x - p.x) * dx + (y - p.y) * dy)), d = Math.hypot(x - p.x - dx * t, y - p.y - dy * t);
+      if (d < best) { best = d; s = p.s + t; }
+    }
+    return s;
+  };
+  for (let i = 1; i < way.length; i++) {
+    const p = way[i - 1], q = way[i], z0 = climb(p.s), z1 = climb(q.s), [a, b, c, d] = [side(p, -hw), side(q, -hw), side(q, hw), side(p, hw)], under = (v) => Math.min(soil(v.x, v.y), z0) - 0.3;
+    ground.quad([a.x, a.y, z0], [b.x, b.y, z1], [c.x, c.y, z1], [d.x, d.y, z0], CONCRETE, PLAIN);
+    solid.face(a, b, under(a), under(b), z0, z1, PIER, BLOCKS, p.s); solid.face(c, d, under(c), under(d), z1, z0, PIER, BLOCKS, p.s);
+  }
+  site.clear(strip); site.floor(strip, (x, y) => climb(along(x, y))); site.reserve(strip.map((p) => ({ ...p })));
+  for (const o of [-hw + 0.07, hw - 0.07]) { // rails begin a step in from the walk
+    const line = way.filter((_, i) => i >= 2 && i % 2 === 0 || i === way.length - 1);
+    for (let i = 1; i < line.length; i++) rail(side(line[i - 1], o), side(line[i], o), climb(line[i - 1].s), climb(line[i].s), STEEL, 0.95, 2);
+    // one outline for the whole rail: at the joints of a chain of barriers a player sliding along would be pushed through
+    const foot = soil(line[0].x, line[0].y) - 1;
+    site.collision.addPolygon(ensureCCW([...line.map((p) => side(p, o - 0.1)), ...line.slice().reverse().map((p) => side(p, o + 0.1))]), deck + 0.95 - foot, foot);
+  }
   // clipped shrubs in mulch between that wall and the walk, 81/01
   for (const [y0, y1] of [[-49.5, -44.6], [-57.9, -53.6]]) {
     site.pave([[X + 0.05, y0], [X + 1.7, y0], [X + 1.7, y1], [X + 0.05, y1]].map(P), 0xffffff, LAWN + 1, 0.04, false);
@@ -879,4 +907,60 @@ function buildPutney(site) {
   const T = turned(228.2, -17.8, 21.9), apron = [T(-9.6, 3.05), T(-4.05, 3.05), T(-4.05, 9.4), T(-6.2, 9.4), T(-9.6, 9.4)];
   site.pave(apron, 0x9a9b98, SLABS, PAVED + 0.06); // over the kerb of the lane
   site.reserve([T(-9.6, -7.6), T(-4, -7.6), T(-4, 9.4), T(-9.6, 9.4)]); // no shrubs at the door or the greenhouse
+}
+
+// ---- 59 Cruickshank Alumni Hall ----
+
+// Planting beside the entrance block, 59/01. The block itself is cruickshank_entrance() in assets/blender/halls.py.
+function buildCruickshank(site) {
+  const T = turned(329.3, 363.76, 45.73);
+  site.reserve([T(-13.2, -6.2), T(-5, -6.2), T(-5, 0), T(-13.2, 0)]); // no shrubs on the door and the name
+  site.pave([T(-13.05, -2.6), T(-9.7, -2.7), T(-7.5, -4.4), T(-6.9, -3.7), T(-5.6, -5.9), T(-7.1, -7.4), T(-11, -4.6), T(-13.05, -4.4)], 0xa9a69c, SLABS); // paved from the walk up to the brick
+  const bed = [T(-16.4, -0.1), T(-16.4, -2.3), T(-14.9, -3.3), T(-13.2, -3), T(-13.15, -0.1)];
+  site.pave(bed, 0xffffff, LAWN + 1, 0.04, false);
+  [[-15.4, -0.9, 0.95, 0x4a2f33], [-14.1, -1, 0.7, 0x47773a], [-15.6, -2, 0.65, 0x4d7a3a], [-14.5, -2.3, 0.7, 0x47773a], [-13.65, -2.2, 0.5, 0x5f8c3a]].forEach(([x, y, s, color], i) => {
+    const p = T(x, y);
+    site.put(BUSH, p.x, p.y, { fx: Math.cos(i * 2.4), fy: Math.sin(i * 2.4), s, color, tall: 0.9 });
+    site.circle(p.x, p.y, s * 0.75, s);
+    if (i) for (let k = 0; k < 6; k++) { // blue hydrangea heads
+      const a = k * 1.05 + i, q = T(x + Math.cos(a) * s * 0.7, y + Math.sin(a) * s * 0.7);
+      site.put(FLOWER, q.x, q.y, { fx: Math.cos(a), fy: Math.sin(a), s: 1.1, color: k % 3 ? 0x6f7fd0 : 0x9a86cc, base: site.soil(q.x, q.y) + s * 0.55 });
+    }
+  });
+  const bin = T(-9.55, -3.35), h = site.soil(bin.x, bin.y); // round concrete bin right of the door
+  site.solid.geometry(new THREE.CylinderGeometry(0.24, 0.24, 0.72, 16).translate(bin.x, h + 0.38, -bin.y), 0xa89c86);
+  site.solid.geometry(new THREE.CylinderGeometry(0.19, 0.19, 0.03, 16).translate(bin.x, h + 0.75, -bin.y), 0x4a4640);
+  site.circle(bin.x, bin.y, 0.26, 0.75);
+}
+
+// ---- 2 Forest Hall ----
+
+// The brick court in the corner of the building, 2/01 and aerial/19. The recess with the doors belongs to forest() in
+// assets/blender/halls.py. Along the court wall x runs from the chimney to the inner corner, y out onto the paving.
+function buildForest(site) {
+  const west = { x: 465.02, y: 190.17 }, ux = 0.917, uy = -0.399, T = (x, y) => ({ x: west.x + ux * x + uy * y, y: west.y + uy * x - ux * y });
+  const court = [T(0, -0.05), T(7.4, -0.05), T(7.4, -1.5), T(9.6, -1.5), T(9.6, -0.05), T(10.2, -0.05), T(10.2, 7.3), T(7.1, 7.9), T(3.6, 7.9), T(0.4, 7.2), T(-1.8, 5.4), T(-2.9, 3), T(-2.2, 1), T(-0.9, 0.2)];
+  site.pave(court, BRICKS, BRICK, PAVED + 0.02);
+  site.reserve([T(-1, 0.1), T(10.1, 0.1), T(10.1, 7.3), T(-1, 7.3)]); // no shrubs at the doors
+  // mulch and rhododendrons round the south side; the walk comes in from the west
+  const bed = [T(10.1, 7.3), T(10.1, 9.6), T(6.8, 10.1), T(3.2, 10), T(-0.4, 9.2), T(-2.3, 7.4), T(-1.4, 5.75), T(0.4, 7.2), T(3.6, 7.9), T(7.1, 7.9)];
+  site.pave(bed, 0xffffff, LAWN + 1, 0.04, false);
+  [[9.2, 8.5, 1], [7.5, 9, 1.15], [5.7, 9, 0.9], [4, 8.95, 1.1], [2.2, 8.7, 0.95], [0.6, 8.2, 1.05], [-0.9, 7.2, 0.85]].forEach(([x, y, s], i) => {
+    const p = T(x, y);
+    site.put(BUSH, p.x, p.y, { fx: Math.cos(i * 2.4), fy: Math.sin(i * 2.4), s, color: i % 3 === 1 ? 0x7d9a45 : 0x4d7a3a, tall: 1.05 });
+    site.circle(p.x, p.y, s * 0.75, s);
+  });
+  for (const [x, turn] of [[4.6, -0.25], [6.1, 0.2]]) { // two Adirondack chairs against the wall
+    const p = T(x, 0.95), c = Math.cos(turn), s = Math.sin(turn);
+    site.put(CHAIR, p.x, p.y, { fx: uy * c + ux * s, fy: -ux * c + uy * s, color: 0x9a5f38 });
+    site.circle(p.x, p.y, 0.42, 0.9);
+  }
+}
+
+// ---- 28 Horn Library & Babson Commons ----
+
+// The concrete forecourt between the glass entrance and College Drive, 28/01 and aerial/07. It fills the space between
+// the four walks of the map and laps a hand's width onto each, so no grass shows at the seams.
+function buildHorn(site) {
+  site.pave([[62.99, 305.95], [67.19, 301.96], [73.68, 308.59], [69.89, 312.48]].map(P), PALETTE.concrete, PLAIN);
 }

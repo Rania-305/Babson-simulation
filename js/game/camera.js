@@ -60,6 +60,8 @@ export class ThirdPersonCamera {
     this.enabled = true;
     this.dragging = false;
     this.lift = 0; // extra height that keeps hills from coming between the camera and the player
+    this.room = 0; // extra distance, for a car
+    this.idle = 0; // seconds since the mouse last turned the camera
     this.tilt = 0; // extra downward angle when a wall crowds the camera
     this.reach = { value: 8 }; // current distance, shared with seeThrough()
 
@@ -72,6 +74,7 @@ export class ThirdPersonCamera {
     window.addEventListener('mousemove', (e) => {
       if (!this.enabled) return;
       if (document.pointerLockElement !== dom && !this.dragging) return;
+      this.idle = 0;
       this.orbitDelta.x -= e.movementX * this.sensitivity;
       this.orbitDelta.y += e.movementY * this.sensitivity;
     });
@@ -85,6 +88,16 @@ export class ThirdPersonCamera {
 
   snapBehind(yaw) {
     this.yaw = yaw + Math.PI;
+  }
+
+  // Behind the wheel the camera swings round behind the car, unless the player has just looked around with the mouse.
+  chase(dt, player) {
+    const driving = !!player.ride?.spec.car;
+    this.room = driving ? 1.5 : 0;
+    this.idle += dt;
+    if (!driving || this.idle < 1.5) return;
+    const d = player.yaw + Math.PI - this.yaw;
+    this.yaw += Math.atan2(Math.sin(d), Math.cos(d)) * (1 - Math.exp(-3.5 * Math.min(1, player.moved / 6) * dt));
   }
 
   // Start from a composed shot. bearing: compass direction the camera looks toward.
@@ -137,7 +150,7 @@ export class ThirdPersonCamera {
     this.target.copy(focus);
     if (instant) this.smoothed.copy(this.target);
     else this.smoothed.lerp(this.target, 1 - Math.exp(-8 * dt)); // gentle lag behind the player
-    this.dist += (this.wantDist - this.dist) * (1 - Math.exp(-10 * dt));
+    this.dist += (this.wantDist + this.room - this.dist) * (1 - Math.exp(-10 * dt));
 
     const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
     const dx = Math.sin(this.yaw) * cp, dz = Math.cos(this.yaw) * cp;
@@ -162,7 +175,7 @@ export class ThirdPersonCamera {
       y = Math.max(y + lift, low - GROUND_SLACK);
       // nudge sideways off anything closer than the lens needs: walls seen at a glancing angle, trunks, posts
       p = this.collision.resolve(t.x + dx * d, -(t.z + dz * d), CLEARANCE - 0.2 * tight, y);
-      y = Math.min(y, this.collision.ceilingAt(p.x, p.y) - HEADROOM);
+      y = Math.min(y, this.collision.ceilingAt(p.x, p.y, y) - HEADROOM);
       // in tight corners the nudge can lose sight of the player: come closer until the line is clear
       const inside = this.collision.isInsideBuilding(p.x, p.y);
       if (tries === 8 || !((inside && inside.height > y) || this.freeFraction(focus, p.x, y, -p.y) < 1)) break;
@@ -170,7 +183,8 @@ export class ThirdPersonCamera {
       this.curDist = before < d ? before : Math.max(0.3, d * 0.8);
     }
     this.lift = lift;
-    y = Math.min(Math.max(y, this.sightHeight(focus, p.x, p.y) - GROUND_SLACK), this.collision.ceilingAt(p.x, p.y) - HEADROOM); // the sideways nudge may have moved it uphill
+    y = Math.max(y, this.sightHeight(focus, p.x, p.y) - GROUND_SLACK); // the sideways nudge may have moved it uphill
+    y = Math.min(y, this.collision.ceilingAt(p.x, p.y, y) - HEADROOM);
     this.camera.position.set(p.x, y, -p.y);
     this.reach.value = this.camera.position.distanceTo(t);
     // Only the tilt follows the head; the heading stays the player's own, because up close the lens can be

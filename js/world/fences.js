@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { FIELD_GLSL, groundField } from './ground.js';
 import { FENCES, LETTERS } from './fence-lines.js';
 
-const BLACK = 0x15181a, GREEN = 0x1b2c26, STEEL = 0x24282a, PALE = 0x9da3a4, INK = '#e9ebe8';
+const STEEL = 0x24282a, COLORS = { black: 0x15181a, green: 0x1b2c26, brick: 0x7a4233, pale: 0x9da3a4, yellow: 0xd8b13a };
+const INK = '#e9ebe8';
 // bay: distance between posts, post: their thickness, rail: thickness of the top rail
 const KINDS = {
   screen: { bay: 3, post: 0.08, rail: 0.06 },
@@ -32,7 +33,7 @@ export function buildFences(campus, collision) {
 
   // One unbroken stretch of fence between two gates or ends.
   function fence(f, pts, solid, wire) {
-    const k = KINDS[f.kind], hex = f.color === 'green' ? GREEN : BLACK, frame = f.color === 'pale' ? PALE : STEEL, up = f.from ?? 0; // from: a net may start above a lower fence
+    const k = KINDS[f.kind], hex = COLORS[f.color ?? 'black'], frame = f.color === 'pale' ? hex : STEEL, cap = COLORS[f.cap] ?? (f.kind === 'screen' ? hex : frame), up = f.from ?? 0; // from: a net may start above a lower fence
     const foot = (p) => new THREE.Vector3(p.x, ground(p.x, p.y), -p.y);
     let run = 0;
     for (let i = 1; i < pts.length; i++) {
@@ -42,7 +43,7 @@ export function buildFences(campus, collision) {
         const p = at(j / n), q = at((j + 1) / n), w = L / n;
         solid.post(p, f.h, f.post ?? k.post, frame);
         if (i === pts.length - 1 && j === n - 1) solid.post(q, f.h, f.post ?? k.post, frame);
-        if (k.rail) for (const y of [f.h, ...(f.bars ?? [])]) solid.beam(p, q, y, k.rail, f.kind === 'screen' ? hex : frame);
+        if (k.rail) for (const y of [f.h, ...(f.bars ?? [])]) solid.beam(p, q, y, k.rail, cap);
         if (f.kind === 'screen') solid.panel(p, q, -0.1, f.h - 0.03, hex);
         else if (!k.sag) wire.net(p, q, up, up, f.h, f.h, run, w, k.wire);
         else for (let s = 0, m = 6; s < m; s++) { // the upper edge of a net hangs in a curve

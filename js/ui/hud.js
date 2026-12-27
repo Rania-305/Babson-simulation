@@ -5,8 +5,9 @@ import { MAP, UI, renderMapImage } from './map-art.js';
 export { renderMapImage }; // tests/shots.html draws it on its own
 
 // Places named on the campus map itself, most important first; the rest are dots that show their name on hover.
+// true: always above its dot (new games start right below the Globe, and the player arrow would cover the name)
 const LANDMARKS = [
-  ['Kerry Murphy Healey Park', 'The Globe'], ['Reynolds Campus Center', 'Reynolds'], ['Horn Library & Babson Commons', 'Horn Library'],
+  ['Kerry Murphy Healey Park', 'The Globe', true], ['Reynolds Campus Center', 'Reynolds'], ['Horn Library & Babson Commons', 'Horn Library'],
   ["Trim Dining Hall & Roger's Pub", 'Trim Dining Hall'], ['Len Green Rec & Athletics Complex (LGRAC) / Webster Center', 'Webster Center'],
   ['Glavin Family Chapel', 'Chapel'], ['Olin Hall – F.W. Olin Graduate School of Business', 'Olin Hall'], ['Park Manor Central', 'Park Manor'],
   ['Babson Executive Conference Center & HELV', 'Conference Center'], ['Longfellow Health Club'], ['MacDowell Field'], ['Tennis Courts'],
@@ -80,7 +81,7 @@ export class HUD {
     }
     this.toasts = el('div', 'hud-toasts');
     this.hint = el('div', 'hud-card hud-hint',
-      '<b>WASD</b> move · <b>Shift</b> sprint · <b>Space</b> jump · <b>E</b> ride · <b>Mouse</b> look (click to capture) · <b>Wheel</b> zoom · <b>M</b> teleport · <b>Esc</b> menu');
+      '<b>WASD</b> move · <b>Shift</b> sprint · <b>Space</b> jump · <b>E</b> ride or drive · <b>Mouse</b> look (click to capture) · <b>Wheel</b> zoom · <b>M</b> teleport · <b>Esc</b> menu');
     this.saveDot = el('div', 'hud-save', 'Saved');
     this.prompt = el('div', 'hud-card hud-prompt hidden');
     this.promptText = ''; this.rideTime = 0;
@@ -175,9 +176,11 @@ export class HUD {
   }
 
   // What E does here: get on the ride within reach. The keys for riding show for the first few seconds of a ride.
-  promptRide(dt, ride, near) {
+  // A car keeps saying how to get out whenever it stands still.
+  promptRide(dt, ride, near, speed = 0) {
     this.rideTime = ride ? this.rideTime + dt : 0;
-    const text = ride ? (this.rideTime < 6 ? `<kbd>Shift</kbd> Speed up ${ride.kind === 'bike' ? '<kbd>B</kbd> Ring bell ' : ''}<kbd>E</kbd> Get off` : '') : near ? `<kbd>E</kbd> Ride ${near.label}` : '';
+    const car = ride?.spec.car && (this.rideTime < 9 ? '<kbd>W</kbd> Gas <kbd>S</kbd> Brake, reverse <kbd>A</kbd> <kbd>D</kbd> Steer <kbd>Space</kbd> Handbrake <kbd>B</kbd> Horn <kbd>E</kbd> Get out' : speed < 0.5 ? '<kbd>E</kbd> Get out' : '');
+    const text = ride?.spec.car ? car : ride ? (this.rideTime < 6 ? `<kbd>Shift</kbd> Speed up ${ride.kind === 'bike' ? '<kbd>B</kbd> Ring bell ' : ''}<kbd>E</kbd> Get off` : '') : near ? `<kbd>E</kbd> ${near.prompt}` : '';
     if (text === this.promptText) return;
     this.promptText = text;
     if (text) this.prompt.innerHTML = text;
@@ -366,11 +369,11 @@ export class HUD {
     const dots = this.places.map((place) => ({ place, x: ox + this.map.X(place.x) * s, y: oy + this.map.Y(place.y) * s }));
     const names = [];
     g.font = NAME_FONT;
-    for (const [key, text = key] of LANDMARKS) {
+    for (const [key, text = key, above] of LANDMARKS) {
       const dot = dots.find((d) => d.place.key === key);
       if (!dot) continue;
       const half = g.measureText(text).width / 2, x = clamp(dot.x, half + 6, W - half - 6);
-      for (const y of [dot.y + 15, dot.y - 15]) { // under its dot, or above it
+      for (const y of above ? [dot.y - 15] : [dot.y + 15, dot.y - 15]) { // under its dot, or above it
         const box = { place: dot.place, text, x, y, x0: x - half - 4, x1: x + half + 4, y0: y - 9, y1: y + 9 };
         if (names.some((n) => box.x0 < n.x1 && box.x1 > n.x0 && box.y0 < n.y1 && box.y1 > n.y0)) continue;
         names.push(box);

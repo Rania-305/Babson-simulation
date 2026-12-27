@@ -54,8 +54,8 @@ Compass note: aerial-based sides come from north-up Google aerials, compared by 
 
 ## Dorm slope
 **10 Canfield** (10/02): OBS 3 storeys, stepped blocks, dark red brick, concrete base band; curved concrete-capped seat wall round a paved circle with a black pedestal grill; brick path; galvanized pipe rail; green-yellow Adirondack chairs, timber bench, bins, birch.
-**11 Keith** (11/02): OBS ground floor open between piers, pale concrete beams, white letters, twin floodlights, green mesh picnic tables, black bins.
-**12 Putney** (12/02): OBS 3 storeys, lighter pink-brown brick with thin orange bands, pale-green/grey standing-seam sloped roofs, glass lobby, rooftop plant screen, van and pickup, large black grill, gooseneck lamp post.
+**11 Keith** (11/02): OBS ground floor open between piers, pale concrete beams, white letters, twin floodlights, green mesh picnic tables, black bins. The letters face W. Owner, Dec 2026: covered walk on that side only, with 3 entrances to 3 towers spaced along it. INF from 11/01 and a front view on collegedormreviews.com: lobbies behind the ONE, GIVE and ΧΩ bays (navy door, 2 glass panes), none behind ΚΚΓ; open at the S end.
+**12 Putney** (12/02): OBS 3 storeys, lighter pink-brown brick with thin orange bands, pale-green/grey standing-seam sloped roofs, glass lobby, rooftop plant screen, van and pickup, large black grill, gooseneck lamp post. Court entrance (12/01, 12/02; film youtube q1VoNhnMynw): faces N under a flat canopy, one charcoal leaf between two sidelights with a thick rail, about 3 m wide in all. INF: another door near the SE corner, about (249,-43), where a walk meets the wall in the aerial; not built.
 **13 McCullough** (13/02): OBS 3 storeys, blind tower one storey higher, white-framed 6-pane windows, green metal door canopy, brick wall with granite cap cut "CLASS OF 2001".
 **14 Pietz** (14/02, 14/03): OBS 4 storeys stepping to 3, dark purple-brown brick, window AC units, vehicle-height passage at ground, low brick wall with granite piers and caps, red hydrant with white cap, black sign, pink rhododendron, blue skip.
 **81 Mandell** (42.295046,-71.263059 h 210-270; 42.294659,-71.262975 h 250-300)

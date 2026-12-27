@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Campus Simulation · Babson Simulator</title>
+  <title>Explore the World · Babson Simulator</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist+Pixel&family=Geist:wght@400;500&display=swap" rel="stylesheet">
@@ -22,15 +22,22 @@
   <div id="click-hint" class="click-to-play">Click to look around · Esc for menu</div>
 
   <div id="pause" class="home pause hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+    <button class="back-btn hidden" id="pause-back" aria-label="Back" title="Back"></button>
     <div class="home-body">
       <h1 id="pause-title" class="home-title">Paused</h1>
       <div class="home-panels pause-panels">
-        <div class="menu-list">
+        <div class="menu-list" id="pause-main">
           <button class="menu-item" id="btn-resume">Resume</button>
           <button class="menu-item" id="btn-save">Save now <small id="save-msg" role="status"></small></button>
-          <button class="menu-item" id="btn-sound">Sound <small id="sound-state" role="status">On</small></button>
-          <button class="menu-item" id="btn-music">Music <small id="music-state" role="status">On</small></button>
+          <button class="menu-item" id="btn-settings">Settings</button>
           <button class="menu-item" id="btn-home">Save &amp; exit to homepage</button>
+        </div>
+        <div class="menu-list hidden" id="pause-settings">
+          <button class="menu-item" id="btn-sound">Sound effects <small id="sound-state" role="status">On</small></button>
+          <div class="menu-row">
+            <button class="menu-item" id="btn-music">Music <small id="music-state" role="status">On</small></button>
+            <input class="volume" id="music-volume" type="range" min="0" max="100" step="5" value="50" aria-label="Music volume">
+          </div>
         </div>
         <dl class="controls" aria-label="Controls">
           <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Move</dd></div>
@@ -40,7 +47,7 @@
           <div><dt><kbd>B</kbd></dt><dd>Ring the bell <small>On a bike</small></dd></div>
           <div><dt><kbd>Mouse</kbd></dt><dd>Look <small>Click to capture, or hold right button</small></dd></div>
           <div><dt><kbd>Wheel</kbd></dt><dd>Zoom</dd></div>
-          <div><dt><kbd>M</kbd></dt><dd>Campus map and teleport</dd></div>
+          <div><dt><kbd>M</kbd></dt><dd>Campus map <small>Teleport anywhere</small></dd></div>
           <div><dt><kbd>Esc</kbd></dt><dd>This menu</dd></div>
         </dl>
       </div>

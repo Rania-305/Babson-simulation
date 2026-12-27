@@ -107,7 +107,7 @@ The campus mascot landmark. Model it as a smooth sphere with clean, readable con
 - **Roads & parking:** asphalt greys with simple lane markings. Streets have raised granite curbs `#9b9a97` that open at crosswalks, driveways, and junctions.
 - **Relief:** the ground follows real USGS elevation and is leveled under buildings and graded along roads and walks, so paving never ripples. Stairways have real treads and stand only where the map, the aerial survey or photos show them; every other walk is a ramp, however steep; longer flights get iron handrails.
 - **Furniture:** benches that face the walk, stone slab seats, Adirondack chairs and terrace tables, black litter bins in pairs, bike racks near larger halls, and a black sign with white lettering for every numbered building. Signs glow faintly after dark. Positions come from the aerial survey (`assets/survey/campus-survey.json`) and photos; rules fill in only where neither shows anything.
-- **Vehicles:** smooth, simple cars, pickups and vans in everyday colors, parked in the surveyed stalls about as full as in the 2025 aerials. A few campus vehicles stand at hand-picked places. No cars drive yet. E-scooters and bikes beside the bike racks can be ridden.
+- **Vehicles:** smooth, simple cars, pickups and vans in everyday colors, parked in the surveyed stalls about as full as in the 2025 aerials. A few campus vehicles stand at hand-picked places. Nine fancy cars (supercars, grand tourers, luxury sedans, a crossover; original designs without brands) stand in empty stalls and can be driven by the player; no cars drive by themselves. E-scooters and bikes beside the bike racks can be ridden.
 - **Walls:** granite seat walls at the Globe; fieldstone terrace walls with flat stone caps on the quad.
 - **Landmark grounds:** the surroundings of Trim and Glavin Chapel are placed by hand from photos (`js/world/sites.js`).
 - **Trees (early fall):** modeled trunks and branches with leafy, clustered canopies in 3–4 species shapes (round maple, tall oak, conical pine). Canopy colors are mixed per tree: greens with **scattered red `#b8432f`, orange `#d9822b`, and gold `#e0b040` clusters**. This is the signature seasonal detail. Pines stay green. On campus, trees stand where the aerial survey found them.
@@ -174,7 +174,7 @@ Animation clips are made in Blender and exported with the character. The game bl
 ### 6.1 Layout
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                                           Saves   Credits   │  ← plain text links
+│                                Settings   Saves   Credits   │  ← plain text links
 │                                                             │
 │   (live pixel-filtered campus flyover fills the background) │
 │                                                             │
@@ -182,7 +182,6 @@ Animation clips are made in Blender and exported with the character. The game bl
 │                                                             │
 │  ─ Play                                                     │  ← amber dash marks the current item
 │    Customize character  Coming soon                         │
-│    Explore the world  Coming soon                           │
 │                                          © OpenStreetMap…   │  ← tiny attribution
 └─────────────────────────────────────────────────────────────┘
 ```
@@ -192,7 +191,8 @@ Animation clips are made in Blender and exported with the character. The game bl
 - **Menu items:** plain Geist text at 24 px, with no pills, boxes, or button fills. Unavailable items are dimmed with a small "Coming soon".
 - **Amber dash:** an 18 × 3 px `#ffc46b` dash marks the current item. It rests on the first item until another is hovered or focused. This is our signature mark, and it is reused for loading steps and XP.
 - **Keyboard focus:** a 2 px `#2f8f6b` outline with a soft Babson-green glow.
-- **Corner links:** Saves and Credits as text. Settings and Sound join them when they exist.
+- **Corner links:** Settings, Saves and Credits as text, top right.
+- **Back arrow:** a pixel-art arrow in a 48 px square indigo button with a hairline border, fixed in the top-left corner of every sub-page: the homepage panels, the Founder Mode page, and Settings in the pause menu. Esc does the same. The main menu has none, and Back is never a menu item.
 - **Scrim:** night-sky indigo (`#14163a`), heaviest behind the menu and corner links, so text stays legible at every keyframe of the day cycle, including bright daytime.
 
 ### 6.2 Flyover
@@ -202,9 +202,9 @@ Animation clips are made in Blender and exported with the character. The game bl
 - No HUD and no player character. Ambient students walk the paths.
 
 ### 6.3 Menu flows
-- **Play** → the menu items slide and swap to: **Campus Simulation** · **Founder Mode** (dimmed with "Coming soon") · **Back**. Choosing a mode shows **Continue** (with the save's class year and playtime) · **New Game** · **Load Slot**.
+- **Play** → the menu items slide and swap to: **Explore the World** (§6.5) · **Founder Mode** · **Babson Romance** (the last two dimmed with "Coming soon"). Choosing a mode shows **Continue** (with the save's class year and playtime) · **New Game** · **Load Slot**.
 - **Customize Character** → the character screen (§6.4).
-- **Explore the World** → free, no-stakes exploration of the campus (§6.5).
+- **Settings** → **Sound effects** on/off, and **Music** on/off with a volume slider. The pause menu has the same Settings, and each browser remembers one set of choices for both. Graphics (§10) and accessibility (§11) settings are planned.
 - Transitions: 300–400 ms fades and slides, with a faint camera push-in when you enter the game.
 
 ### 6.4 Character screen
@@ -213,10 +213,11 @@ Animation clips are made in Blender and exported with the character. The game bl
 - Drag to rotate. Buttons below: **Randomize** · **Done**.
 - Locked shop items show as silhouettes with a small lock.
 
-### 6.5 Explore the World
-- A free camera that can **fly anywhere** with no progression, NPC quests, or saves. Every building is labeled.
+### 6.5 Explore the World: possible later additions
+Explore the World is the main game mode: third person, with save slots, first under Play. The ideas below could be added inside it later, not as a separate menu item:
+- A **free camera** that can **fly anywhere**, with every building labeled. It wouldn't affect progression, quests, or the save.
 - A **time-of-day slider**, a **photo mode** (hide UI, pick from a few framing presets), and a building index you can click to fly to.
-- This is also our showcase and recruiting tool for playtesters.
+- These would also make it our showcase and recruiting tool for playtesters.
 
 ### 6.6 Loading screen
 - The dusk gradient (`#161a49` → `#b0629a`) with the homepage scrim and the title in its usual spot.
@@ -226,6 +227,7 @@ Animation clips are made in Blender and exported with the character. The game bl
 ### 6.7 Pause menu
 - The homepage layout over the paused game, with a heavier indigo scrim and the HUD hidden. No blur, so the world stays pixel-crisp.
 - The menu is on the left and the controls are beside it in a ruled list with outlined keys. They stack on narrow windows.
+- **Settings** opens the same sound and music controls as the homepage (§6.3). The back arrow or Esc returns to the pause menu.
 
 ---
 
@@ -245,17 +247,20 @@ The game uses the **same visual language as the homepage**: the same fonts, indi
 ### 7.2 HUD layout
 - **Top left:** the location card ("You are at", building number, and name).
 - **Top center:** discovery toasts. When the window is too narrow to fit them beside the location card, they drop directly below it. HUD panels must never cover each other.
-- **Top right:** cash (pixel font), level, XP as ten amber dashes, and places discovered. Rep joins them later.
-- **Bottom right:** the round minimap with an orbiting N, and the current place name below it. A clock is planned.
+- **Top right:** the round minimap with an orbiting N, and a Teleport button (M) below it. Both open the campus map. A clock is planned.
+- **Bottom right:** the save message.
+- **Cash, level and XP** are not shown in Explore the World. They return with Founder Mode: cash in the pixel font, XP as ten amber dashes, and Rep.
 - **Bottom left:** the controls hint, which fades after a few seconds.
-- **Bottom center:** an interaction prompt (`[E] Ride your e-scooter`) that appears only near interactables. Talking to people is planned.
+- **Bottom center:** an interaction prompt (`[E] Ride your e-scooter`, `[E] Drive this supercar`) that appears only near interactables. Talking to people is planned.
 - **Flight stamina (planned):** a vertical row of amber dashes beside the player when flying.
 
 ### 7.2.1 Campus map
-- Full screen on the indigo scrim, with the HUD hidden. The minimap uses the same artwork.
-- **Dusk palette:** indigo land, lavender roads, muted teal grass and woods, and warm brick campus buildings, so the campus is the brightest thing on the map. Off-campus buildings stay in the background. The values are in `MAP` in `js/ui/hud.js`.
-- **Markers:** amber when discovered, outlined indigo when not. The player is a white arrow.
-- **Markers never overlap.** Crowded ones are nudged apart, and any that leaves its building gets a thin line back to it.
+- Titled "Where to?", with one line saying to click anywhere to teleport. Full screen on the indigo scrim, with the HUD hidden. The minimap uses the same artwork.
+- **Little to read:** only about a dozen landmarks are named. Every other place is a dot that shows its name on hover. Search results appear only while typing.
+- **Teleport where you click:** a pick drops an amber pin with the place name and one Teleport button beside it. Enter and double-click work too. Esc clears the pick, then closes the map.
+- **Early fall at dusk:** the world's own `PALETTE` colors, grayed a little and mixed toward the UI indigo in `js/ui/map-art.js`: moss lawns, brick halls, warm-grey walks and the surveyed trees with a few in autumn color. Land off campus sinks into indigo haze behind a thin amber boundary.
+- **Dots:** amber once visited, off-white until then. The player is a white arrow.
+- **Names never overlap.** One that doesn't fit is left out, and its place stays a dot.
 
 ### 7.3 Dialogue
 - A bottom-of-screen panel (§7.1) with the speaker's **pixel portrait** (head-and-shoulders, rendered from their character skin) on the left.
@@ -353,7 +358,7 @@ What changes in the existing code to reach this look:
 3. **`js/world/props.js`:** move the sky and lights onto the time-of-day keyframe system, and add clouds and stars. Replace the Globe with the Blender model.
 4. **New: a pixel post-process pass** (a low-res render target and a nearest-neighbor upscale, with bloom).
 5. **`css/style.css`:** *done:* the green and gold card styles are replaced by the UI tokens in §8. Still to do: move `PALETTE` in `js/config.js` to the tokens in §8.
-6. **`index.html` / `js/home.js`:** *done:* the pixel title and the Play / Customize Character / Explore the World menu.
+6. **`index.html` / `js/home.js`:** *done:* the pixel title and the Play / Customize Character menu, with Explore the World first under Play.
 7. **Player:** replace the current figure with the rigged Blender character (§5) and its animation clips.
 8. **New: an `assets/` folder** for GLB files, with the Blender source files kept alongside them.
 
@@ -363,7 +368,7 @@ Suggested order: one art slice first (the Globe, one brick hall, new trees, one 
 
 ## 14. Open Questions
 
-1. **Explore the World:** should it be available before the player has a save, or unlock after the tutorial?
+1. **Free camera in Explore the World (§6.5):** if we add it, should it be available from the start, or unlock after the tutorial?
 2. ~~**Title font**~~ Decided: Geist Pixel for titles, Geist for everything else.
 3. **Signature landmarks:** confirm the tier-2 list (Globe, Olin, Tomasso, Reynolds, Webster, HELV, the Quad) and add any spots students care about most.
 4. **Babson "B" mark:** can we use a pixel "B" on the hoodie and in the UI, or should we avoid anything logo-like until it's cleared?

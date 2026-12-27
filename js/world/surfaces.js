@@ -3,6 +3,7 @@
 import { bbox, distToSegment, pointInPolygon } from '../map/geom.js';
 import { surfaceIndex } from './drape.js';
 import { groundField, smoothLine } from './ground.js';
+import { COURTS } from './fence-lines.js';
 import { ROAD_LIFT, pavement } from './pavement.js';
 import { layTerraces } from './seating.js';
 
@@ -30,7 +31,7 @@ function survey(campus) {
   const brooks = campus.streams.map((s) => ribbon(s, smoothLine(s.pts, 6)));
   // flat layers, top to bottom
   const flat = [
-    ['asphalt', areas((a) => a.kind === 'parking' || (a.kind === 'pitch' && a.sport === 'tennis'))],
+    ['asphalt', areas((a) => a.kind === 'parking' || (a.kind === 'pitch' && a.sport === 'tennis')).concat([...COURTS.surrounds, COURTS.strip].map((pts) => boxed({ pts })))],
     ['grass', areas((a) => a.kind === 'pitch')], ['track', areas((a) => a.kind === 'track')], ['water', areas((a) => a.kind === 'water')],
   ];
   const land = [['woods', areas((a) => a.kind === 'wood')], ['wetland', areas((a) => a.kind === 'wetland')]];

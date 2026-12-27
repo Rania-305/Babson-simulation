@@ -54,9 +54,12 @@ const APPROACHES = [
   { pts: [[199.2, 196.8], [200.2, 199.8]], width: 4.6 }, // Reynolds, College Drive
   { pts: [[190.9, 192.2], [186.25, 193.75]], width: 3.4 }, // Reynolds, under the bridge
   { pts: [[179.6, 138.9], [175, 131.4]], width: 3 }, // Reynolds, south
+  { pts: [[179.8, 203.85], [180.65, 206.35]], width: 4.6 }, // Sorenson, College Drive
+  { pts: [[182, 195.26], [186.25, 193.75]], width: 3.4 }, // Sorenson, under the bridge, 26/03
   // Canfield, from the walk along its west side to entrances A, B, C and the door at the road end (general/16, 10/01)
   { pts: [[182, 106.7], [185.3, 105.15]], width: 2 }, { pts: [[178, 98.35], [181.3, 96.75]], width: 2 },
   { pts: [[174, 89.95], [177.3, 88.35]], width: 2 }, { pts: [[171.2, 80.75], [173.2, 79.75]], width: 2 },
+  { pts: [[324.95, 352.1], [322.4, 354.55]], width: 1.8 }, { pts: [[330.2, 353.3], [330.4, 360.3]], width: 1.1 }, // Cruickshank, door and terrace, aerial/18
   { pts: [[-99.8, 468.2], [-111.9, 468.2]], width: 2 }, // Knight Auditorium, side door on the east (45/03)
   { pts: [[-129.5, 321.4], [-117.3, 321]], width: 3.4 }, // recreation center, upper lobby from the parking deck (30/04)
 ];
@@ -223,7 +226,7 @@ export async function loadCampus(onProgress = () => {}) {
       if (pts.length < 2) continue;
       const kind = VEHICLE.has(t.highway) ? 'road'
         : (t.highway === 'path' || t.highway === 'track') && t.surface !== 'paved' && t.surface !== 'asphalt' ? 'path' : 'footway';
-      roads.push({ pts, width, kind, highway: t.highway, name: t.name || null });
+      roads.push({ pts, width, kind, highway: t.highway, name: t.name || null, service: t.service || null, oneway: t.oneway === 'yes' });
       continue;
     }
     if (t.waterway === 'stream' || t.waterway === 'river' || t.waterway === 'brook' || t.waterway === 'ditch') {

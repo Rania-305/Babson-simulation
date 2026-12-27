@@ -377,7 +377,7 @@ models.catch(() => {}); // reported where it is used
 // doors and glazed walls of the building models (assets/nature/build_openings.py); hedges stay clear of them
 const openings = fetch(new URL('../../assets/nature/openings.json', import.meta.url)).then((r) => (r.ok ? r.json() : [])).catch(() => []);
 // Solid doors, which that list of glass misses: [x, y] just outside the step.
-const SOLID_DOORS = [[-687.7, 221.6]]; // Woodland Hill 8
+const SOLID_DOORS = [[-687.7, 221.6], [-139.6, 449.1]]; // Woodland Hill 8, Knight Auditorium west
 
 export async function buildTrees(campus, collision) {
   const rand = mulberry32(20261201);
@@ -461,7 +461,8 @@ export async function buildTrees(campus, collision) {
     }
   }
 
-  for (const t of trees) collision.addCircle(t.x, t.y, t.trunk ?? 0.45 * t.s, t.height ? Math.min(6, t.height) : 6);
+  // `cut` trees hold their place until the looks are drawn, so nothing fills the gap and no other tree changes color
+  for (const t of trees) if (!t.cut) collision.addCircle(t.x, t.y, t.trunk ?? 0.45 * t.s, t.height ? Math.min(6, t.height) : 6);
 
   const look = mulberry32(4711); // separate stream, so colors never disturb placement
   const marks = [campus.globe, ...campus.buildings.filter((b) => FALL_SHOW.has(b.num)).map((b) => b.centroid)].filter(Boolean);
@@ -476,7 +477,7 @@ export async function buildTrees(campus, collision) {
     const under = collision.groundAt(t.x, t.y) - soil(t.x, t.y) > 0.2 ? collision.groundAt : soil;
     const base = Math.min(...[[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]].map(([dx, dy]) => under(t.x + dx, t.y + dy)));
     return { kind, x: t.x, y: t.y, base, s: t.s, rot: t.rot, look: treeLook(t, look) };
-  });
+  }).filter((_, i) => !trees[i].cut);
   const beds = plantBeds(campus, entrances, glazed, collision);
   items.push(...beds);
 
@@ -544,6 +545,8 @@ const WHITE_BARK = 1; // added to a tree's color share, see LEAF_VERT
 const ORNAMENTALS = [{ x: 171, y: 210, r: 12 }, { x: 150, y: 475, r: 12 }]; // Reynolds front; dogwoods at Tomasso
 // Newton's apple trees: photo position on Wikimedia Commons, mulch bed from aerial/06
 const APPLES = { x: 106.5, y: 488.5, w: 6.2, h: 7.6 };
+// surveyed trees left out because their crowns hide the wall letters: Canfield (Johnson House, sigma phi epsilon, sigma kappa), Keith (FIRST GEN, chi omega, kappa kappa gamma)
+const LETTER_VIEWS = [[172.2, 105.7], [165.2, 91.3], [172.3, 36], [178.6, 25.8], [162.3, 55.4], [175.3, 111.3]];
 // arborvitae screens between Forest Street and the Nichols lot, read off aerial/18
 const SCREENS = [{ from: [380.5, 382.5], to: [404.3, 366.7], n: 25 }, { from: [353.9, 376], to: [365.6, 370], n: 11 }];
 
@@ -672,7 +675,7 @@ function surveyTrees(campus, collision, entrances, glazed) {
     const trunk = Math.min(0.8, 0.45 * Math.max(r / 4.4, h / 20)), solid = type === 1 ? Math.min(2.4, Math.max(1.2, r * 0.6)) : h < 7 ? 1.3 : trunk + 0.7;
     const p = settle(x, y, type === 2 || h < 5 ? 0.6 : 0.9, Math.max(1.7, Math.min(3.4, r * 0.6)), solid) ?? island(x, y);
     if (!p) return;
-    const t = { ...p, r, c, rot: a * Math.PI * 2, forest, conifer: type === 1 };
+    const t = { ...p, r, c, rot: a * Math.PI * 2, forest, conifer: type === 1, cut: LETTER_VIEWS.some(([a, b]) => Math.hypot(a - x, b - y) < 0.1) };
     // crowns stop at the walls of buildings
     let wall = 12;
     for (const { pts, bb } of tall) if (p.x > bb.minX - 11 && p.x < bb.maxX + 11 && p.y > bb.minY - 11 && p.y < bb.maxY + 11) wall = Math.min(wall, distToPolygon(p.x, p.y, pts));

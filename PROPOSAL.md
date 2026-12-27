@@ -6,7 +6,7 @@
 
 **Babson Simulator** is a 3D, open-world browser game with smooth, stylized models and a crisp pixel finish, set on a to-scale recreation of Babson's whole campus. It has **three game modes**, all launched from the homepage (`index.html`) and sharing the same campus, characters, and engine:
 
-- **Campus Simulation** (built first): a free-roam life sim. You walk around campus, talk to NPCs, play mini-games, earn cash, and level up through class years. You can fly once you're an upperclassman.
+- **Explore the World** (built first): a free-roam life sim. You walk around campus, talk to NPCs, play mini-games, earn cash, and level up through class years. You can fly once you're an upperclassman.
 - **Founder Mode** (built second): a story campaign. You pick a startup idea and a founder style, then climb from *Freshman With an Idea* to *Graduating CEO* through pitches, co-founders, and funding rounds.
 - **Babson Romance** (built third): a dating RPG over one fall semester. Play as a guy or a girl, go to parties and on dates, survive the icks of hookup culture, and reach one of many endings, from making it official to the dreaded situationship.
 
@@ -14,7 +14,7 @@
 
 **Audience:** Babson students. **Platform:** desktop browser first; mobile comes later. **Saves:** fully local (browser localStorage) with no accounts and no server.
 
-**Playable today — Campus Simulation (M0):** Start from the [homepage](index.html) to explore the 3D campus as a third-person student. You can walk, sprint, and jump, navigate with a minimap and full campus map, and discover named campus locations. The homepage offers a campus flyover, three save slots, and save export/import. NPC quests, mini-games, and class-year progression are planned for the next Campus Simulation milestones.
+**Playable today — Explore the World (M0):** Start from the [homepage](index.html) to explore the 3D campus as a third-person student. You can walk, sprint, and jump, navigate with a minimap and full campus map, and discover named campus locations. The homepage offers a campus flyover, three save slots, and save export/import. NPC quests, mini-games, and class-year progression are planned for the next Explore the World milestones.
 
 ---
 
@@ -22,8 +22,8 @@
 
 | Area | Decision |
 |---|---|
-| Structure | Homepage → **Campus Simulation**, **Founder Mode**, or **Babson Romance** |
-| Build order | Campus Simulation first, then Founder Mode, then Babson Romance, all on the same engine |
+| Structure | Homepage → Play → **Explore the World**, **Founder Mode**, or **Babson Romance** |
+| Build order | Explore the World first, then Founder Mode, then Babson Romance, all on the same engine |
 | Babson Romance | Third mode: one fall semester; play as a guy or a girl and pick who you're into; satire with heart; PG-13 (fade to black); multiple endings (see §6) |
 | Visual style | Smooth, stylized 3D models made in Blender, shown through a low-resolution pixel filter; third-person camera (details in DESIGN.md) |
 | Campus | **Every building on campus**, to scale, built from real building footprints |
@@ -43,17 +43,18 @@
 
 The homepage is a menu over a slowly orbiting 3D flyover of campus. It's built from the same map, so it doubles as a showcase.
 
-- **Campus Simulation:** Continue / New Game
-- **Founder Mode:** Continue / New Game (shows "Coming soon" until that mode ships)
-- **Babson Romance:** Continue / New Game (shows "Coming soon" until that mode ships)
-- **Character:** create or edit your student; the same character is used in all modes
-- **Settings:** graphics quality, volume, controls, mouse sensitivity
+- **Play:** choose a mode
+  - **Explore the World:** Continue / New Game
+  - **Founder Mode:** Continue / New Game (shows "Coming soon" until that mode ships)
+  - **Babson Romance:** Continue / New Game (shows "Coming soon" until that mode ships)
+- **Customize character:** create or edit your student; the same character is used in all modes (shows "Coming soon" until it ships)
+- **Settings** (also in the pause menu): sound effects on/off, music on/off and volume. Planned: graphics quality, controls, mouse sensitivity
 - **Saves:** export / import / delete
 - **Credits:** including the OpenStreetMap attribution
 
 ---
 
-## 4. Mode 1 — Campus Simulation
+## 4. Mode 1 — Explore the World
 
 Open-world life sim. There's no single ending; the goal is to grow from freshman to senior and explore everything.
 
@@ -346,7 +347,7 @@ The mini-games are shared by all three modes. They launch from in-world location
 
 | Layer | Choice | Why |
 |---|---|---|
-| Language / build | Plain JavaScript modules, no build step (multi-page: homepage, Campus Simulation, Founder Mode) | Runs anywhere, including machines without Node. TypeScript + Vite can be added later if the codebase needs it. |
+| Language / build | Plain JavaScript modules, no build step (multi-page: homepage, Explore the World, Founder Mode) | Runs anywhere, including machines without Node. TypeScript + Vite can be added later if the codebase needs it. |
 | 3D engine | Three.js (0.170, from CDN) | Mature, lightweight, huge ecosystem, runs in any browser |
 | Physics / collision | Custom 2D collision for walking (M0); Rapier (WASM) when ball physics arrive (M1/M2) | The campus is flat, so walking collision is simple and fast; real physics is only needed for pickleball and Spikeball |
 | UI / HUD / menus | HTML/CSS overlay (Preact) | Dialogue, shop, and menus are faster to build in DOM than in 3D |
@@ -356,7 +357,7 @@ The mini-games are shared by all three modes. They launch from in-world location
 | Dialogue / quests | Data files (JSON/YAML), not code | Easy to add NPCs and mode-specific content without touching the engine |
 | Hosting | Static site (GitHub Pages) | Free and zero-maintenance; works because there's no backend |
 
-**Architecture note:** all three modes run on one shared engine (world, player, NPCs, mini-games, saves). Each mode is a thin layer of rules and content on top, so Founder Mode and Babson Romance reuse almost everything built for Campus Simulation. Babson Romance adds a phone UI and turn-based conversations, both built as HTML overlays like the rest of the UI, and stores its love-interest scripts, icks, and endings in data files.
+**Architecture note:** all three modes run on one shared engine (world, player, NPCs, mini-games, saves). Each mode is a thin layer of rules and content on top, so Founder Mode and Babson Romance reuse almost everything built for Explore the World. Babson Romance adds a phone UI and turn-based conversations, both built as HTML overlays like the rest of the UI, and stores its love-interest scripts, icks, and endings in data files.
 
 **Performance target:** 60 fps on a typical student laptop with integrated graphics, and under 10 seconds to first playable on campus Wi-Fi. The full campus uses distance-based detail levels (LOD) to keep this target.
 
@@ -368,13 +369,13 @@ Approach: **vertical slice first.** We get one complete, polished loop playable 
 
 | Milestone | What you can play |
 |---|---|
-| **M0 — Foundations** ✅ | Playable Campus Simulation with a full campus generated from map data, third-person movement, collision, a minimap, a full campus map, and place discovery. The homepage includes a campus flyover, save slots, save export/import, and a Founder Mode preview. |
+| **M0 — Foundations** ✅ | Playable Explore the World mode with a full campus generated from map data, third-person movement, collision, a minimap, a full campus map, and place discovery. The homepage includes a campus flyover, save slots, save export/import, and a Founder Mode preview. |
 | **M0.5 — Art Slice** | The Globe and one brick hall rebuilt from Blender models, with new trees, evening lighting, the pixel filter, and one rigged student. The rest of campus keeps its current look until this is approved and holds 60 fps on a typical student laptop. |
 | **M0.6 — Campus Art Rollout** | The Blender kit applied to every building, plus new trees, paths, and props across campus. Hand-modeled landmarks continue through M3. |
-| **M1 — Campus Sim Slice** | Character creator, 3 NPCs with dialogue, Campus Race, Spikeball, HUD with cash/XP/level |
+| **M1 — Explore the World Slice** | Character creator, 3 NPCs with dialogue, Campus Race, Spikeball, HUD with cash/XP/level |
 | **M2 — Mini-Game Pass** | Pitch Battle, Group Project Wrangler, Pickleball |
-| **M3 — Campus Sim Complete** | Class-year progression, flying, shop, quest log, achievements, day/night, NPC schedules, collectibles, fast travel, remaining hand-modeled landmarks, audio |
-| **M4 — Campus Sim Launch** | Playtest with Babson students, balancing, bug fixing, deploy to the web |
+| **M3 — Explore the World Complete** | Class-year progression, flying, shop, quest log, achievements, day/night, NPC schedules, collectibles, fast travel, remaining hand-modeled landmarks, audio |
+| **M4 — Explore the World Launch** | Playtest with Babson students, balancing, bug fixing, deploy to the web |
 | **M5 — Founder Mode** | Idea and founder-style picker, 6-stage story campaign, multiple endings, Founder-only content |
 | **M6 — Babson Romance** | Who-you're-into setup, 12-week semester, stats and Ick meters, turn-based conversations, phone UI, 4 party scenes plus dates, 6 love interests, all endings |
 | *Later* | Mobile touch controls, online leaderboard, more mini-games |
@@ -400,7 +401,7 @@ Approach: **vertical slice first.** We get one complete, polished loop playable 
 - **Romance and hookup content.** The topic is sensitive, so the rules are fixed: PG-13 with fades to black; consent is clear on screen; pressuring someone is always a red flag, never a winning strategy; drinking is never a stat buff; and love interests are fictional archetypes, not real people or groups. A content review with student playtesters before release is recommended.
 - **OpenStreetMap license.** It's free to use but requires credit ("© OpenStreetMap contributors") on the credits screen.
 - **localStorage can be wiped.** Clearing browser data deletes saves. Export/import save files mitigate this.
-- **Scope.** This is a large feature list. Shipping each mode as a complete game before starting the next (Campus Simulation, then Founder Mode, then Babson Romance) keeps a great, shippable game available at every stage.
+- **Scope.** This is a large feature list. Shipping each mode as a complete game before starting the next (Explore the World, then Founder Mode, then Babson Romance) keeps a great, shippable game available at every stage.
 
 ---
 
@@ -408,7 +409,7 @@ Approach: **vertical slice first.** We get one complete, polished loop playable 
 1. **Founder Mode choices:** keep both pickers (startup idea for difficulty plus founder style for playstyle), or use only one?
 2. **References:** can you share the official campus map and photos of the key buildings (see §9.1)?
 3. **Season:** is early fall right, or would you prefer winter (snow) or spring?
-4. **Class-year progression:** is Freshman → Senior → Alumni the right leveling for Campus Simulation?
+4. **Class-year progression:** is Freshman → Senior → Alumni the right leveling for Explore the World?
 5. **Playtesters:** do you have a group of Babson students who can playtest at M1, M4, and M6?
 6. **Babson Romance cast:** are the 6 archetypes (Finance Bro, Founder, D3 Athlete, Girlboss, Influencer, Chill One) right, or are there Babson types we're missing?
 7. **Babson Romance timing:** the semester runs past Halloween to finals. Is it okay that the campus keeps its early-fall look, or should Romance mode get late-fall visuals?

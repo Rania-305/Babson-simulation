@@ -12,10 +12,11 @@ import { Music, SONG_SECONDS } from '../js/game/music.js';
 import { surfaceKinds } from '../js/world/surfaces.js';
 import { FENCES } from '../js/world/fence-lines.js';
 import { Rides } from '../js/game/rides.js';
+import { Car, parkCars } from '../js/game/cars.js';
 import { ThirdPersonCamera } from '../js/game/camera.js';
 import { findLanding, teleport } from '../js/game/teleport.js';
 import { bbox, distToPolygon, distToSegment, pointInPolygon, segmentIntersectT } from '../js/map/geom.js';
-import { PLAYER, RIDES, SAVE } from '../js/config.js';
+import { CARS, PLAYER, RIDES, SAVE } from '../js/config.js';
 import { loadStore, setSlot, getSlot, deleteSlot, newCampusSave } from '../js/save.js';
 
 // tests run from /tests/, but the game fetches data/ relative to the page
@@ -27,8 +28,8 @@ const lines = [];
 let fails = 0;
 const log = (ok, msg) => { if (!ok) fails++; lines.push(`${ok ? 'PASS' : 'FAIL'} ${msg}`); out.textContent = lines.join('\n'); };
 
-function fakeInput({ f = 0, r = 0, sprint = false, jump = false } = {}) {
-  return { axis: () => ({ f, r }), isDown: (...c) => sprint && c.some((k) => k.startsWith('Shift')), wasPressed: (c) => jump && c === 'Space' };
+function fakeInput({ f = 0, r = 0, sprint = false, jump = false, hand = false } = {}) {
+  return { axis: () => ({ f, r }), isDown: (...c) => (sprint && c.some((k) => k.startsWith('Shift'))) || (hand && c.includes('Space')), wasPressed: (c) => jump && c === 'Space' };
 }
 
 function insideAny(campus, x, y) {
@@ -158,6 +159,8 @@ async function run() {
       if (!strides([x + nx, y + ny], [x - nx, y - ny])) shut.push(`${f.field} ${x},${y}`);
     }
     if (!strides([2.5, -109.7], [-6, -118])) shut.push('tennis');
+    const kindAt = surfaceKinds(campus), hard = [[-35, -98], [15, -147], [-9, -122], [-56, -88]].map(([x, y]) => kindAt(x, y));
+    log(hard.every((k) => k === 'asphalt'), `tennis courts and the ground around them are hard: ${hard.join(', ')}`);
     log(shut.length === 0, `every gate is open${shut.length ? ', except ' + shut.join('; ') : ''}`);
   }
   {
@@ -226,7 +229,7 @@ async function run() {
   // footsteps: what is underfoot, when the feet land, and what that sounds like
   {
     const kindAt = surfaceKinds(campus), spots = [
-      ['brick', campus.spawn.x, campus.spawn.y], ['brick', campus.globe.x + 4, campus.globe.y], ['concrete', 44, 360], ['concrete', 333.9, 144.2], ['concrete', -260.5, 146.8],
+      ['brick', campus.spawn.x, campus.spawn.y], ['brick', campus.globe.x + 4, campus.globe.y], ['concrete', 44, 360], ['concrete', 68.4, 307.2], ['concrete', 333.9, 144.2], ['concrete', -260.5, 146.8],
       ['asphalt', 363, -13], ['grass', -249, -276], ['grass', 86.2, 196.2], ['woods', 355, 260], ['wetland', -210, -15], ['trail', -411, 198], ['water', -41, -205],
     ];
     const wrong = spots.filter(([kind, x, y]) => kindAt(x, y) !== kind).map(([kind, x, y]) => `(${x}, ${y}) is ${kindAt(x, y)}, not ${kind}`);
@@ -276,6 +279,8 @@ async function run() {
     const song = Math.ceil(SONG_SECONDS), day = await render((s) => new Music(s).update(0, song), {}, song), night = await render((s) => new Music(s).update(1, 20), {}, 20);
     log(day > 0.03 && day < 0.5 && night > 0.03 && night < 0.5, `music is audible and never clips (peak ${day.toFixed(2)} over ${song} s by day, ${night.toFixed(2)} at night)`);
     log(await render((s) => new Music(s, { muted: true }).update(0, 5), {}, 5) < 1e-4, 'music switched off is silent');
+    const at = (setting) => render((s) => { const m = new Music(s); m.setVolume(setting); m.update(0, 20); }, {}, 20), soft = await at(25), full = await at(100);
+    log(soft > 0.01 && full > soft * 8 && full < 0.95, `the volume slider works and never clips (peak ${soft.toFixed(2)} at 25, ${full.toFixed(2)} at 100)`);
   }
 
   // hills: along the path or road with the most climb that nothing blocks, down and up again
@@ -341,8 +346,8 @@ async function run() {
   // Mandell: up the front steps to the doors, and across the back terrace under the canopy
   for (const [name, open, line] of [
     ['from the walk up the front steps to the doors', true, [[289.4, -51.5], [283.3, -51.5], [280, -56.7]]], ['from the walk behind it to the terrace doors', true, [[228.9, -71.6], [231.4, -77.3], [232.2, -84.1], [240.5, -88.6]]],
-    ['along the walk under the white frame', true, [[232.2, -84.1], [230.4, -88.5], [230.4, -103.5]]], ['from the lawn onto the podium', true, [[280.4, -41], [280.4, -46], [281, -52]]],
-    ['through the front doors', false, [[283, -56.7], [275, -56.7]]], ['through the terrace doors', false, [[240.5, -88], [241.5, -94]]], ['through the terrace wall', false, [[238, -76], [240, -84]]],
+    ['along the walk under the white frame', true, [[232.2, -84.1], [230.4, -88.5], [230.4, -103.5]]], ['from the walk up the curved ramp to the doors', true, [[292.3, -47.3], [289.7, -43.6], [289, -40.6], [287.4, -37.7], [284.4, -36.2], [281.7, -37.3], [280.5, -40.2], [280.5, -46], [280, -56.7]]],
+    ['through the front doors', false, [[283, -56.7], [275, -56.7]]], ['through the terrace doors', false, [[240.5, -88], [241.5, -94]]], ['through the rails of the ramp', false, [[284.5, -40], [284.3, -33]]], ['through the terrace wall', false, [[238, -76], [240, -84]]],
   ]) {
     const pts = line.map(([x, y]) => ({ x, y })), r = walkAlong(collision, campus.bounds, pts), back = open && walkAlong(collision, campus.bounds, pts.slice().reverse());
     log(open ? walkOk(r) && walkOk(back) : !r.arrived, `Mandell, ${name}: ${open ? `there ${facts(r)}; back ${facts(back)}` : r.arrived ? 'WALKED THROUGH' : 'blocked'}`);
@@ -354,7 +359,7 @@ async function run() {
     const K = frame(186.258, 48.329, 22.6), Q = frame(228.2, -17.8, 21.9);
     for (const [name, open, at, line] of [
       ['Keith, in at the north bay and along the covered walk to the court', true, K, [[-7.9, 13.8], [-3.2, 13.8], [-3.2, -21.5], [-7.4, -21.5]]],
-      ['Keith, in between two piers to the ONE door', true, K, [[-7.9, 4.6], [-2.9, 4.4]]], ['Keith, ONE door', false, K, [[-3.2, 4.35], [-1, 4.35]]], ['Keith, GIVE door', false, K, [[-3.2, -5.05], [-1, -5.05]]],
+      ['Keith, in between two piers to the ONE door', true, K, [[-7.9, 4.6], [-2.9, 4.4]]], ['Keith, ONE door', false, K, [[-3.2, 4.35], [-1, 4.35]]], ['Keith, FIRST GEN door', false, K, [[-3.2, -5.05], [-1, -5.05]]],
       ['Keith, chi omega door', false, K, [[-3.2, -14.35], [-1, -14.35]]], ['Keith, brick pier', false, K, [[-7.5, 8.6], [-4, 8.6]]],
       ['Putney, from the lane to the court door', true, Q, [[-8.5, 9], [-6.4, 3.8]]], ['Putney, court door', false, Q, [[-6.4, 3.8], [-6.4, 1]]], ['Putney, greenhouse', false, Q, [[-10, -1], [-7, -1]]],
     ]) {
@@ -370,7 +375,18 @@ async function run() {
       const c = cam.camera.position; views++;
       if ((pointInPolygon(c.x, -c.z, ceiling.pts) && c.y > ceiling.low && c.y < ceiling.high) || collision.raycast(p.x, p.y, focus.y, c.x, -c.z, c.y) < 1) bad++;
     }
+    const far = K([-10, 0]); // steep enough to clear the eaves
+    cam.dist = cam.wantDist = 26; cam.pitch = 1.3; cam.yaw = Math.PI / 2; cam.update(1 / 60, new THREE.Vector3(far.x, collision.groundAt(far.x, far.y) + 1.6, -far.y), true);
+    log(cam.camera.position.y > ceiling.high, 'Keith, camera: zoomed out over the roof it stays up there');
     log(collision.ceilings.length === 1 && !bad, `Keith, camera: ${views} views around the covered walk, ${bad} inside or behind the building`);
+  }
+
+  // no trunk stands straight in front of the wall letters: [middle of the word, 14 m out from the wall]
+  {
+    const words = { 'Johnson House': [[186.6, 109.7], [174, 115.8]], 'ΣΦΕ': [[182.6, 101.4], [170, 107.5]], 'ΔΤΔ': [[178.5, 92.9], [165.9, 99]], 'ΣΚ': [[174.5, 84.6], [161.9, 90.7]], 'ΚΚΓ': [[175.6, 57.8], [162.7, 52.4]], ONE: [[179.5, 48.4], [166.6, 43]], 'FIRST GEN': [[183.1, 39.8], [170.2, 34.4]], 'ΧΩ': [[186.4, 32], [173.5, 26.6]] };
+    const hidden = Object.entries(words).flatMap(([w, [a, b]]) => [...collision.query(Math.min(a[0], b[0]) - 2, Math.min(a[1], b[1]) - 2, Math.max(a[0], b[0]) + 2, Math.max(a[1], b[1]) + 2)]
+      .filter((o) => o.type === 'circle' && o.height > collision.groundAt(o.x, o.y) + 1.5 && distToSegment(o.x, o.y, ...a, ...b) < o.r + 1).map((o) => `${w} by something at (${o.x.toFixed(1)}, ${o.y.toFixed(1)}), ${(o.height - collision.groundAt(o.x, o.y)).toFixed(1)} m high`));
+    log(hidden.length === 0, `wall letters of Canfield and Keith are in plain view${hidden.length ? '; NOT ' + hidden.join(', ') : ''}`);
   }
 
   // Canfield: every entrance can be reached from the walk, and its door is solid
@@ -382,13 +398,33 @@ async function run() {
   // Knight, Malloy and the recreation center: every side door can be reached from its walk or drive, and is solid
   for (const [name, walk, door] of [
     ['Malloy, east', [-100.1, 443.6], [-107.7, 443.7]], ['Malloy, west', [-150, 434.3], [-141.8, 434.8]],
-    ['Knight, west', [-155, 448.9], [-139.4, 450.4]], ['Knight, east', [-99.8, 468.2], [-111.2, 468.2]],
+    ['Knight, west', [-155, 448.9], [-139.4, 449.1]], ['Knight, east', [-99.8, 468.2], [-111.2, 468.2]],
     ['Recreation center, west end', [-255, 383.3], [-242.1, 383.1]], ['Recreation center, upper lobby', [-129.5, 321.4], [-117.9, 321]],
     ['Recreation center, lower lobby', [-75, 318.8], [-85.7, 318.6]],
   ]) {
     const pts = [walk, door].map(([x, y]) => ({ x, y })), r = walkAlong(collision, campus.bounds, pts), L = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
     const inside = { x: pts[1].x + ((pts[1].x - pts[0].x) / L) * 3, y: pts[1].y + ((pts[1].y - pts[0].y) / L) * 3 }, through = walkAlong(collision, campus.bounds, [pts[1], inside]);
     log(walkOk(r) && !through.arrived, `${name}: ${facts(r)}; door ${through.arrived ? 'WALKED THROUGH' : 'solid'}`);
+  }
+
+  for (const [name, line] of [['in', [[284.3, -33], [284.5, -40]]], ['out', [[284.5, -40], [284.3, -33]]], ['off the bend', [[288.6, -40.4], [292, -37]]]]) {
+    const r = walkAlong(collision, campus.bounds, line.map(([x, y]) => ({ x, y })), { sprint: true });
+    log(!r.arrived, `Mandell, sprint through the rails of the ramp, ${name}: ${r.arrived ? 'RAN THROUGH' : 'blocked'}`);
+  }
+
+  // a curved rail made of short thin blocks: nobody slips through where two of them meet
+  {
+    const rails = new CollisionWorld(), W = 0.1, on = (a, r) => ({ x: Math.cos(a) * r, y: Math.sin(a) * r }), step = Math.PI / 12;
+    for (let i = 0; i < 24; i++) rails.addPolygon([on(i * step, 3), on(i * step, 3 + W), on((i + 1) * step, 3 + W), on((i + 1) * step, 3)], 1);
+    let runs = 0, through = 0;
+    for (const out of [false, true]) for (let k = 0; k < 48; k++) for (const lean of [-0.9, -0.3, 0, 0.3, 0.9]) {
+      const a = k * step / 2, from = on(a, out ? 5 : 1), to = on(a + lean, out ? 1 : 5), L = Math.hypot(to.x - from.x, to.y - from.y);
+      let p = from;
+      for (let i = 0; i < 150; i++) p = rails.resolve(p.x + ((to.x - from.x) / L) * 0.12, p.y + ((to.y - from.y) / L) * 0.12, PLAYER.radius);
+      runs++; if (out ? Math.hypot(p.x, p.y) < 3 : Math.hypot(p.x, p.y) > 3) through++;
+    }
+    const inside = rails.resolve(3.05, 0.4, PLAYER.radius);
+    log(!through && Math.abs(Math.hypot(inside.x, inside.y) - 3.05) > 0.4, `jointed thin rail: ${through} of ${runs} runs at it got through; from inside it one is put beside it`);
   }
 
   // made-up ground with 0.17 m treads and a steep bank: the feet keep to it, the drawn height doesn't hop
@@ -421,13 +457,14 @@ async function run() {
     const stuck = rides.list.filter((r) => insideAny(campus, r.x, r.y) || Math.abs(r.base - collision.groundAt(r.x, r.y)) > 0.15);
     log(stuck.length === 0, `parked ones stand on open ground (${stuck.length} do not)`);
 
-    // Reynolds: a level patio, and four doors one can walk up to with nothing parked in the way
+    // Reynolds: a level patio, and doors one can walk up to, Sorenson's included, with nothing parked in the way
     const patio = [...PATIO.edge, ...PATIO.wall.slice().reverse()].map(([x, y]) => ({ x, y })), base = campus.buildings.find((b) => b.num === '25').base;
     const uneven = Math.max(...patio.map((q) => Math.abs(terrain.heightAt(q.x, q.y) - base)));
     log(uneven < 0.3, `the patio of Reynolds is level with its floor, within ${uneven.toFixed(2)} m`);
-    const ways = { patio: [[170.7, 167.8], [174, 165], [177, 163.8]], front: [[200.2, 199.8], [199.3, 197.2]], bridge: [[186.25, 193.75], [190.4, 192.35]], south: [[175, 131.4], [179.2, 138.3]] };
+    const ways = { patio: [[170.7, 167.8], [174, 165], [177, 163.8]], front: [[200.2, 199.8], [199.3, 197.2]], bridge: [[186.25, 193.75], [190.4, 192.35]], south: [[175, 131.4], [179.2, 138.3]],
+      'Sorenson front': [[180.65, 206.35], [179.95, 204.3]], 'Sorenson bridge': [[186.25, 193.75], [182.45, 195.1]] };
     const shut = Object.entries(ways).filter(([, w]) => !walkAlong(collision, campus.bounds, w.map(([x, y]) => ({ x, y }))).arrived).map(([name]) => name);
-    log(shut.length === 0, `the doors of Reynolds can be reached: ${Object.keys(ways).join(', ')}${shut.length ? `; NOT ${shut.join(', ')}` : ''}`);
+    log(shut.length === 0, `the doors of Reynolds and Sorenson can be reached: ${Object.keys(ways).join(', ')}${shut.length ? `; NOT ${shut.join(', ')}` : ''}`);
     const near = DOOR_LANES.map(({ a, b }) => { // solid things within 1.2 m of the way to a back door, short of the wall itself
       const n = Math.hypot(b.x - a.x, b.y - a.y), found = new Set();
       for (let s = 1.6; s <= n; s += 0.4) {
@@ -527,6 +564,94 @@ async function run() {
       }
       log(p.ride && next === pts.length && gap < 0.5 && tilt < 0.9, `ride ${i ? 'on a stairway' : 'on the hill'}: ${next === pts.length ? 'arrived' : 'STUCK'}, wheels drawn within ${gap.toFixed(2)} m of the ground, tilts up to ${(tilt * 57.3).toFixed(0)}°`);
     }
+  }
+
+  // fancy cars on an open field: controls, speeds, solid bodies, getting in and out
+  {
+    const open = { minX: -9999, maxX: 9999, minY: -9999, maxY: 9999 };
+    for (const [kind, spec] of Object.entries(CARS)) {
+      const flat = new CollisionWorld(), lot = new Rides({ roads: [], bounds: open }, flat), car = lot.add(new Car(kind, 0xc8201c), 0, 0, 0), p = new Player(flat, open);
+      await p.model.ready;
+      const go = (seconds, keys) => { let skid = 0; for (let i = 0; i < seconds * 60; i++) { p.update(1 / 60, fakeInput(keys), 1.3); skid = Math.max(skid, p.skid); } return skid; };
+      const { L, W } = car.model.size, blocked = flat.resolve(0.1, 0.1, PLAYER.radius);
+      p.place(W / 2 + 0.8, 0);
+      const near = lot.nearest(p) === car, inside = lot.interact(p) && p.ride === car, free = flat.resolve(0.1, 0.1, PLAYER.radius), hidden = p.model.root.children.every((c) => c === car.model.group || c.visible === !!car.model.shape.rider);
+      log(near && inside && hidden && Math.hypot(blocked.x, blocked.y) > W / 2 && free.x === 0.1, `${spec.name}: solid while parked, E gets in${car.model.shape.rider ? ', the driver shows' : ', the driver is behind dark glass'}`);
+
+      let secs = 0;
+      while (p.moved < 26.8 && secs < 30) { go(0.1, { f: 1 }); secs += 0.1; } // 60 mph
+      go(20, { f: 1 });
+      const top = p.moved, from = p.mapY;
+      log(Math.abs(top - spec.top) < spec.top * 0.03 && Math.abs(p.mapX) < 0.01 && p.sprinting === false, `${spec.name}: 0 to 60 mph in ${secs.toFixed(1)} s, top speed ${(top * 2.237).toFixed(0)} mph, runs straight wherever the camera looks`);
+      log(!lot.interact(p) && p.ride === car, `${spec.name}: no getting out at full speed`);
+      let brake = 0;
+      while (p.rolling > 0.1 && brake < 20) { go(1 / 60, { f: -1 }); brake += 1 / 60; }
+      const stop = Math.abs(p.mapY - from), yaw0 = p.yaw;
+      go(3, { f: -1 });
+      log(brake < 4 && p.rolling < -spec.reverse * 0.95 && p.yaw === yaw0, `${spec.name}: stops in ${brake.toFixed(1)} s and ${stop.toFixed(0)} m, then backs up at ${(-p.rolling).toFixed(1)} m/s`);
+      go(4, {});
+      log(p.moved < 0.01, `${spec.name}: rolls to a stop`);
+
+      const turn = (keys, run = 1) => { p.place(0, 0, 180); p.vel.set(0, 0, 0); go(run, { f: 1 }); const a = p.yaw, skid = go(1.2, keys); return { by: p.yaw - a, skid }; }; // yaw grows to the left
+      const left = turn({ f: 1, r: -1 }), right = turn({ f: 1, r: 1 }), fast = turn({ f: 1, r: 1 }, 6), slide = turn({ r: 1, hand: true }, 4);
+      p.place(0, 0, 180); p.vel.set(0, 0, 0); go(2, { f: -1 });
+      const a = p.yaw; go(1, { f: -1, r: 1 });
+      log(left.by > 0.4 && Math.abs(left.by + right.by) < 0.01 && Math.abs(fast.by) < Math.abs(right.by) && p.yaw > a, `${spec.name}: A turns left, D right, wider at speed (${(right.by * -57.3).toFixed(0)}° and ${(fast.by * -57.3).toFixed(0)}° in 1.2 s), and mirrored in reverse`);
+      log(right.skid < 0.1 && slide.skid > 0.4, `${spec.name}: holds the bend, slides on the handbrake (${right.skid.toFixed(2)}, ${slide.skid.toFixed(2)})`);
+      go(8, {});
+      const out = lot.interact(p) && !p.ride, body = car.touch(p.mapX, p.mapY), gap = Math.hypot(body.x - p.mapX, body.y - p.mapY), q = flat.resolve(p.mapX, p.mapY, PLAYER.radius);
+      log(out && gap > PLAYER.radius && gap < 1.2 && q.x === p.mapX && lot.nearest(p) === car && p.model.root.children.every((c) => c.visible && c.position.x === 0), `${spec.name}: E gets out beside it, ${gap.toFixed(1)} m from the door`);
+
+      // full speed into a wall: the nose stops at it, and the car can back away
+      p.place(0, 0, 180);
+      flat.addPolygon([{ x: -20, y: -90 }, { x: 20, y: -90 }, { x: 20, y: -80 }, { x: -20, y: -80 }], 5);
+      lot.interact(p) || (p.stepTo(car.x + W / 2 + 0.8, car.y), lot.interact(p));
+      p.place(0, 0, 180); go(6, { f: 1 });
+      const nose = -p.mapY + L / 2; go(1.5, { f: -1 });
+      log(p.ride === car && nose < 80.3 && nose > 79 && -p.mapY + L / 2 < 77, `${spec.name}: a wall stops the nose ${(80 - nose).toFixed(2)} m short of it, and it backs away`);
+    }
+  }
+
+  // the fancy cars on campus: standing free in their stalls, one near the start, all able to drive off
+  {
+    const rides = new Rides(campus, collision, world.racks), cars = parkCars(rides, world.stalls, campus.spawn), p = new Player(collision, campus.bounds), kinds = new Set(cars.map((c) => c.kind));
+    await p.model.ready;
+    const away = (c) => Math.hypot(c.x - campus.spawn.x, c.y - campus.spawn.y), apart = Math.min(...cars.flatMap((c, i) => cars.slice(i + 1).map((d) => Math.hypot(c.x - d.x, c.y - d.y))));
+    log(cars.length === 9 && kinds.size === Object.keys(CARS).length && away(cars[0]) < 120 && apart > 60, `${cars.length} fancy cars of ${kinds.size} kinds, the first ${away(cars[0]).toFixed(0)} m from the start, at least ${apart.toFixed(0)} m apart (${cars.map((c) => `${c.kind} ${c.x.toFixed(0)},${c.y.toFixed(0)}`).join('; ')})`);
+    const stuck = [];
+    for (const c of cars) {
+      const { x, y, yaw } = c, ahead = c.model.size.L / 2 + 0.7;
+      p.place(x + Math.sin(yaw) * ahead, y - Math.cos(yaw) * ahead);
+      if (insideAny(campus, x, y) || rides.nearest(p) !== c || !rides.interact(p)) { stuck.push(`${c.kind} not reached`); continue; }
+      for (let i = 0; i < 60; i++) p.update(1 / 60, fakeInput({ f: 1 }), 0);
+      const gone = Math.hypot(p.mapX - x, p.mapY - y);
+      for (let i = 0; i < 240 && p.moved > 0.1; i++) p.update(1 / 60, fakeInput({ hand: true }), 0);
+      const wheels = c.stance(collision, p.mapX, p.mapY, p.yaw);
+      if (gone < 3) stuck.push(`${c.kind} drove ${gone.toFixed(1)} m`);
+      if (Math.abs(p.shownY - wheels.base) > 0.05) stuck.push(`${c.kind} floats`);
+      if (!rides.interact(p) || p.ride) stuck.push(`${c.kind} has no way out`);
+      if (p.ride) { p.dismount(); rides.group.add(c.model.group); } else c.unpark(collision);
+      c.park(collision, x, y, yaw); // back into its stall
+    }
+    log(stuck.length === 0, `each can be reached, driven out of its stall and left${stuck.length ? '; NOT ' + stuck.join(', ') : ''}`);
+
+    // full speed into the same buildings as above, then teleporting along with the car
+    const car = cars[0], ahead = car.model.size.L / 2 + 0.7;
+    p.place(car.x + Math.sin(car.yaw) * ahead, car.y - Math.cos(car.yaw) * ahead); rides.interact(p);
+    const hits = [], lost = [];
+    for (const b of targets) {
+      p.place(b.centroid.x, b.centroid.y - Math.sqrt(b.area) / 2 - 40, 0);
+      for (let i = 0; i < 60 * 6; i++) { p.update(1 / 60, fakeInput({ f: 1 }), 0); if (insideAny(campus, p.mapX, p.mapY)) { hits.push(b.name); break; } }
+      const s = findLanding(campus, collision, b.centroid.x, b.centroid.y, { poly: b.pts }, car.hull), r = car.hull.r + car.hull.reach;
+      if (!s) { lost.push(`${b.name}: no landing`); continue; }
+      const q = collision.resolve(s.x, s.y, r - 0.01);
+      teleport(p, s);
+      if (Math.hypot(q.x - s.x, q.y - s.y) > 0.01 || p.ride !== car || p.moved || Math.hypot(p.mapX - s.x, p.mapY - s.y) > 0.01) lost.push(b.name);
+    }
+    log(hits.length === 0, `a car at full speed is stopped by the walls of ${targets.length} buildings${hits.length ? '; NOT ' + hits.join(', ') : ''}`);
+    log(lost.length === 0, `teleport in a car: it comes along and lands with room around it${lost.length ? '; NOT ' + lost.join(', ') : ''}`);
+    if (p.ride) p.dismount();
+    for (const c of cars) c.unpark(collision); // leave the world as it was for the tests below
   }
 
   // teleporting: every place and any point of the map leads to safe, open ground
