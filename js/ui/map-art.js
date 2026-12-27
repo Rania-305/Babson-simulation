@@ -1,6 +1,8 @@
 // The 2D campus map artwork, drawn once and shared by the minimap and the full campus map.
 import { PALETTE } from '../config.js';
 import { bbox, mulberry32, pointInPolygon } from '../map/geom.js';
+import { COURTS } from '../world/fence-lines.js';
+import { COURT } from '../world/ground.js';
 
 export const PX = 1.75; // pixels per meter in the pre-rendered map
 
@@ -21,6 +23,7 @@ const HAZE = mix(NIGHT, [20, 24, 120], 0.25), VEIL = 0.76; // land outside the c
 const GROUND = {
   lawn: dusk(PALETTE.grassCampus, 0.4), grass: dusk(PALETTE.grassCampus, 0.36), wood: dusk(PALETTE.wood, 0.5), wetland: dusk(PALETTE.wetland, 0.48, 0),
   farmland: dusk(PALETTE.path, 0.62), pitch: dusk(PALETTE.pitch, 0.38, 0.25), court: dusk(PALETTE.babsonGreenLt, 0.45, 0.2), clay: dusk(PALETTE.path, 0.38),
+  tennis: dusk(COURT.blue, 0.2, 0), surround: dusk(COURT.green, 0.42),
   parking: dusk(PALETTE.parking, 0.42), water: dusk(PALETTE.water, 0.38), track: dusk(PALETTE.track, 0.4),
   road: dusk(PALETTE.asphalt, 0.45), kerb: dusk(PALETTE.kerb, 0.5), walk: dusk(PALETTE.plaza, 0.27, 0.2), path: dusk(PALETTE.path, 0.42), paver: dusk(PALETTE.brickPaver, 0.3),
 };
@@ -131,9 +134,11 @@ export function renderMapImage(campus) {
   g.imageSmoothingQuality = 'high';
   g.drawImage(hills.canvas, 0, 0, hills.w * PX, hills.h * PX);
 
+  for (const pts of COURTS.surrounds) { poly(pts); fill(css(GROUND.surround)); }
+  poly(COURTS.strip); fill(css(GROUND.walk));
   for (const a of surfaces.filter((s) => !soft(s))) {
     const court = a.kind === 'pitch' && a.area < 600;
-    poly(a.pts); fill(css(court ? GROUND.court : GROUND[a.kind]));
+    poly(a.pts); fill(css(a.sport === 'tennis' ? GROUND.tennis : court ? GROUND.court : GROUND[a.kind]));
     if (a.kind === 'pitch') drawPitch(a, court);
   }
   g.beginPath();

@@ -210,7 +210,7 @@ const glslPaint = (hex, width) => `vec2 mx = dFdx(map), my = dFdy(map);
   diffuseColor.rgb = mix(diffuseColor.rgb, ${v3(hex)}, 0.08 + 0.92 * smoothstep(${(width * 0.8).toFixed(3)}, ${(width * 4.5).toFixed(3)}, sqrt(abs(mx.x * my.y - mx.y * my.x))));`;
 const GLSL_PITCH = '';
 const GLSL_COURT = 'diffuseColor.rgb *= 0.96 + 0.06 * gNoise(map / 3.0) + fine * 0.04 * (gNoise(map * 9.0) - 0.5);'; // acrylic paint
-const COURT = { blue: 0x54799f, green: 0x5f8f6a }; // Building-refs/photos/general/30 and 31
+export const COURT = { blue: 0x54799f, green: 0x5f8f6a }; // Building-refs/photos/general/30 and 31
 // Slow color shimmer; the sky is picked up through the fog color, which follows the time of day.
 const GLSL_WATER = `float wt = uGTime * 0.35;
   float broad = gNoise(map * 0.16 + vec2(wt * 0.3, -wt * 0.2));
