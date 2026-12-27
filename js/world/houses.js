@@ -14,7 +14,6 @@ import { daylight } from './daylight.js';
 const CHUNK = 420; // meters; houses are merged into tiles of this size for culling
 const EAVE = 0.4; // roof overhang
 const FLOOR = 2.75;
-const LIT_SHARE = 0.42; // share of windows lit at full windowGlow
 const FLAT_AREA = 700; // footprints above this size (m²) are blocks with flat roofs
 const SHED_AREA = 450; // unnamed campus buildings up to this size count as sheds
 const PLAIN = 0, SIDING = 1, SHINGLE = 2, BRICK = 3; // surface pattern drawn by the shader
@@ -90,10 +89,9 @@ function houseMaterial() {
         float brick = vHouse.x > 2.5 ? step(0.9, fract(vSpot.x / 0.42 + 0.5 * mod(floor(course), 2.0))) : 0.0;
         if (vHouse.x > 0.5) diffuseColor.rgb *= 1.0 - fine * 0.16 * max(line, brick);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        if (vHouse.y > 0.0) { // windows come on one after another as the evening glow rises
-          float lit = step(0.01, uGlow) * step(vHouse.y, uGlow * ${LIT_SHARE.toFixed(2)});
-          diffuseColor.rgb *= 1.0 - 0.6 * max(lit, uNight);
-          totalEmissiveRadiance += uWarm * lit * mix(0.5, 0.8, uGlow) * 0.72;
+        if (vHouse.y > 0.0) {
+          diffuseColor.rgb *= 1.0 - 0.6 * max(uGlow, uNight);
+          totalEmissiveRadiance += uWarm * uGlow * mix(0.4, 1.12 - 0.14 * vHouse.y, uGlow);
         }`);
   };
   mat.customProgramCacheKey = () => 'house';

@@ -20,6 +20,13 @@ export const PLAYER = {
   turnRate: 12,
 };
 
+// Things to ride. Speeds in m/s (the player sprints at 10); boost is the speed with Shift held.
+// accel in m/s², turn in radians per second at low speed.
+export const RIDES = {
+  scooter: { name: 'e-scooter', cruise: 11, boost: 17, accel: 8, turn: 3.2 },
+  bike: { name: 'bike', cruise: 10, boost: 15, accel: 6, turn: 2.8 },
+};
+
 // Top of the sidewalk slabs above the lawn, in meters. Stairs, terraces and hand-laid paving line up with it.
 export const WALK_TOP = 0.05;
 
@@ -29,6 +36,10 @@ export const SAVE = {
   slots: 3,
   autosaveSeconds: 60,
 };
+
+// Sound on/off belongs to this browser, not to a save slot, so it has its own localStorage key.
+export const SOUND_KEY = 'babsonsim.sound';
+export const MUSIC_KEY = 'babsonsim.music';
 
 // Voxel world (DESIGN.md §2.1–2.2). Sizes are meters; layer counts are blocks.
 export const VOXEL = {

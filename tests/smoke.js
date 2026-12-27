@@ -1,13 +1,21 @@
 // Headless-friendly smoke tests: map loading, terrain, collision, movement, jumping, camera, saves.
 // Results are written into #out as lines starting with PASS / FAIL, then a SUMMARY line.
 import * as THREE from 'three';
-import { loadCampus } from '../js/map/campus.js';
+import { DOOR_LANES, PATIO, loadCampus } from '../js/map/campus.js';
 import { buildWorld } from '../js/world/world.js';
+import { daylight } from '../js/world/daylight.js';
 import { Player } from '../js/game/player.js';
 import { CollisionWorld } from '../js/game/collision.js';
+import { MovementSound, SURFACES } from '../js/game/sound.js';
+import { RideSound } from '../js/game/ride-sound.js';
+import { Music, SONG_SECONDS } from '../js/game/music.js';
+import { surfaceKinds } from '../js/world/surfaces.js';
+import { FENCES } from '../js/world/fence-lines.js';
+import { Rides } from '../js/game/rides.js';
 import { ThirdPersonCamera } from '../js/game/camera.js';
-import { pointInPolygon, segmentIntersectT } from '../js/map/geom.js';
-import { SAVE } from '../js/config.js';
+import { findLanding, teleport } from '../js/game/teleport.js';
+import { bbox, distToPolygon, distToSegment, pointInPolygon, segmentIntersectT } from '../js/map/geom.js';
+import { PLAYER, RIDES, SAVE } from '../js/config.js';
 import { loadStore, setSlot, getSlot, deleteSlot, newCampusSave } from '../js/save.js';
 
 // tests run from /tests/, but the game fetches data/ relative to the page
@@ -101,6 +109,13 @@ async function run() {
   log(!insideAny(campus, campus.spawn.x, campus.spawn.y), 'spawn point is not inside a building');
 
   const world = await buildWorld(campus);
+  const initialHour = world.sky.hour;
+  for (const hour of [18.4, 18.8, 19.2, 22, 0, 5.8, 12]) {
+    world.sky.setHour(hour);
+    const expected = hour === 12 ? 0 : 1;
+    log(daylight.windowGlow.value === expected, `window glow at hour ${hour} is ${daylight.windowGlow.value} (expected ${expected})`);
+  }
+  world.sky.setHour(initialHour);
   const flags = world.scene.getObjectByName("globe-park-flags")?.children[0];
   log(flags?.count > 24, `Globe and walkway flagpoles: ${flags?.count}`);
   {
@@ -117,7 +132,34 @@ async function run() {
   log(world.treeCount > 3000, `trees planted: ${world.treeCount}`);
   const placed = world.furnitureCount;
   log(placed.benches > 30 && placed.bins > 10 && placed.racks > 10 && placed.signs >= 45, `furniture: ${Object.entries(placed).map(([k, n]) => `${n} ${k}`).join(', ')}`);
-  log(world.vehicleCount > 500 && world.wallCount > 5 && world.siteCount > 0, `scenery: ${world.vehicleCount} vehicles, ${world.wallCount} walls, ${world.siteCount} pieces around Trim and the chapel`);
+  log(world.vehicleCount > 500 && world.wallCount > 5 && world.siteCount > 0, `scenery: ${world.vehicleCount} vehicles, ${world.wallCount} walls, ${world.siteCount} pieces around Trim, the chapel and HELV`);
+  {
+    // fences: solid from both sides, clear of courts, roads and walks, and every field can be walked into through a gate
+    const c = world.collision, strides = (a, b) => walkAlong(c, campus.bounds, [a, b].map(([x, y]) => ({ x, y })), { sprint: true }).arrived;
+    log(world.fenceCount === FENCES.length, `fences: ${world.fenceCount} stretches around ${new Set(FENCES.map((f) => f.field)).size} fields`);
+    const leaks = [], onRoad = [];
+    for (const f of FENCES) if (!f.from) for (let i = 1; i < f.pts.length; i++) {
+      const [a, b] = [f.pts[i - 1], f.pts[i]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2;
+      const inGate = (px, py) => (f.gates ?? []).some(([gx, gy, w]) => Math.hypot(px - gx, py - gy) < w / 2 + 0.5);
+      for (let k = 0, n = Math.ceil(L); k <= n; k++) {
+        const px = a[0] + ((b[0] - a[0]) * k) / n, py = a[1] + ((b[1] - a[1]) * k) / n;
+        if (!inGate(px, py) && campus.roads.some((r) => r.pts.some((q, j) => j && distToSegment(px, py, r.pts[j - 1].x, r.pts[j - 1].y, q.x, q.y) < r.width / 2))) { onRoad.push(`${f.field} ${px.toFixed(0)},${py.toFixed(0)}`); }
+      }
+      if (L < 4 || inGate(x, y)) continue;
+      const nx = (-(b[1] - a[1]) / L) * 1.5, ny = ((b[0] - a[0]) / L) * 1.5;
+      for (const s of [1, -1]) if (strides([x + nx * s, y + ny * s], [x - nx * s, y - ny * s])) leaks.push(`${f.field} ${x.toFixed(0)},${y.toFixed(0)}`);
+    }
+    log(leaks.length === 0, `fences stop a runner from both sides${leaks.length ? ': through at ' + leaks.join('; ') : ''}`);
+    log(onRoad.length === 0, `no fence stands on a road or walk${onRoad.length ? ': ' + onRoad.join('; ') : ''}`);
+    const shut = [];
+    for (const f of FENCES) for (const [x, y] of f.gates ?? []) {
+      const at = f.pts.slice(1).map((q, i) => ({ a: f.pts[i], b: q })).sort((p, q) => distToSegment(x, y, ...p.a, ...p.b) - distToSegment(x, y, ...q.a, ...q.b))[0], L = Math.hypot(at.b[0] - at.a[0], at.b[1] - at.a[1]);
+      const nx = (-(at.b[1] - at.a[1]) / L) * 2, ny = ((at.b[0] - at.a[0]) / L) * 2;
+      if (!strides([x + nx, y + ny], [x - nx, y - ny])) shut.push(`${f.field} ${x},${y}`);
+    }
+    if (!strides([2.5, -109.7], [-6, -118])) shut.push('tennis');
+    log(shut.length === 0, `every gate is open${shut.length ? ', except ' + shut.join('; ') : ''}`);
+  }
   {
     // 14 on the map, 12 of the survey, 2 seen on close-ups; the plaza in front of Horn Library and the mapped walks at Trim have none (the steps to Trim's doors are part of sites.js)
     const stairs = campus.roads.filter((r) => r.highway === 'steps'), at = ([x, y], d) => stairs.filter((r) => r.pts.some((p) => Math.hypot(p.x - x, p.y - y) < d)).length;
@@ -181,6 +223,61 @@ async function run() {
     log(p.pos.y === ground && p.grounded, 'lands back on the ground');
   }
 
+  // footsteps: what is underfoot, when the feet land, and what that sounds like
+  {
+    const kindAt = surfaceKinds(campus), spots = [
+      ['brick', campus.spawn.x, campus.spawn.y], ['brick', campus.globe.x + 4, campus.globe.y], ['concrete', 44, 360], ['concrete', 333.9, 144.2], ['concrete', -260.5, 146.8],
+      ['asphalt', 363, -13], ['grass', -249, -276], ['grass', 86.2, 196.2], ['woods', 355, 260], ['wetland', -210, -15], ['trail', -411, 198], ['water', -41, -205],
+    ];
+    const wrong = spots.filter(([kind, x, y]) => kindAt(x, y) !== kind).map(([kind, x, y]) => `(${x}, ${y}) is ${kindAt(x, y)}, not ${kind}`);
+    log(wrong.length === 0, `surfaces underfoot: ${spots.length - wrong.length} of ${spots.length} as drawn${wrong.length ? ': ' + wrong.join('; ') : ''}`);
+
+    const flat = new CollisionWorld(), p = new Player(flat, { minX: -999, maxX: 999, minY: -999, maxY: 999 }), rigged = await p.model.ready;
+    let steps = [], jumps = 0, lands = [];
+    p.onStep = (foot, run) => steps.push({ foot, run }); p.onJump = () => jumps++; p.onLand = (v) => lands.push(v);
+    const go = (seconds, keys) => { for (let i = 0; i < seconds * 60; i++) p.update(1 / 60, fakeInput(keys), 0); };
+    p.place(0, 0); go(2, {});
+    log(steps.length === 0, 'standing still is silent');
+    const pace = {};
+    for (const sprint of [false, true]) {
+      go(1, { f: 1, sprint }); steps = []; go(6, { f: 1, sprint });
+      pace[sprint] = steps.length / 6;
+      log(steps.length > 10 && steps.every((s, i) => s.run === sprint && (!i || s.foot !== steps[i - 1].foot)), `${sprint ? 'sprint' : 'walk'}: ${pace[sprint].toFixed(1)} footsteps a second, left and right in turn${rigged ? '' : ' (stand-in figure)'}`);
+    }
+    go(1, {}); steps = [];
+    go(1 / 60, { jump: true }); go(1.5, {});
+    log(jumps === 1 && lands.length === 1 && lands[0] > 0.4 && lands[0] <= 1 && steps.length === 0, `jump: ${jumps} push-off, ${lands.length} landing, no steps in the air`);
+
+    // every sound on every surface, rendered without speakers
+    const peaks = [], bad = [];
+    const render = async (play, options, seconds = 1) => {
+      const context = new OfflineAudioContext(2, 44100 * seconds, 44100), sound = new MovementSound({ context, ...options });
+      sound.unlock(); play(sound);
+      // audio renders on its own thread: keep busy meanwhile, or headless virtual time skips ahead and runs out
+      let audio = null, failed = null;
+      context.startRendering().then((a) => { audio = a; }, (e) => { failed = e; });
+      const { port1, port2 } = new MessageChannel();
+      while (!audio && !failed) await new Promise((r) => { port1.onmessage = r; port2.postMessage(0); });
+      port1.close();
+      if (failed) throw failed;
+      let peak = 0;
+      for (const c of [0, 1]) for (const v of audio.getChannelData(c)) peak = Math.max(peak, Number.isFinite(v) ? Math.abs(v) : Infinity);
+      return peak;
+    };
+    for (const kind of SURFACES) for (const [name, play] of [['walk', (s) => s.step(kind)], ['run', (s) => s.step(kind, { run: true, foot: 1 })], ['jump', (s) => s.jump(kind)], ['land', (s) => s.land(kind, 1)]]) {
+      const peak = await render(play);
+      peaks.push(peak);
+      if (!(peak > 0.003 && peak < 0.95)) bad.push(`${name} on ${kind} ${peak.toFixed(3)}`);
+    }
+    log(bad.length === 0, `${peaks.length} movement sounds are audible and never clip (peaks ${Math.min(...peaks).toFixed(2)} to ${Math.max(...peaks).toFixed(2)})${bad.length ? ': ' + bad.join(', ') : ''}`);
+    log(await render((s) => s.step('grass'), { muted: true }) < 1e-4, 'muted is silent');
+
+    // background music: once through the whole song by day, a stretch of it at night, and switched off
+    const song = Math.ceil(SONG_SECONDS), day = await render((s) => new Music(s).update(0, song), {}, song), night = await render((s) => new Music(s).update(1, 20), {}, 20);
+    log(day > 0.03 && day < 0.5 && night > 0.03 && night < 0.5, `music is audible and never clips (peak ${day.toFixed(2)} over ${song} s by day, ${night.toFixed(2)} at night)`);
+    log(await render((s) => new Music(s, { muted: true }).update(0, 5), {}, 5) < 1e-4, 'music switched off is silent');
+  }
+
   // hills: along the path or road with the most climb that nothing blocks, down and up again
   const drop = (r) => collision.groundAt(r.pts[0].x, r.pts[0].y) - collision.groundAt(r.pts.at(-1).x, r.pts.at(-1).y);
   const inBounds = (q) => q.x > campus.bounds.minX + 2 && q.x < campus.bounds.maxX - 2 && q.y > campus.bounds.minY + 2 && q.y < campus.bounds.maxY - 2;
@@ -215,6 +312,85 @@ async function run() {
     log(walkOk(there) && walkOk(back), `${name} to Trim's doors: there ${facts(there)}; back ${facts(back)}`);
   }
 
+  // Herring Village: the porch and the pavilion are open, the glass behind them and the lawn wall are not
+  for (const [name, open, line] of [
+    ['from the drive to the porch door', true, [[-255.3, 152], [-255.3, 146.8]]], ['under the pavilion', true, [[-261.5, 146], [-262.9, 142.4]]],
+    ['from the porch along the patio', true, [[-260.5, 146.8], [-268, 139.5], [-285, 139.8]]], ['from the patio onto the lawn', true, [[-275, 139.9], [-275, 146]]],
+    ['through the porch door', false, [[-255.3, 152], [-255.3, 143]]], ['through the glass of the hall', false, [[-261, 142.6], [-256, 138]]],
+    ['through the tall glass', false, [[-279.8, 139.8], [-279.8, 132]]], ['through the glass of the east link', false, [[-247, 149], [-243, 142]]], ['through the lawn wall', false, [[-271.5, 153.5], [-268, 147]]],
+  ]) {
+    const r = walkAlong(collision, campus.bounds, line.map(([x, y]) => ({ x, y })));
+    log(open ? walkOk(r) : !r.arrived, `HELV, ${name}: ${open ? facts(r) : r.arrived ? 'WALKED THROUGH' : 'blocked'}`);
+  }
+
+  // Park Manor West: open under the portico up to the glass doors; its columns, side walls and doors are solid.
+  // Local frame of buildManorWest() in js/world/sites.js.
+  {
+    const rot = (44.2 * Math.PI) / 180, c = Math.cos(rot), s = Math.sin(rot);
+    for (const [name, open, line] of [
+      ['from the court to the doors and back', true, [[-19, -3.5], [-8.8, -3.5], [-19, -3.5]]], ['across the space under the portico', true, [[-16, -3.5], [-12, -1.4], [-9, -1.4], [-9, -5.6], [-12, -5.6], [-16, -3.5]]],
+      ['through the doors', false, [[-12, -3.5], [-5, -3.5]]], ['through the north side wall', false, [[-11, -3.5], [-11, 2]]], ['through the south side wall', false, [[-11, -3.5], [-11, -9]]],
+    ]) {
+      const r = walkAlong(collision, campus.bounds, line.map(([x, y]) => ({ x: 104.4 + x * c - y * s, y: 372.5 + x * s + y * c })));
+      log(open ? walkOk(r) : !r.arrived, `Park Manor West, ${name}: ${open ? facts(r) : r.arrived ? 'WALKED THROUGH' : 'blocked'}`);
+    }
+    const post = { x: 104.4 - 14.1 * c + 1.55 * s, y: 372.5 - 14.1 * s - 1.55 * c }, off = collision.resolve(post.x, post.y, 0.4);
+    log(Math.hypot(off.x - post.x, off.y - post.y) > 0.6, 'Park Manor West: the entrance columns are solid');
+  }
+
+  // Mandell: up the front steps to the doors, and across the back terrace under the canopy
+  for (const [name, open, line] of [
+    ['from the walk up the front steps to the doors', true, [[289.4, -51.5], [283.3, -51.5], [280, -56.7]]], ['from the walk behind it to the terrace doors', true, [[228.9, -71.6], [231.4, -77.3], [232.2, -84.1], [240.5, -88.6]]],
+    ['along the walk under the white frame', true, [[232.2, -84.1], [230.4, -88.5], [230.4, -103.5]]], ['from the lawn onto the podium', true, [[280.4, -41], [280.4, -46], [281, -52]]],
+    ['through the front doors', false, [[283, -56.7], [275, -56.7]]], ['through the terrace doors', false, [[240.5, -88], [241.5, -94]]], ['through the terrace wall', false, [[238, -76], [240, -84]]],
+  ]) {
+    const pts = line.map(([x, y]) => ({ x, y })), r = walkAlong(collision, campus.bounds, pts), back = open && walkAlong(collision, campus.bounds, pts.slice().reverse());
+    log(open ? walkOk(r) && walkOk(back) : !r.arrived, `Mandell, ${name}: ${open ? `there ${facts(r)}; back ${facts(back)}` : r.arrived ? 'WALKED THROUGH' : 'blocked'}`);
+  }
+
+  // Keith: the covered walk under the towers, its three doors and piers; Putney: the court door. Local meters as in sites.js.
+  {
+    const frame = (cx, cy, deg) => { const a = deg * Math.PI / 180; return ([x, y]) => ({ x: cx + x * Math.cos(a) - y * Math.sin(a), y: cy + x * Math.sin(a) + y * Math.cos(a) }); };
+    const K = frame(186.258, 48.329, 22.6), Q = frame(228.2, -17.8, 21.9);
+    for (const [name, open, at, line] of [
+      ['Keith, in at the north bay and along the covered walk to the court', true, K, [[-7.9, 13.8], [-3.2, 13.8], [-3.2, -21.5], [-7.4, -21.5]]],
+      ['Keith, in between two piers to the ONE door', true, K, [[-7.9, 4.6], [-2.9, 4.4]]], ['Keith, ONE door', false, K, [[-3.2, 4.35], [-1, 4.35]]], ['Keith, GIVE door', false, K, [[-3.2, -5.05], [-1, -5.05]]],
+      ['Keith, chi omega door', false, K, [[-3.2, -14.35], [-1, -14.35]]], ['Keith, brick pier', false, K, [[-7.5, 8.6], [-4, 8.6]]],
+      ['Putney, from the lane to the court door', true, Q, [[-8.5, 9], [-6.4, 3.8]]], ['Putney, court door', false, Q, [[-6.4, 3.8], [-6.4, 1]]], ['Putney, greenhouse', false, Q, [[-10, -1], [-7, -1]]],
+    ]) {
+      const pts = line.map(at), r = walkAlong(collision, campus.bounds, pts), back = open && walkAlong(collision, campus.bounds, pts.slice().reverse());
+      log(open ? walkOk(r) && walkOk(back) : !r.arrived, `${name}: ${open ? `there ${facts(r)}; back ${facts(back)}` : r.arrived ? 'WALKED THROUGH' : 'solid'}`);
+    }
+    // from the walk and from the lawn in front of it, the camera never ends up inside the storeys above
+    const [ceiling] = collision.ceilings, cam = new ThirdPersonCamera(new THREE.PerspectiveCamera(50, 16 / 9, 0.3, 4000), document.createElement('div'), collision);
+    let bad = 0, views = 0;
+    for (const spot of [[-3.2, 10], [-3.2, 0], [-3.5, -17], [-5.4, 0.6], [-8, 3], [-7.5, -8]]) for (const pitch of [-0.1, 0.24, 0.7, 1.3]) for (let k = 0; k < 12; k++) {
+      const p = K(spot), focus = new THREE.Vector3(p.x, collision.groundAt(p.x, p.y) + 1.6, -p.y);
+      cam.yaw = k * Math.PI / 6; cam.pitch = pitch; cam.update(1 / 60, focus, true);
+      const c = cam.camera.position; views++;
+      if ((pointInPolygon(c.x, -c.z, ceiling.pts) && c.y > ceiling.low && c.y < ceiling.high) || collision.raycast(p.x, p.y, focus.y, c.x, -c.z, c.y) < 1) bad++;
+    }
+    log(collision.ceilings.length === 1 && !bad, `Keith, camera: ${views} views around the covered walk, ${bad} inside or behind the building`);
+  }
+
+  // Canfield: every entrance can be reached from the walk, and its door is solid
+  for (const [name, walk, door] of [['A', [182, 106.7], [185.1, 105.2]], ['B', [178, 98.35], [181.1, 96.8]], ['C', [174, 89.95], [177.1, 88.4]], ['the road-end door', [171.2, 80.75], [173, 79.85]]]) {
+    const pts = [walk, door].map(([x, y]) => ({ x, y })), r = walkAlong(collision, campus.bounds, pts), L = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+    const past = { x: pts[1].x + ((pts[1].x - pts[0].x) / L) * 3, y: pts[1].y + ((pts[1].y - pts[0].y) / L) * 3 }, through = walkAlong(collision, campus.bounds, [pts[1], past]);
+    log(walkOk(r) && !through.arrived, `Canfield, ${name}: ${facts(r)}; door ${through.arrived ? 'WALKED THROUGH' : 'solid'}`);
+  }
+  // Knight, Malloy and the recreation center: every side door can be reached from its walk or drive, and is solid
+  for (const [name, walk, door] of [
+    ['Malloy, east', [-100.1, 443.6], [-107.7, 443.7]], ['Malloy, west', [-150, 434.3], [-141.8, 434.8]],
+    ['Knight, west', [-155, 448.9], [-139.4, 450.4]], ['Knight, east', [-99.8, 468.2], [-111.2, 468.2]],
+    ['Recreation center, west end', [-255, 383.3], [-242.1, 383.1]], ['Recreation center, upper lobby', [-129.5, 321.4], [-117.9, 321]],
+    ['Recreation center, lower lobby', [-75, 318.8], [-85.7, 318.6]],
+  ]) {
+    const pts = [walk, door].map(([x, y]) => ({ x, y })), r = walkAlong(collision, campus.bounds, pts), L = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+    const inside = { x: pts[1].x + ((pts[1].x - pts[0].x) / L) * 3, y: pts[1].y + ((pts[1].y - pts[0].y) / L) * 3 }, through = walkAlong(collision, campus.bounds, [pts[1], inside]);
+    log(walkOk(r) && !through.arrived, `${name}: ${facts(r)}; door ${through.arrived ? 'WALKED THROUGH' : 'solid'}`);
+  }
+
   // made-up ground with 0.17 m treads and a steep bank: the feet keep to it, the drawn height doesn't hop
   {
     const treads = new CollisionWorld(), open = { minX: -99, maxX: 99, minY: -99, maxY: 99 };
@@ -236,6 +412,234 @@ async function run() {
       while (!p.grounded && frames++ < 200) { p.update(1 / 60, fakeInput({ f: 1, sprint: true }), yaw); sunk = Math.max(sunk, bank.groundAt(p.mapX) - Math.min(p.pos.y, p.shownY)); }
       log(jumped && p.grounded && sunk < 0.02 && frames > 5 && frames < 90, `sprint jump ${name} on a 50% bank: ${(frames / 60).toFixed(2)} s in the air, sinks ${Math.max(0, sunk).toFixed(3)} m`);
     }
+  }
+
+  // e-scooters and bikes: parked around campus, faster than walking, and stopped by the same walls
+  {
+    const rides = new Rides(campus, collision, world.racks), of = (kind) => rides.list.filter((r) => r.kind === kind).length;
+    log(of('scooter') >= 20 && of('bike') >= 20, `parked beside the bike racks: ${of('scooter')} e-scooters, ${of('bike')} bikes`);
+    const stuck = rides.list.filter((r) => insideAny(campus, r.x, r.y) || Math.abs(r.base - collision.groundAt(r.x, r.y)) > 0.15);
+    log(stuck.length === 0, `parked ones stand on open ground (${stuck.length} do not)`);
+
+    // Reynolds: a level patio, and four doors one can walk up to with nothing parked in the way
+    const patio = [...PATIO.edge, ...PATIO.wall.slice().reverse()].map(([x, y]) => ({ x, y })), base = campus.buildings.find((b) => b.num === '25').base;
+    const uneven = Math.max(...patio.map((q) => Math.abs(terrain.heightAt(q.x, q.y) - base)));
+    log(uneven < 0.3, `the patio of Reynolds is level with its floor, within ${uneven.toFixed(2)} m`);
+    const ways = { patio: [[170.7, 167.8], [174, 165], [177, 163.8]], front: [[200.2, 199.8], [199.3, 197.2]], bridge: [[186.25, 193.75], [190.4, 192.35]], south: [[175, 131.4], [179.2, 138.3]] };
+    const shut = Object.entries(ways).filter(([, w]) => !walkAlong(collision, campus.bounds, w.map(([x, y]) => ({ x, y }))).arrived).map(([name]) => name);
+    log(shut.length === 0, `the doors of Reynolds can be reached: ${Object.keys(ways).join(', ')}${shut.length ? `; NOT ${shut.join(', ')}` : ''}`);
+    const near = DOOR_LANES.map(({ a, b }) => { // solid things within 1.2 m of the way to a back door, short of the wall itself
+      const n = Math.hypot(b.x - a.x, b.y - a.y), found = new Set();
+      for (let s = 1.6; s <= n; s += 0.4) {
+        const x = a.x + ((b.x - a.x) * s) / n, y = a.y + ((b.y - a.y) * s) / n;
+        for (const o of collision.query(x - 2, y - 2, x + 2, y + 2)) if (o.height > 0 && (o.type === 'circle' ? Math.hypot(o.x - x, o.y - y) - o.r : o.type === 'poly' ? distToPolygon(x, y, o.pts) : Infinity) < 1.2) found.add(o);
+      }
+      return found.size;
+    });
+    log(near.every((n) => n === 0), `nothing stands in front of the back doors of Reynolds (${near.join(' and ')})`);
+    const blocking = rides.list.filter((r) => distToPolygon(r.x, r.y, patio) < 1 || Object.values(ways).some((w) => Math.hypot(r.x - w.at(-1)[0], r.y - w.at(-1)[1]) < 2.5));
+    log(blocking.length === 0, `no bike or scooter on its patio or at its doors (${blocking.length})`);
+
+    const p = new Player(collision, campus.bounds);
+    await p.model.ready;
+    p.place(campus.spawn.x, campus.spawn.y, campus.spawn.heading);
+    const own = rides.giveScooter(p), away = Math.hypot(own.x - p.mapX, own.y - p.mapY);
+    log(rides.nearest(p) === own && away < 2.2, `the player's own e-scooter waits ${away.toFixed(1)} m away`);
+    log(rides.interact(p) && p.ride === own && Math.hypot(own.x - p.mapX, own.y - p.mapY) < 0.01, 'E gets on it');
+    p.update(1 / 60, fakeInput({ jump: true }), 0);
+    log(p.grounded, 'no jumping while riding');
+    log(rides.interact(p) && !p.ride && rides.nearest(p) === own && own.model.group.parent === rides.group, 'E gets off again, with the scooter in reach');
+    const pose = p.model.animator?.rider.before;
+    log(!pose, 'the walking pose is back after the ride');
+
+    // speeds, turning and braking on open ground
+    const flat = new CollisionWorld(), open = { minX: -999, maxX: 999, minY: -999, maxY: 999 };
+    for (const kind of ['scooter', 'bike']) {
+      const lot = new Rides({ roads: [], bounds: open }, flat, [{ x: 0, y: 0, dx: 1, dy: 0, side: 1 }]), ride = lot.list.find((r) => r.kind === kind);
+      const q = new Player(flat, open);
+      let steps = 0;
+      q.onStep = () => steps++;
+      q.place(ride.x, ride.y);
+      lot.interact(q);
+      const go = (seconds, keys, yaw = 0) => { for (let i = 0; i < seconds * 60; i++) q.update(1 / 60, fakeInput(keys), yaw); return q.moved; };
+      const cruise = go(4, { f: 1 }), boost = go(4, { f: 1, sprint: true }), spec = RIDES[kind];
+      log(q.ride === ride && Math.abs(cruise - spec.cruise) < 0.2 && Math.abs(boost - spec.boost) < 0.2 && cruise > PLAYER.walkSpeed && boost > PLAYER.sprintSpeed && steps === 0, `${spec.name}: ${cruise.toFixed(1)} m/s, ${boost.toFixed(1)} m/s with Shift, no footsteps`);
+      const from = q.mapY;
+      let frames = 0;
+      while (q.moved > 2.1 && frames++ < 600) q.update(1 / 60, fakeInput({ f: -1 }), 0);
+      log(frames < 90, `${spec.name}: brakes from full speed in ${(frames / 60).toFixed(1)} s, ${Math.abs(q.mapY - from).toFixed(0)} m`);
+      go(3, { f: -1 });
+      log(Math.cos(q.yaw) > 0.99, `${spec.name}: then turns around`);
+      go(6, {});
+      log(q.moved < 0.01, `${spec.name}: rolls to a stop`);
+    }
+
+    // the sound of a ride in a given state, rendered without speakers; `after` changes the state at once
+    const hear = async (kind, moved, drive, { muted = false, after = null, bell = false } = {}) => {
+      const context = new OfflineAudioContext(1, 44100, 44100), sound = new MovementSound({ context, muted }), rideSound = new RideSound(sound);
+      const state = { ride: { kind, phase: 0 }, moved, drive, grounded: true };
+      rideSound.update(state, () => 'asphalt');
+      if (after) rideSound.update({ ...state, ...after }, () => 'asphalt');
+      if (bell) rideSound.ring(state.ride);
+      let live = true;
+      const rendering = context.startRendering().finally(() => { live = false; });
+      while (live) await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); }); // as above: keep virtual time from skipping ahead
+      const data = (await rendering).getChannelData(0).subarray(26460); // once settled
+      let sum = 0, peak = 0;
+      for (const x of data) { sum += x * x; peak = Math.max(peak, Number.isFinite(x) ? Math.abs(x) : Infinity); }
+      return { rms: Math.sqrt(sum / data.length), peak };
+    };
+    for (const kind of ['scooter', 'bike']) {
+      const { name, cruise, boost } = RIDES[kind], heard = { idle: await hear(kind, 0, 0), cruise: await hear(kind, cruise, 1), boost: await hear(kind, boost, 1), coast: await hear(kind, cruise, 0), brake: await hear(kind, cruise, -1) };
+      const moving = Object.entries(heard).filter(([k]) => k !== 'idle').map(([, h]) => h);
+      log(heard.idle.rms < 1e-4 && moving.every((h) => h.rms > 0.004 && h.peak < 0.6) && heard.boost.rms > heard.cruise.rms, `${name} sounds: silent at rest, louder with Shift, never clip (${Object.entries(heard).map(([k, h]) => `${k} ${h.rms.toFixed(3)}/${h.peak.toFixed(2)}`).join(', ')})`);
+      const off = await hear(kind, cruise, 1, { after: { ride: null } }), mute = await hear(kind, cruise, 1, { muted: true });
+      log(off.rms < 1e-4 && mute.rms < 1e-4, `${name} falls silent after getting off, and when muted`);
+    }
+
+    const rung = await hear('bike', 0, 0, { bell: true }), hushed = await hear('bike', 0, 0, { bell: true, muted: true }), none = await hear('scooter', 0, 0, { bell: true });
+    log(rung.rms > 0.002 && rung.peak < 0.6 && hushed.rms < 1e-4 && none.rms < 1e-4, `the bike's bell rings on (${rung.rms.toFixed(3)}/${rung.peak.toFixed(2)}), but not when muted, and the scooter has none`);
+
+    // full speed into the same buildings as above
+    for (const b of targets) {
+      rides.interact(p); // on
+      const ride = p.ride;
+      p.place(b.centroid.x, b.centroid.y - Math.sqrt(b.area) / 2 - 40, 0);
+      let hit = null;
+      for (let i = 0; i < 60 * 10 && !hit; i++) { p.update(1 / 60, fakeInput({ f: 1, sprint: true }), yawToward(p, b.centroid.x, b.centroid.y)); hit = insideAny(campus, p.mapX, p.mapY); }
+      for (let i = 0; i < 60 && !p.grounded; i++) p.update(1 / 60, fakeInput(), 0);
+      rides.interact(p); // off, against the wall
+      const inside = insideAny(campus, p.mapX, p.mapY) || insideAny(campus, ride.x, ride.y);
+      log(ride && !hit && !inside && rides.nearest(p), `ride into ${b.name}: ${hit || inside ? 'ended up inside' : 'blocked by walls, gets off outside'}`);
+    }
+
+    // down and up the hill path and a stairway: the drawn height stays close to the ground
+    const lines = [campus.roads.filter((r) => r.highway !== 'steps' && r.pts.every(inBounds)).sort((a, b) => Math.abs(drop(b)) - Math.abs(drop(a))).find((r) => openPath(collision, r.pts)),
+      campus.roads.filter((r) => r.highway === 'steps' && r.pts.every(inBounds) && openPath(collision, r.pts)).sort((a, b) => Math.abs(drop(b)) - Math.abs(drop(a)))[0]];
+    rides.interact(p);
+    for (const [i, r] of lines.entries()) for (const pts of [r.pts, r.pts.slice().reverse()]) {
+      p.place(pts[0].x, pts[0].y); p.yaw = yawToward(p, pts[1].x, pts[1].y) + Math.PI;
+      let next = 1, gap = 0, tilt = 0, frames = 0;
+      while (next < pts.length && frames++ < 60 * 90) {
+        p.update(1 / 60, fakeInput({ f: 1 }), yawToward(p, pts[next].x, pts[next].y));
+        gap = Math.max(gap, Math.abs(p.shownY - collision.groundAt(p.mapX, p.mapY))); tilt = Math.max(tilt, Math.abs(p.pitch));
+        if (Math.hypot(pts[next].x - p.mapX, pts[next].y - p.mapY) < 2.5) next++;
+      }
+      log(p.ride && next === pts.length && gap < 0.5 && tilt < 0.9, `ride ${i ? 'on a stairway' : 'on the hill'}: ${next === pts.length ? 'arrived' : 'STUCK'}, wheels drawn within ${gap.toFixed(2)} m of the ground, tilts up to ${(tilt * 57.3).toFixed(0)}°`);
+    }
+  }
+
+  // teleporting: every place and any point of the map leads to safe, open ground
+  {
+    const b = campus.bounds, land = (x, y, place) => findLanding(campus, collision, x, y, place);
+    const wet = campus.areas.filter((a) => a.kind === 'water');
+    // what is wrong with standing there, or '' if nothing is
+    const trouble = (s) => {
+      if (!(s.heading >= 0 && s.heading <= 360)) return 'heading ' + s.heading;
+      if (!(s.x > b.minX + 0.5 && s.x < b.maxX - 0.5 && s.y > b.minY + 0.5 && s.y < b.maxY - 0.5)) return 'out of bounds';
+      if (insideAny(campus, s.x, s.y)) return 'in a building';
+      if (collision.isInsideBuilding(s.x, s.y)?.height > collision.groundAt(s.x, s.y)) return 'in something solid';
+      if (wet.some((a) => pointInPolygon(s.x, s.y, a.pts))) return 'in water';
+      if (campus.streams.some((r) => r.pts.some((p, i) => i && distToSegment(s.x, s.y, r.pts[i - 1].x, r.pts[i - 1].y, p.x, p.y) < r.width / 2))) return 'in a stream';
+      const q = collision.resolve(s.x, s.y, PLAYER.radius + 0.1);
+      if (Math.hypot(q.x - s.x, q.y - s.y) > 0.01) return 'too close to something solid';
+      const g = [[0, 0], [0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]].map(([dx, dy]) => collision.groundAt(s.x + dx, s.y + dy));
+      return Math.max(...g) - Math.min(...g) > 0.5 ? 'on a steep bank' : '';
+    };
+
+    const seen = new Set(), places = [];
+    for (const o of campus.buildings) if (o.campus && o.name && !seen.has(o.name)) { seen.add(o.name); places.push({ name: o.name, x: o.centroid.x, y: o.centroid.y, poly: o.pts }); }
+    const built = places.length;
+    for (const l of campus.labels) places.push({ name: l.name, x: l.x, y: l.y });
+    const spots = places.map((p) => land(p.x, p.y, p));
+    const bad = places.map((p, i) => [p.name, spots[i] ? trouble(spots[i]) : 'no landing']).filter(([, t]) => t);
+    log(bad.length === 0, `teleport: safe landings at ${built} buildings and ${places.length - built} labels${bad.length ? '; NOT ' + bad.map((t) => t.join(': ')).join(', ') : ''}`);
+    const astray = places.slice(0, built).filter((p, i) => {
+      const s = spots[i];
+      if (!s) return true;
+      const a = (s.heading * Math.PI) / 180, d = distToPolygon(s.x, s.y, p.poly);
+      return d > 12 || distToPolygon(s.x + Math.sin(a) * (d + 0.3), s.y + Math.cos(a) * (d + 0.3), p.poly) > 0;
+    });
+    log(astray.length === 0, `teleport: buildings are reached at their walls, facing them${astray.length ? '; NOT ' + astray.map((p) => p.name).join(', ') : ''}`);
+
+    // running in some direction, sliding along whatever is in the way, must lead away from every landing
+    const p = new Player(collision, b), walk = (yaw, frames, keys = { f: 1 }) => { for (let i = 0; i < frames; i++) p.update(1 / 60, fakeInput(keys), yaw); };
+    const shut = places.filter((_, i) => {
+      const s = spots[i];
+      for (let k = 0; s && k < 16; k++) {
+        p.place(s.x, s.y, s.heading);
+        walk((k * Math.PI) / 8, 120, { f: 1, sprint: true });
+        if (Math.hypot(p.mapX - s.x, p.mapY - s.y) > 10) return false;
+      }
+      return true;
+    });
+    log(shut.length === 0, `teleport: one can run more than 10 m away from every one of them${shut.length ? '; NOT ' + shut.map((q) => q.name).join(', ') : ''}`);
+
+    const unsafe = [];
+    let picks = 0, none = 0, kept = 0, moved = 0;
+    for (let x = b.minX; x <= b.maxX; x += 40) for (let y = b.minY; y <= b.maxY; y += 40) {
+      const s = land(x, y);
+      picks++;
+      if (!s) { none++; continue; }
+      const t = trouble(s);
+      if (t) unsafe.push(`${x.toFixed(0)}, ${y.toFixed(0)} ${t}`);
+      else if (s.x === x && s.y === y) kept++; else moved++;
+    }
+    log(unsafe.length === 0 && none < picks * 0.02 && kept > picks / 2, `teleport: ${picks} picks across the map, ${kept} kept as picked, ${moved} moved to safety, ${none} refused${unsafe.length ? '; UNSAFE ' + unsafe.slice(0, 5).join('; ') : ''}`);
+
+    const same = (s, t) => !!s && !!t && s.x === t.x && s.y === t.y && s.heading === t.heading;
+    log(same(land(campus.spawn.x, campus.spawn.y), { x: campus.spawn.x, y: campus.spawn.y, heading: 0 }), 'teleport: an open spot is used as picked');
+    log(places.every((q, i) => same(spots[i], land(q.x, q.y, q))), 'teleport: the same pick always lands in the same spot');
+
+    // the point of an outline's inside that is farthest from its edge
+    const deepest = (pts) => {
+      const box = bbox(pts), deep = { d: -1 };
+      for (let x = box.minX; x < box.maxX; x += 3) for (let y = box.minY; y < box.maxY; y += 3) {
+        if (!pointInPolygon(x, y, pts)) continue;
+        const d = Math.min(...pts.map((q, i) => { const r = pts[(i + 1) % pts.length]; return distToSegment(x, y, q.x, q.y, r.x, r.y); }));
+        if (d > deep.d) Object.assign(deep, { x, y, d });
+      }
+      return deep;
+    };
+    const largest = (list) => list.reduce((m, o) => (o.area > m.area ? o : m));
+    for (const [name, pts] of [['the largest pond', largest(wet).pts], ['the largest building', largest(campusBuildings).pts]]) {
+      const deep = deepest(pts), s = land(deep.x, deep.y);
+      log(s && !trouble(s) && distToPolygon(s.x, s.y, pts) < 12, `teleport: a pick in ${name}, ${deep.d.toFixed(0)} m from its edge, lands just outside`);
+    }
+
+    // a closed yard between four walls is no place to land
+    const yard = new CollisionWorld(), field = { bounds: { minX: -99, maxX: 99, minY: -99, maxY: 99 }, buildings: [], areas: [], streams: [], roads: [] };
+    for (const [x0, y0, x1, y1] of [[-7, -7, 7, -6], [-7, 6, 7, 7], [-7, -6, -6, 6], [6, -6, 7, 6]]) yard.addPolygon([{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }], 3);
+    const over = findLanding(field, yard, 0, 0);
+    log(over && Math.max(Math.abs(over.x), Math.abs(over.y)) > 7 && Math.hypot(over.x, over.y) < 10, 'teleport: a pick in a closed yard lands outside it');
+
+    // arriving: on foot, out of a jump, and on a ride
+    await p.model.ready;
+    const still = (s) => p.grounded && p.vel.length() === 0 && Math.hypot(p.mapX - s.x, p.mapY - s.y) < 1e-6 && p.pos.y === collision.groundAt(p.mapX, p.mapY) && p.shownY === p.pos.y
+      && p.lean === 0 && p.pitch === 0 && p.bar === 0 && p.moved === 0 && Math.abs(((p.heading - s.heading + 540) % 360) - 180) < 1e-6;
+    const start = { x: campus.spawn.x, y: campus.spawn.y, heading: 0 }, goal = spots[places.findIndex((q) => q.name === named[0])];
+    const leaves = (s) => [0, 1, 2, 3].some((k) => { teleport(p, s); walk((k * Math.PI) / 2, 45); return p.grounded && Math.hypot(p.mapX - s.x, p.mapY - s.y) > 1.5 && !insideAny(campus, p.mapX, p.mapY); });
+    teleport(p, start); walk(0, 30, { f: 1, sprint: true });
+    teleport(p, goal);
+    log(still(goal) && leaves(goal), 'teleport on foot: stands still at the goal, then walks on');
+    teleport(p, start); walk(0, 1, { f: 1, jump: true }); walk(0, 12);
+    const aloft = !p.grounded;
+    let thuds = 0;
+    p.onLand = () => thuds++;
+    teleport(p, goal);
+    const calm = still(goal);
+    walk(0, 5, {});
+    log(aloft && calm && p.grounded && thuds === 0 && !p.model.animator?.air && leaves(goal), 'teleport in mid-jump: stands on the ground at once, without a landing');
+
+    const rides = new Rides(campus, collision, []);
+    teleport(p, start);
+    const ride = rides.giveScooter(p);
+    rides.interact(p); walk(0.6, 40, { f: 1, sprint: true });
+    teleport(p, goal);
+    const along = p.ride === ride && still(goal) && ride.model.group.parent === p.model.root;
+    log(along && leaves(goal) && p.ride === ride, 'teleport on a ride: it comes along and drives on');
+    teleport(p, goal);
+    log(rides.interact(p) && !p.ride && rides.nearest(p) === ride && !insideAny(campus, p.mapX, p.mapY) && !p.model.animator?.rider.before, 'teleport on a ride: getting off afterwards works');
   }
 
   // camera: over the steepest open slope on campus, looking up it, down it and all around

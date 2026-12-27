@@ -13,6 +13,7 @@ import { buildFlags } from './flags.js';
 import { buildLamps } from './lamps.js';
 import { buildVehicles } from './vehicles.js';
 import { buildWalls } from './walls.js';
+import { buildFences } from './fences.js';
 import { buildSites } from './sites.js';
 import { layTerraces } from './seating.js';
 import { buildGlobe, buildLabels } from './props.js';
@@ -103,6 +104,7 @@ export async function buildWorld(campus, onProgress = () => {}, { sky: skyOption
   // before the trees and furniture, which keep clear of them
   const vehicles = add(buildVehicles(campus, collision));
   const walls = add(buildWalls(campus, collision));
+  const fences = add(buildFences(campus, collision));
   const sites = add(buildSites(campus, collision));
   layTerraces(campus); // marks the paved terraces, so no tree stands in one
 
@@ -120,7 +122,7 @@ export async function buildWorld(campus, onProgress = () => {}, { sky: skyOption
 
   onProgress('Almost there…'); await nextFrame();
   return {
-    scene, collision, sky, labels, treeCount: trees.count, furnitureCount: furniture.count, vehicleCount: vehicles.count, wallCount: walls.count, siteCount: sites.count, add,
+    scene, collision, sky, labels, treeCount: trees.count, furnitureCount: furniture.count, racks: furniture.racks, vehicleCount: vehicles.count, wallCount: walls.count, fenceCount: fences.count, siteCount: sites.count, add,
     update(dt, focus, cameraPos, labelDist) {
       sky.update(dt, focus, cameraPos); // first, so the parts read this frame's daylight
       for (const p of parts) p.update(dt, focus);

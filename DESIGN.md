@@ -107,7 +107,7 @@ The campus mascot landmark. Model it as a smooth sphere with clean, readable con
 - **Roads & parking:** asphalt greys with simple lane markings. Streets have raised granite curbs `#9b9a97` that open at crosswalks, driveways, and junctions.
 - **Relief:** the ground follows real USGS elevation and is leveled under buildings and graded along roads and walks, so paving never ripples. Stairways have real treads and stand only where the map, the aerial survey or photos show them; every other walk is a ramp, however steep; longer flights get iron handrails.
 - **Furniture:** benches that face the walk, stone slab seats, Adirondack chairs and terrace tables, black litter bins in pairs, bike racks near larger halls, and a black sign with white lettering for every numbered building. Signs glow faintly after dark. Positions come from the aerial survey (`assets/survey/campus-survey.json`) and photos; rules fill in only where neither shows anything.
-- **Vehicles:** smooth, simple cars, pickups and vans in everyday colors, parked in the surveyed stalls about as full as in the 2025 aerials. A few campus vehicles stand at hand-picked places. Nothing drives yet.
+- **Vehicles:** smooth, simple cars, pickups and vans in everyday colors, parked in the surveyed stalls about as full as in the 2025 aerials. A few campus vehicles stand at hand-picked places. No cars drive yet. E-scooters and bikes beside the bike racks can be ridden.
 - **Walls:** granite seat walls at the Globe; fieldstone terrace walls with flat stone caps on the quad.
 - **Landmark grounds:** the surroundings of Trim and Glavin Chapel are placed by hand from photos (`js/world/sites.js`).
 - **Trees (early fall):** modeled trunks and branches with leafy, clustered canopies in 3–4 species shapes (round maple, tall oak, conical pine). Canopy colors are mixed per tree: greens with **scattered red `#b8432f`, orange `#d9822b`, and gold `#e0b040` clusters**. This is the signature seasonal detail. Pines stay green. On campus, trees stand where the aerial survey found them.
@@ -248,7 +248,7 @@ The game uses the **same visual language as the homepage**: the same fonts, indi
 - **Top right:** cash (pixel font), level, XP as ten amber dashes, and places discovered. Rep joins them later.
 - **Bottom right:** the round minimap with an orbiting N, and the current place name below it. A clock is planned.
 - **Bottom left:** the controls hint, which fades after a few seconds.
-- **Bottom center (planned):** an interaction prompt (`[E] Talk to Jordan`) that appears only near interactables.
+- **Bottom center:** an interaction prompt (`[E] Ride your e-scooter`) that appears only near interactables. Talking to people is planned.
 - **Flight stamina (planned):** a vertical row of amber dashes beside the player when flying.
 
 ### 7.2.1 Campus map

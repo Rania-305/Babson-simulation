@@ -9,6 +9,7 @@ export class CollisionWorld {
   constructor() {
     this.cells = new Map();
     this.polys = [];
+    this.ceilings = []; // storeys above an open ground floor: nobody bumps into them, but the camera must not enter
     this.groundAt = () => 0; // scene y of the walkable surface at map (x, y); world.js plugs in the real ground
   }
 
@@ -45,6 +46,16 @@ export class CollisionWorld {
 
   addCircle(x, y, r, height = 4, base = this.groundAt(x, y)) {
     this.insert({ type: 'circle', x, y, r, height: base + height }, x - r, y - r, x + r, y + r);
+  }
+
+  // A block that hangs between two scene heights over an outline
+  addCeiling(pts, low, high) { this.ceilings.push({ pts, low, high }); }
+
+  // Underside of the storey above a map position, or Infinity in the open
+  ceilingAt(x, y) {
+    let low = Infinity;
+    for (const c of this.ceilings) if (pointInPolygon(x, y, c.pts)) low = Math.min(low, c.low);
+    return low;
   }
 
   query(minX, minY, maxX, maxY) {
@@ -115,6 +126,16 @@ export class CollisionWorld {
       if (it.type !== 'seg') continue;
       const t = segmentIntersectT(x0, y0, x1, y1, it.ax, it.ay, it.bx, it.by);
       if (t !== null && t < best && h0 + (h1 - h0) * t < it.height + 0.5) best = t;
+    }
+    for (const { pts, low, high } of this.ceilings) {
+      if (h0 < low && h1 > low) { // up through the underside
+        const t = (low - h0) / (h1 - h0);
+        if (t < best && pointInPolygon(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, pts)) best = t;
+      }
+      pts.forEach((a, i) => { // or in through a wall above it
+        const b = pts[(i + 1) % pts.length], t = segmentIntersectT(x0, y0, x1, y1, a.x, a.y, b.x, b.y), h = t === null ? 0 : h0 + (h1 - h0) * t;
+        if (t !== null && t < best && h > low && h < high) best = t;
+      });
     }
     return best;
   }

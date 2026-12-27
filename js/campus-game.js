@@ -1,12 +1,19 @@
 // Campus Simulation entry point.
 import * as THREE from 'three';
-import { SAVE } from './config.js';
+import { SAVE, SOUND_KEY, MUSIC_KEY } from './config.js';
 import { loadCampus } from './map/campus.js';
 import { buildWorld, createRenderer } from './world/world.js';
 import { DAY_MINUTES } from './world/sky.js';
 import { Player } from './game/player.js';
 import { ThirdPersonCamera, seeThrough } from './game/camera.js';
 import { Input } from './game/input.js';
+import { Rides } from './game/rides.js';
+import { MovementSound } from './game/sound.js';
+import { RideSound } from './game/ride-sound.js';
+import { Music } from './game/music.js';
+import { daylight } from './world/daylight.js';
+import { surfaceKinds } from './world/surfaces.js';
+import { findLanding, teleport } from './game/teleport.js';
 import { HUD } from './ui/hud.js';
 import { getSlot, setSlot, newCampusSave, storageAvailable } from './save.js';
 
@@ -40,6 +47,8 @@ async function main() {
   player.place(p.x, p.y, p.heading);
   const cam = new ThirdPersonCamera(camera, renderer.domElement, world.collision);
   cam.snapBehind(player.yaw);
+  const rides = world.add(new Rides(campus, world.collision, world.racks));
+  rides.giveScooter(player); // saves don't store where it was left, so it always starts beside the player
   if (!save.player) cam.frame(OPENING);
   if (typeof save.cameraPitch === 'number') cam.pitch = save.cameraPitch;
   for (const name of ['trees', 'lamps']) seeThrough(world.scene.getObjectByName(name), cam.reach);
@@ -49,6 +58,17 @@ async function main() {
   const updateFocus = () => focus.set(player.pos.x, player.shownY + 1.6, player.pos.z);
   updateFocus();
   cam.update(0, focus, true);
+
+  // ---------- sound ----------
+  let muted = false, musicOff = false;
+  try { muted = localStorage.getItem(SOUND_KEY) === 'off'; musicOff = localStorage.getItem(MUSIC_KEY) === 'off'; } catch {}
+  const sound = new MovementSound({ muted }), rideSound = new RideSound(sound), music = new Music(sound, { muted: musicOff });
+  const kindAt = surfaceKinds(campus), underfoot = () => kindAt(player.mapX, player.mapY);
+  player.onStep = (foot, run) => sound.step(underfoot(), { foot, run });
+  player.onJump = () => sound.jump(underfoot());
+  player.onLand = (impact) => sound.land(underfoot(), impact);
+  // Browsers keep audio off until the first click or key press, and may suspend it again later.
+  for (const type of ['pointerdown', 'keydown']) window.addEventListener(type, () => sound.unlock(), true);
 
   // ---------- saving ----------
   const canSave = storageAvailable();
@@ -64,13 +84,50 @@ async function main() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) persist(false); });
   if (!canSave) hud.toast('<div class="toast-kicker">Heads up</div><div class="toast-sub">Browser storage is blocked, so progress can’t be saved in this window.</div>');
 
+  // ---------- campus map ----------
+  hud.onMapToggle = (open) => {
+    input.enabled = cam.enabled = !open;
+    input.down.clear(); input.pressed.clear(); // nothing held before or typed into the map carries over
+    if (open && document.pointerLockElement) document.exitPointerLock();
+  };
+  hud.findSpot = (x, y, place) => findLanding(campus, world.collision, x, y, place);
+  const warp = $('#warp');
+  hud.onTeleport = (spot) => {
+    teleport(player, spot);
+    updateFocus();
+    cam.snapBehind(player.yaw);
+    cam.update(0, focus, true); // cut to the new place instead of swooping across campus
+    hud.toggleMap(false);
+    hud.refreshLocation();
+    persist(false);
+    warp.classList.remove('run'); void warp.offsetWidth; warp.classList.add('run'); // brief indigo fade
+  };
+  // Like the pause menu below: Input blocks Tab, Space and the arrows, so the map gets its keys first.
+  document.addEventListener('keydown', (e) => {
+    if (paused || !hud.mapOpen) return;
+    e.stopPropagation();
+    hud.mapKey(e);
+  }, true);
+
   // ---------- pause menu ----------
   const pause = $('#pause');
   const saveMsg = $('#save-msg');
   const clickHint = $('#click-hint');
   let paused = false;
+  const hearing = () => {
+    sound.setActive(!paused && !document.hidden);
+    music.setLevel(document.hidden ? 0 : paused ? 0.5 : 1); // softer behind the menu, so its Music switch can be heard
+  };
+  document.addEventListener('visibilitychange', hearing);
+  const soundState = $('#sound-state'), musicState = $('#music-state');
+  const showSound = () => {
+    soundState.textContent = sound.muted ? 'Off' : 'On';
+    musicState.textContent = music.muted ? 'Off' : 'On';
+  };
+  showSound();
   function setPaused(v) {
     paused = v;
+    hearing();
     pause.classList.toggle('hidden', !v);
     document.body.classList.toggle('paused', v); // hides the HUD behind the menu
     // no focus ring on open: the amber dash already marks Resume, and the ring appears once arrows or Tab are used
@@ -81,6 +138,16 @@ async function main() {
   }
   $('#btn-resume').addEventListener('click', () => { setPaused(false); renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); });
   $('#btn-save').addEventListener('click', () => { saveMsg.textContent = persist(false) ? 'Saved' : 'Couldn’t save, browser storage is blocked'; });
+  $('#btn-sound').addEventListener('click', () => {
+    sound.setMuted(!sound.muted);
+    showSound();
+    try { localStorage.setItem(SOUND_KEY, sound.muted ? 'off' : 'on'); } catch {}
+  });
+  $('#btn-music').addEventListener('click', () => {
+    music.setMuted(!music.muted);
+    showSound();
+    try { localStorage.setItem(MUSIC_KEY, music.muted ? 'off' : 'on'); } catch {}
+  });
   $('#btn-home').addEventListener('click', () => { persist(false); location.href = 'index.html'; });
   // While paused, keep keys away from Input (it blocks Tab and Space) so the menu works from the keyboard.
   document.addEventListener('keydown', (e) => {
@@ -97,23 +164,16 @@ async function main() {
   document.addEventListener('pointerlockchange', () => {
     if (document.pointerLockElement) { lockedOnce = true; clickHint.classList.add('hidden'); return; }
     unlockedAt = performance.now();
-    if (lockedOnce && !paused && hud.bigMap.classList.contains('hidden')) setPaused(true); // Esc released the mouse
+    if (lockedOnce && !paused && !hud.mapOpen) setPaused(true); // Esc released the mouse
   });
   window.addEventListener('keydown', (e) => {
+    if (e.repeat) return; // still held from closing the map
     if (e.code === 'Escape') {
-      if (!hud.bigMap.classList.contains('hidden')) { hud.toggleMap(false); input.enabled = cam.enabled = true; return; }
       if (performance.now() - unlockedAt < 250) return; // same Esc that released pointer lock
       if (!document.pointerLockElement) setPaused(!paused);
     }
-    if (e.code === 'KeyM' && !paused) {
-      const open = hud.toggleMap();
-      input.enabled = !open; cam.enabled = !open;
-      if (open && document.pointerLockElement) document.exitPointerLock();
-    }
+    if (e.code === 'KeyM' && !paused) hud.toggleMap(true); // the open map handles its own keys
   });
-
-  // the map's own Close button only hides the map, so hand control back here
-  hud.bigMap.querySelector('[data-close]').addEventListener('click', () => { input.enabled = cam.enabled = true; });
 
   onResize((w, h) => { camera.aspect = w / h; camera.updateProjectionMatrix(); });
 
@@ -126,16 +186,21 @@ async function main() {
   function frame() {
     const dt = Math.min(0.05, clock.getDelta());
     if (!paused) {
+      if (input.enabled && input.wasPressed('KeyE')) rides.interact(player);
+      if (input.enabled && input.wasPressed('KeyB')) rideSound.ring(player.ride);
       player.update(dt, input, cam.yaw);
+      rideSound.update(player, underfoot);
       updateFocus();
       cam.update(dt, focus);
       save.playSeconds = (save.playSeconds || 0) + dt;
       autosave -= dt;
       if (autosave <= 0) { autosave = SAVE.autosaveSeconds; persist(true); }
     }
+    music.update(daylight.night.value);
     world.sky.running = !paused;
     world.update(dt, focus, camera.position, 0); // no floating building labels in game; the minimap caption names the current place
     hud.update(dt, player, cam.yaw);
+    hud.promptRide(dt, player.ride, rides.nearest(player));
     input.endFrame();
     render(world.scene, camera);
     requestAnimationFrame(frame);
@@ -146,7 +211,7 @@ async function main() {
   if (!save.player) persist(false); // create the slot right away
 
   // handy for debugging in the console
-  window.__game = { campus, world, player, cam, save, persist, renderer, info: () => renderer.info };
+  window.__game = { campus, world, player, rides, sound, rideSound, music, cam, hud, save, persist, renderer, info: () => renderer.info };
 }
 
 main().catch((err) => {

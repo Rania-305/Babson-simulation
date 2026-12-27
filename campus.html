@@ -18,6 +18,7 @@
 <body>
   <div id="stage"></div>
   <div id="hud"></div>
+  <div id="warp" class="warp"></div>
   <div id="click-hint" class="click-to-play">Click to look around · Esc for menu</div>
 
   <div id="pause" class="home pause hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
@@ -27,15 +28,19 @@
         <div class="menu-list">
           <button class="menu-item" id="btn-resume">Resume</button>
           <button class="menu-item" id="btn-save">Save now <small id="save-msg" role="status"></small></button>
+          <button class="menu-item" id="btn-sound">Sound <small id="sound-state" role="status">On</small></button>
+          <button class="menu-item" id="btn-music">Music <small id="music-state" role="status">On</small></button>
           <button class="menu-item" id="btn-home">Save &amp; exit to homepage</button>
         </div>
         <dl class="controls" aria-label="Controls">
           <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Move</dd></div>
-          <div><dt><kbd>Shift</kbd></dt><dd>Sprint</dd></div>
+          <div><dt><kbd>Shift</kbd></dt><dd>Sprint <small>Speed up while riding</small></dd></div>
           <div><dt><kbd>Space</kbd></dt><dd>Jump</dd></div>
+          <div><dt><kbd>E</kbd></dt><dd>Get on or off <small>E-scooters and bikes</small></dd></div>
+          <div><dt><kbd>B</kbd></dt><dd>Ring the bell <small>On a bike</small></dd></div>
           <div><dt><kbd>Mouse</kbd></dt><dd>Look <small>Click to capture, or hold right button</small></dd></div>
           <div><dt><kbd>Wheel</kbd></dt><dd>Zoom</dd></div>
-          <div><dt><kbd>M</kbd></dt><dd>Campus map</dd></div>
+          <div><dt><kbd>M</kbd></dt><dd>Campus map and teleport</dd></div>
           <div><dt><kbd>Esc</kbd></dt><dd>This menu</dd></div>
         </dl>
       </div>

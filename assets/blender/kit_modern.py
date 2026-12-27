@@ -71,6 +71,8 @@ class Building:
         self.rnd = random.Random(slug)
         self.volumes, self.lights, self.frames = [], [], []
         self.solids = []  # (outline in map metres, height): parts outside the map footprint that stop the player
+        self.ceilings = []  # (outline in map metres, underside, top): storeys one can walk under, for the camera
+        self.outline = None  # outline in map metres that stops the player, where it differs from the footprint
 
     def local(self, pts):
         return [(x - self.o[0], y - self.o[1]) for x, y in pts]
@@ -174,6 +176,10 @@ class Building:
         kit.reset()
         root = bpy.data.objects.new(self.slug, None)
         root.location = (*self.o, 0)
+        if self.outline:
+            root["walls"] = json.dumps([[round(c, 2) for c in p] for p in self.outline])
+        if self.ceilings:
+            root["ceiling"] = json.dumps([{"pts": [[round(c, 2) for c in p] for p in pts], "z": z, "top": top} for pts, z, top in self.ceilings])
         if self.solids:
             root["solid"] = json.dumps([{"pts": [[round(c, 2) for c in p] for p in pts], "h": h} for pts, h in self.solids])
         bpy.context.scene.collection.objects.link(root)
@@ -553,6 +559,99 @@ def sign(K, M, text, h, color, gap=0.18):
                 L = math.hypot(bx - ax, bz - az)
                 px, pz = -(bz - az) / L * t / 2, (bx - ax) / L * t / 2
                 K.b.add([(ax - px, y, az - pz), (bx - px, y, bz - pz), (bx + px, y, bz + pz), (ax + px, y, az + pz)], [[0, 1, 2, 3]], color, 'decal', G)
+
+
+# Serif wall letters (residence halls). Every part is a convex polygon of (x, z), counter-clockwise
+# as the viewer sees it, for a cap height of 1.
+def _tr(z0, a, b, z1, c, d):
+    """Trapezoid from a..b at height z0 up to c..d at z1: bars, slanted strokes, beaks."""
+    return [(a, z0), (b, z0), (d, z1), (c, z1)]
+
+
+def _stem(l, r, a=0.1, b=0.1, feet='fh'):
+    """Upright l..r with bracketed serifs reaching a to the left and b to the right (f foot, h head)."""
+    za, zb = .04 if a else .08, .04 if b else .08  # no serif on that side: the corner merges into the stem
+    foot = list(dict.fromkeys([(l - a, 0), (r + b, 0), (r + b, zb), (r, .08), (l, .08), (l - a, za)]))
+    return [_tr(.08 * ('f' in feet), l, r, 1 - .08 * ('h' in feet), l, r)] + [foot] * ('f' in feet) + [[(x, 1 - z) for x, z in foot[::-1]]] * ('h' in feet)
+
+
+def _bowl(n, a0, a1, co, ro, ci, ri):
+    """Curved stroke between two ellipses (centre, radii): offset ones swell it from thin to thick. n = segments per full turn."""
+    n = max(3, round(n * (a1 - a0) / 360))
+    a = [math.radians(a0 + (a1 - a0) * i / n) for i in range(n + 1)]
+    o, q = ([(c[0] + r[0] * math.cos(t), c[1] + r[1] * math.sin(t)) for t in a] for c, r in ((co, ro), (ci, ri)))
+    return [[q[i], o[i], o[i + 1], q[i + 1]] for i in range(n)]
+
+
+def _turn(polys, w):
+    """Half turn inside a letter of width w."""
+    return [[(w - x, 1 - z) for x, z in p] for p in polys]
+
+
+def _mirror(polys, w):
+    return polys + [[(w - x, z) for x, z in p[::-1]] for p in polys]
+
+
+def _serif(n):
+    c = _bowl(n, 40, 320, (.40, .5), (.39, .51), (.44, .5), (.285, .46)) + [[(.68, .66), (.705, .66), (.705, .97), (.685, .97), (.60, .89)]]
+    v = [_tr(0, .395, .45, .955, .09, .28), [(.45, 0), (.705, .955), (.635, .955), (.418, .18)], _tr(.955, 0, .37, 1, 0, .37), _tr(.955, .53, .80, 1, .53, .80)]
+    x = [[(.08, .045), (.145, .045), (.358, .391), (.328, .448)], _tr(0, 0, .24, .045, 0, .24)]  # thin arm, stopping at the thick one
+    s = {
+        ' ': (.4, []),
+        'Σ': (.73, [_tr(.95, .03, .665, 1, .03, .665), _tr(.78, .635, .67, .95, .53, .665), [(.32, .46), (.43, .53), (.22, .95), (.04, .95)],
+                    [(.03, .10), (.11, .10), (.43, .53), (.32, .46)], _tr(0, .03, .69, .10, .03, .705), _tr(.10, .57, .705, .28, .70, .73)]),
+        'Φ': (.80, _stem(.325, .475) + _mirror(_bowl(n, -79, 79, (.4, .5), (.40, .30), (.4, .5), (.255, .25)), .80)),
+        'Δ': (.80, [_tr(0, 0, .80, .07, .026, .774), _tr(.07, .57, .774, 1, .37, .43), [(.026, .07), (.10, .07), (.397, .873), (.37, 1)]]),
+        'Γ': (.57, _stem(.1, .25, feet='f') + [_tr(.95, 0, .1, 1, 0, .1), _tr(.95, .25, .56, 1, .25, .56), _tr(.76, .54, .57, .95, .42, .56)]),
+        'Ω': (.80, _bowl(n, -60, 240, (.4, .56), (.39, .45), (.4, .56), (.245, .40))
+              + _mirror([[(.255, .09), (.32, .09), (.2775, .214), (.205, .17)], _tr(0, .035, .32, .09, .02, .32), _tr(.09, .02, .14, .25, 0, .03)], .80)),
+        'E': (.64, _stem(.1, .25, b=0) + [_tr(.95, .25, .57, 1, .25, .57), _tr(.77, .555, .585, .95, .43, .57), _tr(.49, .25, .40, .54, .25, .40),
+                   [(.40, .49), (.445, .39), (.475, .39), (.475, .64), (.445, .64), (.40, .54)], _tr(0, .25, .60, .05, .25, .61), _tr(.05, .46, .61, .26, .61, .64)]),
+        'T': (.68, _stem(.265, .415, feet='f') + _mirror([_tr(.95, .005, .265, 1, .005, .265), _tr(.76, 0, .03, .95, .005, .14)], .68)),
+        'K': (.88, _stem(.1, .25) + [[(.25, .36), (.67, .955), (.585, .955), (.25, .475)], [(.34, .4875), (.615, .045), (.80, .045), (.44, .629)],
+                   _tr(.955, .48, .79, 1, .48, .79), _tr(0, .52, .88, .045, .52, .88)]),
+        'X': (.78, [_tr(.045, .54, .72, .955, .06, .24)] + x + _turn(x, .78) + [_tr(0, .46, .78, .045, .46, .78), _tr(.955, 0, .32, 1, 0, .32)]),
+        'O': (.78, _bowl(n, 0, 360, (.39, .5), (.39, .51), (.39, .5), (.245, .465))),
+        'N': (.83, [[(.12, .08), (.175, .08), (.175, .836), (.12, .93)], _stem(.12, .175, .11, .11, 'f')[1]] + _stem(.665, .72, .11, .11, 'h')
+              + [[(.12, .93), (.665, 0), (.665, .20), (.25, 1), (.12, 1)], _tr(.955, 0, .12, 1, 0, .12)]),
+        'G': (.80, c + [[(.565, .083), (.70, .174), (.70, .42), (.565, .42)], _tr(.42, .45, .80, .465, .45, .80)]),
+        'I': (.35, _stem(.1, .25)),
+        'V': (.80, v),
+        'A': (.80, _turn(v, .80) + [_tr(.30, .236, .475, .35, .25, .466)]),
+        'B': (.65, _stem(.1, .25, b=0) + [_tr(z0, .25, .33, z1, .25, .33) for z0, z1 in ((0, .045), (.489, .549), (.955, 1))]
+              + _bowl(n * .7, -90, 90, (.33, .76), (.26, .24), (.33, .752), (.125, .203)) + _bowl(n * .7, -90, 90, (.33, .26), (.32, .26), (.33, .267), (.17, .222))),
+        'C': (.72, c),
+        'D': (.81, _stem(.1, .25, b=0) + [_tr(0, .25, .33, .05, .25, .33), _tr(.95, .25, .33, 1, .25, .33)]
+              + _bowl(n, -90, 90, (.33, .5), (.48, .5), (.33, .5), (.325, .45))),
+    }
+    for greek, latin in zip('ΕΤΚΧΑΒΟΝΙ', 'ETKXABONI'):  # lookalikes: Greek code point, Latin shape
+        s[greek] = s[latin]
+    return s
+
+
+SERIF, SERIF_FAR = _serif(20), _serif(14)  # char -> (width, polygons), fine and coarse curves
+
+
+def serif(K, M, text, h, color, stacked=False, gap=0.16, depth=0.06):
+    """Raised serif capitals centred on x = 0, baseline at z = 0. stacked: one letter per row, the last on the baseline."""
+    font, y = (SERIF, -depth) if K.near else (SERIF_FAR, -2 * FAR_STEP)
+    adv = [font[ch][0] + gap * (ch != ' ') for ch in text]
+    x = -(sum(adv) - gap) / 2
+    for i, ch in enumerate(text):
+        w, polys = font[ch]
+        G = M @ (at(-w * h / 2, 0, (len(text) - 1 - i) * (1 + gap) * h) if stacked else at(x * h)) @ Matrix.Diagonal((h, 1, h, 1))
+        x += adv[i]
+        for p in polys:
+            n = len(p)
+            faces = [list(range(n))]
+            for k in range(n if K.near else 0):
+                (ax, az), (bx, bz) = p[k], p[(k + 1) % n]
+                L = math.hypot(bx - ax, bz - az)
+                # skip sides buried in a neighbouring part: probe just outside the edge at five points
+                probes = [(ax + (bx - ax) * t + (bz - az) / L * .0005, az + (bz - az) * t - (bx - ax) / L * .0005) for t in (.03, .25, .5, .75, .97)]
+                if not all(any(inside(q, o) for o in polys if o is not p) for q in probes):
+                    faces.append([k, n + k, n + (k + 1) % n, (k + 1) % n])
+            K.b.add([(px, yy, pz) for yy in ((y, 0) if K.near else (y,)) for px, pz in p], faces, color, 'decal', G)
 
 
 # ---------------------------------------------------------------------------

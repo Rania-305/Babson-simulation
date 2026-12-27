@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { PALETTE } from '../config.js';
+import { DOOR_LANES } from '../map/campus.js';
 import { pointInPolygon, distToPolygon, distToSegment, bbox, mulberry32 } from '../map/geom.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundField, parkingStalls, smoothLine, FIELD_GLSL, isPlaza } from './ground.js';
@@ -521,6 +522,7 @@ function clearEntrances(campus, occ) {
       }
     }
   }
+  for (const { a, b, clear } of DOOR_LANES) mark(a, b, clear);
   for (const { b } of halls) for (const deg of APPROACHES[b.num] ?? []) {
     const a = (deg * Math.PI) / 180, c = b.centroid;
     const e = { x: c.x + Math.cos(a) * 42, y: c.y + Math.sin(a) * 42 };

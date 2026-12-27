@@ -7,26 +7,29 @@ import { closestOnSegment, distToSegment } from './geom.js';
 // A stairway way runs from its foot to its head and has `flights`: [first riser, last riser, number of risers],
 // in meters from the foot. Between two flights lies a level landing. Optional: `aprons`, paving of the full width
 // before the foot and past the head; `brick` landings; `cross`, the landing another walk passes over; `steel` rails;
-// `sink` and `climb`, how far to lower the ground at the foot and what it must rise at least.
+// `sink` and `climb`, how far to lower the ground at the foot and what it must rise at least;
+// `cut`, where the mapped walk is cut if that is not at the foot and head.
 // Flight positions are read off the 2025 aerial and Building-refs/photos/53/06, 51/01, 16/11 and general/31.
 const RISER = 0.16;
 // Terrace walls beside the quad steps: start, end, and the landing they hold up.
 const TERRACES = [
-  { a: [164.2, 315.7], b: [159.2, 320.8], landing: 0 }, { a: [161.5, 313.1], b: [155.2, 319.6], landing: 1 },
-  { a: [158.8, 311], b: [153.7, 316.1], landing: 2 }, { a: [166.5, 308.1], b: [173, 301.6], landing: 1 },
+  { a: [165.16, 314.75], b: [160.16, 319.85], landing: 0 }, { a: [162.46, 312.15], b: [156.16, 318.65], landing: 1 },
+  { a: [159.76, 310.05], b: [154.66, 315.15], landing: 2 }, { a: [167.46, 307.15], b: [173.96, 300.65], landing: 1 },
 ];
 const PLAN = {
-  'Quad great steps': { bottom: [167.8, 314.5], top: [158.05, 305], flights: [[0, 1.3, 4], [3.1, 5.6, 7], [7.1, 9.5, 6], [11.5, 13.6, 5]], aprons: [1.2, 4.4], cross: 2, steel: true, centre: true, cheeks: [2, 3], terraces: TERRACES },
-  'Tomasso NE front plaza': { flights: [[0, 0.8, 3], [2.3, 4.7, 6], [5.5, 8.2, 6]], aprons: [0.6, 0.9], sink: 0.15, brick: true },
+  // on the axis of the door of Park Manor South
+  'Quad great steps': { bottom: [168.55, 313.76], top: [159.01, 304.05], flights: [[0, 1.3, 4], [3.1, 5.6, 7], [7.1, 9.5, 6], [11.5, 13.6, 5]], aprons: [1.2, 4.4], cross: 2, steel: true, centre: true, cheeks: [2, 3], terraces: TERRACES },
+  // on the axis of the portico; the walk is cut where that axis meets the walks below and above
+  'Tomasso NE front plaza': { bottom: [162.13, 473.19], top: [155.79, 467.03], cut: [[163.13, 474.16], [155.03, 466.3]], flights: [[0, 0.8, 3], [2.3, 4.7, 6], [5.5, 8.2, 6]], aprons: [0.6, 0.9], sink: 0.15, brick: true },
   'Barefoot Park NW': { flights: [[0, 4, 8], [4.9, 8.8, 8]] },
   'Putney terrace NW': { flights: [[0, 3, 8], [4.1, 7.1, 8]], centre: true },
   'Putney terrace middle': { flights: [[0, 2.6, 7], [3.4, 5.9, 7]], before: [[203.1, -0.7]], after: [[186.7, -6]] },
   'Putney terrace south': { flights: [[0, 5, 12]], before: [[206.5, -22]], after: [[196.1, -26.5]] },
-  'Putney upper terrace long': { width: 8, shift: [-0.3, 0.7], flights: [[0, 2.6, 4]], climb: 0.55, before: [[203.8, 23.4]], after: [[195.8, 20.6]], bare: true },
+  'Putney upper terrace long': { width: 8, bottom: [199.44, 22.22], top: [196.86, 21.18], flights: [[0, 2.6, 4]], climb: 0.55, before: [[203.6, 23.9]], after: [[195.8, 20.6]], bare: true },
   // the mapped walk along Putney Hall runs 2 m west of the real one, so these steps move with it
   'Putney upper terrace steps B': { shift: [-2.2, -0.9], flights: [[0, 1.8, 3]], climb: 0.48, before: [[206.9, 7.8]], after: [[200.9, 5.2]] },
   'Putney upper terrace steps C': { flights: [[0, 1.8, 3]], before: [[215.1, -13.6]], after: [[206.6, -17]] },
-  'Tennis courts entrance': { bottom: [6.7, -106.9], top: [10.7, -102.9], flights: [[0, 1.5, 5], [2.1, 3.6, 5], [4.2, 5.7, 6]], sink: 0.45, before: [[-0.7, -113.7]], after: [[11.5, -101.5]], aprons: [0, 0.6] },
+  'Tennis courts entrance': { bottom: [6.7, -106.9], top: [10.7, -102.9], flights: [[0, 1.5, 5], [2.1, 3.6, 5], [4.2, 5.7, 6]], sink: 0.45, before: [[-0.7, -113.7]], after: [[11.8, -101.8]], aprons: [0, 0.6] },
   'Barefoot Park to Reynolds': { bottom: [165.3, 135.5], top: [160.9, 125.6], width: 2, flights: [[0.4, 3, 6], [4, 6.6, 6], [7.6, 10.6, 7]], aprons: [0, 3.6], before: [[165.8, 137]] },
 };
 // The walk in the sunken court between Keith and Putney, which the terrace steps lead to
@@ -44,10 +47,13 @@ const SEEN = [
 // Where the treads of a mapped stairway begin and end, by OpenStreetMap id. The map draws these on into a road or porch.
 const TREADS = {
   43006629: [[-173.7, 203.4], [-168, 203.4]], // Map Hill Drive
-  43006745: [[-125.2, 489.7], [-125.3, 482.5]], // Knight Auditorium
+  43006745: [[-125.57, 489.7], [-125.52, 481.3]], // Knight Auditorium, on the axis of the portico
   43048397: [[135.6, 136.5], [133.2, 133.7]], // Reynolds west walk
-  42527194: [[243.3, -268.9], [235.6, -258.2]], 42527197: [[253.5, -260.2], [241.8, -252]], // Olin College
+  42527194: [[243.3, -268.9], [235.6, -258.2]], 42527197: [[253.1, -260.8], [241.8, -252]], // Olin College
 };
+
+// Mapped stairways whose upper walk is led to the head of the treads: the map has it 0.9 m beside them
+const LED = new Set(['43006629']); // Map Hill Drive
 
 const P = ([x, y]) => ({ x, y });
 const way = (pts, width, highway = 'footway', more = {}) => ({ pts: pts.map((p) => (Array.isArray(p) ? P(p) : p)), width, kind: 'footway', highway, name: null, ...more });
@@ -56,7 +62,7 @@ export function surveyStairs(roads, survey, globe) {
   if (!survey?.stairs) return roads;
   let out = roads.slice();
   for (const s of survey.stairs) {
-    const treads = TREADS[s.name.match(/OSM (\d+)/)?.[1]];
+    const id = s.name.match(/OSM (\d+)/)?.[1], treads = TREADS[id];
     if (s.offCampus && !treads) continue;
     const mapped = out.find((r) => r.highway === 'steps' && !r.flights && r.pts.some((p, i) => i && distToSegment(s.x, s.y, r.pts[i - 1].x, r.pts[i - 1].y, p.x, p.y) < 1.5));
     if (mapped) {
@@ -65,17 +71,23 @@ export function surveyStairs(roads, survey, globe) {
       // the rest of the mapped line is level walk
       let ends = treads.map(P);
       const [foot] = ends;
-      const [a, b] = [mapped.pts[0], mapped.pts.at(-1)], far = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+      let [a, b] = [mapped.pts[0], mapped.pts.at(-1)];
+      const far = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
       if (far(a, ends[0]) > far(a, ends[1])) ends = ends.reverse();
       out[at] = { ...stair, pts: ends };
+      if (LED.has(id)) {
+        const head = treads.map(P)[1], top = far(a, head) < far(b, head) ? a : b;
+        out = out.map((r) => (r !== out[at] && r.pts.some((p) => far(p, top) < 0.05) ? { ...r, pts: r.pts.map((p) => (far(p, top) < 0.05 ? head : p)) } : r));
+        if (top === a) a = head; else b = head;
+      }
       for (const pts of [[a, ends[0]], [ends[1], b]]) if (far(...pts) > 0.3) out.push(way(pts, pts.includes(foot) ? Math.min(s.width, 3.4) : s.width)); // a porch is as wide as its steps
       continue;
     }
     const key = Object.keys(PLAN).find((k) => s.name.startsWith(k));
     if (!key) continue; // the Globe's flights follow below; the rest stand on ground that the map keeps level
-    const { before, after, bottom = s.bottom, top = s.top, shift = [0, 0], width = s.width, ...plan } = PLAN[key];
+    const { before, after, bottom = s.bottom, top = s.top, shift = [0, 0], width = s.width, cut, ...plan } = PLAN[key];
     const foot = P([bottom[0] + shift[0], bottom[1] + shift[1]]), head = P([top[0] + shift[0], top[1] + shift[1]]);
-    if (!before && !after) out = cutWalk(out, foot, head);
+    if (!before && !after) out = cutWalk(out, ...(cut ? cut.map(P) : [foot, head]));
     out.push(way([foot, head], width, 'steps', plan));
     if (before) out.push(way([foot, ...before], Math.min(width, 3.4)));
     if (after) out.push(way([head, ...after], Math.min(width, 3.4)));

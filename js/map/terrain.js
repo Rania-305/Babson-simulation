@@ -9,6 +9,7 @@ import { flightLevels } from './stairs.js';
 const JOIN = 3; // buildings closer than this share one level
 const FLAT = 4.5; // level ground this far out from the walls (a grid cell, so walls never meet a slope)
 const FADE = 13; // natural ground again from here on
+const ANNEX = 1.5; // an annex (paving beside a building) counts as this much farther away, so its level ground ends sooner
 // Grading along roads and walks: the ground is even across them and rises steadily along them.
 const SPOT = 2; // distance between height samples along a line
 const ROUNDS = 40; // smoothing passes; evens out bumps shorter than about 20 m
@@ -49,7 +50,7 @@ export function buildTerrain(data, buildings, roads = []) {
     first.group = { members: queue, base: 0 };
     for (const it of queue) for (const o of items) if (!o.group && close(it, o)) { o.group = first.group; queue.push(o); }
     // stand on the median height along the walls, so cut and fill balance out
-    for (const { b } of queue) b.pts.forEach((p, i) => {
+    for (const { b } of queue) if (!b.annex) b.pts.forEach((p, i) => { // an annex takes the level of its building
       const q = b.pts[(i + 1) % b.pts.length], n = Math.max(1, Math.round(Math.hypot(q.x - p.x, q.y - p.y) / 3));
       for (let k = 0; k < n; k++) walls.push(heightAt(p.x + ((q.x - p.x) * k) / n, p.y + ((q.y - p.y) * k) / n));
     });
@@ -66,7 +67,7 @@ export function buildTerrain(data, buildings, roads = []) {
     const i0 = Math.max(0, Math.ceil((bb.minX - FADE - x0) / step)), i1 = Math.min(cols - 1, Math.floor((bb.maxX + FADE - x0) / step));
     const j0 = Math.max(0, Math.ceil((bb.minY - FADE - y0) / step)), j1 = Math.min(rows - 1, Math.floor((bb.maxY + FADE - y0) / step));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      const d = distToPolygon(x0 + i * step, y0 + j * step, b.pts); // 0 inside
+      const d = distToPolygon(x0 + i * step, y0 + j * step, b.pts) + (b.annex ? ANNEX : 0); // 0 inside
       if (d >= FADE) continue;
       const k = j * cols + i, near = pull.get(k) ?? new Map();
       walls[k] = Math.min(walls[k], d);

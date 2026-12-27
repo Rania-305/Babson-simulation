@@ -187,7 +187,8 @@ export function buildSky(scene, { hour = 10, dayMinutes = DAY_MINUTES.game, runn
     for (const k in a) { if (a[k].isColor) now[k].lerpColors(a[k], b[k], t); else now[k] = lerp(a[k], b[k], t); }
 
     daylight.night.value = now.night;
-    daylight.windowGlow.value = now.window;
+    // One fade for every pane. Reach full brightness before sunset and hold it through sunrise.
+    daylight.windowGlow.value = smoothstep(now.window, 0.12, 0.54);
     daylight.lampGlow.value = now.lamp;
 
     // The light moves in quarter-degree steps, so shadow edges rest between steps instead of crawling.

@@ -12,6 +12,7 @@
 // Map (x, y) -> scene (X = x, Z = -y). Local voxel axes: 0 = u (along the
 // building's dominant direction), 1 = up, 2 = v (perpendicular to u).
 import * as THREE from 'three';
+import { daylight } from './daylight.js';
 import { PALETTE, VOXEL } from '../config.js';
 import { insetPolygon, polygonCentroid } from '../map/geom.js';
 
@@ -167,7 +168,7 @@ class ChunkBuilder {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    g.setAttribute('vox', new THREE.Float32BufferAttribute(this.vox, 3));
+    g.setAttribute('vox', new THREE.Float32BufferAttribute(this.vox, 4));
     g.setIndex(this.n > 65535 ? new THREE.Uint32BufferAttribute(this.idx, 1) : new THREE.Uint16BufferAttribute(this.idx, 1));
     g.computeBoundingSphere();
     return g;
@@ -193,7 +194,7 @@ class Frame {
 
 // Push one quad. Corners are local block coords; winding is fixed up against
 // the face normal because the local -> scene transform flips handedness.
-function emitQuad(cb, fr, corners, axis, sign, color) {
+function emitQuad(cb, fr, corners, axis, sign, color, glass = false) {
   const n = fr.normal(axis, sign);
   const w = corners.map((p) => fr.toScene(p[0], p[1], p[2]));
   const e1 = [w[1][0] - w[0][0], w[1][1] - w[0][1], w[1][2] - w[0][2]];
@@ -206,7 +207,7 @@ function emitQuad(cb, fr, corners, axis, sign, color) {
     cb.col.push(color.r, color.g, color.b);
     // nudge just inside the block so floor() in the shader picks this block
     const p = corners[k];
-    cb.vox.push(p[0] - (axis === 0 ? sign * 0.01 : 0) + fr.seed, p[1] - (axis === 1 ? sign * 0.01 : 0), p[2] - (axis === 2 ? sign * 0.01 : 0) + fr.seed);
+    cb.vox.push(p[0] - (axis === 0 ? sign * 0.01 : 0) + fr.seed, p[1] - (axis === 1 ? sign * 0.01 : 0), p[2] - (axis === 2 ? sign * 0.01 : 0) + fr.seed, glass ? 1 : 0);
   }
   if (dot > 0) cb.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   else cb.idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
@@ -255,7 +256,7 @@ function greedyMesh(vol, dims, colorOf, cb, fr, palette) {
         const p = [0, 0, 0], a = [0, 0, 0], b = [0, 0, 0];
         p[d] = x[d]; p[u] = i; p[v] = j; a[u] = w; b[v] = h;
         const q = (s, t) => [p[0] + a[0] * s + b[0] * t, p[1] + a[1] * s + b[1] * t, p[2] + a[2] * s + b[2] * t];
-        emitQuad(cb, fr, [q(0, 0), q(1, 0), q(1, 1), q(0, 1)], d, c > 0 ? 1 : -1, palette[Math.abs(c) - 1]);
+        emitQuad(cb, fr, [q(0, 0), q(1, 0), q(1, 1), q(0, 1)], d, c > 0 ? 1 : -1, palette[Math.abs(c) - 1], Math.abs(c) - 1 === C_GLASS);
         for (let t = 0; t < h; t++) for (let k = 0; k < w; k++) mask[n + k + t * du] = 0;
         i += w; n += w;
       }
@@ -572,15 +573,22 @@ function voxelizeBuilding(b, chunkFor) {
 function voxelMaterial() {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   mat.onBeforeCompile = (s) => {
+    s.uniforms.uGlow = daylight.windowGlow;
+    s.uniforms.uWarm = { value: new THREE.Color(PALETTE.lampGlow) };
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 vox;\nvarying vec3 vVox;')
+      .replace('#include <common>', '#include <common>\nattribute vec4 vox;\nvarying vec4 vVox;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvVox = vox;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-varying vec3 vVox;
+varying vec4 vVox;
+uniform float uGlow;
+uniform vec3 uWarm;
 float vxHash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-diffuseColor.rgb *= 1.0 + (vxHash(floor(vVox)) - 0.5) * ${(2 * VOXEL.jitter).toFixed(3)};`);
+diffuseColor.rgb *= 1.0 + (vxHash(floor(vVox.xyz)) - 0.5) * ${(2 * VOXEL.jitter).toFixed(3)};`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+// The fourth component marks glass faces, including curtain walls.
+totalEmissiveRadiance += uWarm * vVox.w * uGlow;`);
   };
   return mat;
 }

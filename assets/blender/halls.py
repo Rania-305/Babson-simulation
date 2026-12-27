@@ -234,8 +234,8 @@ def park_manor_south(h):
     for x in (-13, -6.5, 0):
         unit(h, x, 13.6, Z + 3.3, 3.2)
     h.chimney(3.4, 13.2, Z + 3, Z + 6.6, 1.5, 1.0)
-    # stoop in front of the College Drive door (inside the mapped footprint)
-    h.b.box(at(), -9.4, -5.6, 4.3, 6.2, 0, 0.16, GRANITE, 'zY')
+    # stoop in front of the College Drive door (centred on it, x = -6.6, and over the footing of the mapped bump)
+    h.b.box(at(), -9.5, -3.7, 4.2, 6.2, 0, 0.16, GRANITE, 'zY')
     # low service wing at the south-east end
     h.tier((13.4, 25.8, 0.1, 13.9), 3.9, rows=[(1.0, h.win(w=1.1, h=1.6, cols=3, rows=4))], bay=3.4, doors=[door(15.3, 0.1, head='flat', leaf=GREEN)])
     h.hip((13.4, 25.8, 0.1, 13.9), 3.94, 0.62)

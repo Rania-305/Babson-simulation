@@ -20,13 +20,18 @@ from mathutils import Matrix, Vector
 import campus_data
 import kit
 from kit import GRANITE, IRON, PAL, TRIM, at, shade
-from kit_modern import (ALU, BRICK, DARK, FAR_STEP, SLATE, STONE, WOOD, Building, both, brick_wall, curtain, band, flat, gable,
-                        glazing, hip, inside, lid, panel, plain, punched, ribbed, ring, sign, slab, spread, unit)
+from kit_modern import (ALU, GLYPHS, BRICK, DARK, FAR_STEP, RECESS, SLATE, STONE, WOOD, Building, Wall, both, brick_wall, curtain, band, door as glass_door, flat, gable,
+                        glazing, hip, inside, lid, panel, plain, punched, ribbed, ring, serif, sign, slab, spread, unit)
 
 GREEN = PAL['babsonGreen']
 MANIFEST = os.path.join(campus_data.MODELS, 'modern.json')
 TAN_ROOF = PAL['shingle']   # aged slate and shingle
 GREY_ROOF = PAL['granite']  # old gravel membranes
+
+
+def tint(hexv):
+    """Color read off a photo, as linear RGB."""
+    return tuple(campus_data._srgb_to_linear(int(hexv[i:i + 2], 16) / 255) for i in (0, 2, 4))
 
 
 def pick(f, *ids):
@@ -85,6 +90,8 @@ def arcade(bay=3.6, w=2.75, sill=0.5, spring=6.35, mid=3.3):
 
 
 def horn(K, f):
+    # doors in short walls beside a corner, where a walk arrives; auto_doors() skips those walls
+    walk_door = lambda x: dict(x=x, w=1.8, h=2.4, canopy=PAL['coping'], cd=1.1)
     # the older halls: brick with concrete floor bands, strip windows tucked under them
     def old(h, w=2.6):
         rows = [0.95 + 3.5 * i for i in range(int((h - 0.6) / 3.2))]
@@ -100,8 +107,8 @@ def horn(K, f):
     K.add(pick(f, *range(6, 40)), 9.6, old(9.6), roof=roof(3))
     K.add(pick(f, 76, 77, 78, 79, 125, 126, 127), 6.4, curtain([3.0, 3.6], 1.5, ALU, {2: STONE}), roof=flat(STONE, 0.5, GREY_ROOF))
     K.add(pick(f, *range(79, 90), *range(111, 126)), 9.2, old(9.2), roof=flat(STONE, 0.85, PAL['roofFlat'], units=3))
-    K.add(pick(f, *range(89, 99), 109, 110, 111), 7.8, old(7.8), roof=roof(1))
-    K.add(pick(f, *range(98, 110)), 6.2, old(6.2, 2.0), roof=roof(1), color=shade(BRICK, 0.95))
+    K.add(pick(f, *range(89, 99), 109, 110, 111), 7.8, old(7.8), roof=roof(1), doors={0: [walk_door(1.3)]})
+    K.add(pick(f, *range(98, 110)), 6.2, old(6.2, 2.0), roof=roof(1), color=shade(BRICK, 0.95), doors={0: [walk_door(1.53)]})
 
 
 def commons_skylight(K, v, runs, dz):
@@ -216,21 +223,27 @@ def lgrac(K, f):
     wide = blind_arches(5.4, 3.0, False, ((1.6, 7.4),))
     top = flat(STONE, 0.7, PAL['hvac'], units=4)
     # field house west of the entrance
-    K.add([f[10], f[11], f[12], (-180.4, 352.5)], 10.0, wide, {1: plain([(9.0, .12, shade(BRICK, .7))])}, roof=top, color=red)
+    K.add([f[10], f[11], f[12], (-180.4, 352.5)], 10.0, wide, {1: plain([(9.0, .12, shade(BRICK, .7))])}, roof=top, color=red,
+          doors={1: [dict(x=6.7, w=1.8, h=2.4, canopy=PAL['coping'], cd=1.1)]})  # at the end of the service drive, photos/30/04
     # fitness wing east of it, arches in front
     K.add([(-171.0, 390.4), (-171.0, 352.3), f[17], (-151.0, 376), (-109.5, 376), f[4], f[5]], 10.0, wide, {6: blind_arches()}, roof=top, color=red)
     # white entrance tower and the glazed spine behind it
     K.add([(-180.2, 388.8), (-180.4, 352.5), (-171.0, 352.3), (-171.0, 388.8)], 10.9, plain(color=red), roof=flat(TRIM, 0.6, PAL['hvac']), color=red)
     K.add([f[7], f[8], f[9], f[10]], 13.2, tower_glass, base=False, color=TRIM,
           roof=both(flat(TRIM, 0.55), tower_cornice), doors={1: [dict(x=3.0, w=1.8, h=2.6), dict(x=6.1, w=1.8, h=2.6)]})
-    K.add([f[14], f[15], f[16], f[13]], 9.6, tower_glass, base=False, color=TRIM, roof=flat(TRIM, 0.5))
+    K.add([f[14], f[15], f[16], f[13]], 9.6, tower_glass, base=False, color=TRIM, roof=flat(TRIM, 0.5),
+          doors={0: [dict(x=2.37, w=1.8, h=2.6), dict(x=5.47, w=1.8, h=2.6)]})  # a pair either side of the middle, photos/30/09
     # Pepsico pavilion, pool with its gable roof, offices, link to the oval
     K.add([(-151.3, 376), f[18], (-119.4, 336.3), (-119.4, 376)], 12.0, plain([(11.0, .12, shade(BRICK, .7))]), roof=flat(STONE, 0.7, PAL['hvac'], units=3), color=red)
     K.add([(-119.4, 383.0), (-119.4, 336.0), f[53], (-92.0, 367.7), (-92.0, 382.6)], 7.0, punched([4.4], 2.4, 1.6, 4.4, 1, 3, 1), color=red,
           roof=gable(3.6, 0.4, TAN_ROOF, [(-119.4, 382.9), (-119.4, 336.0), (-92.3, 336.0), (-92.0, 382.7)]))
     K.add([f[55], f[0], f[1], f[2], f[3], (-92.0, 382.6)], 7.4, punched([1.0, 4.2], 1.8, 1.7, 4.2, 1.0, 3, 2), roof=flat(STONE, 0.6, PAL['hvac'], units=2), color=red)
+    upper = math.dist(f[26], f[27]) / 2  # upper lobby entrance from the parking deck, either side of the middle mullion
     K.add([(-119.4, 336.3), *pick(f, 24, 25, 26, 27), (-117.2, 313), (-86.5, 313), *pick(f, 48, 49, 50, 51, 52), (-92.3, 336.1)], 6.2, curtain([2.9, 3.6], 1.7, ALU, {2: STONE}),
-          roof=flat(STONE, 0.6, PAL['hvac'], units=2))
+          roof=flat(STONE, 0.6, PAL['hvac'], units=2),
+          doors={3: [dict(x=upper - 1.04, w=1.8, h=2.4), dict(x=upper + 1.04, w=1.8, h=2.4)]})
+    # one canopy over both pairs; as a facade of its own it would keep auto_doors from straightening the east wall
+    K.extra = lambda: K.b.box(kit.frame(*K.local(f[26:28])) @ at(upper), -2.6, 2.6, -1.8, 0, 2.6, 2.95, TRIM, 'Y')
     K.add([f[20], f[21], f[22], f[23], f[24], (-119.4, 336.3)], 4.2, curtain([2.8], 1.6, ALU), roof=flat(STONE, 0.4, PAL['hvac']))
     # the oval: brick drum with a high strip of windows, raised metal roof over the court
     K.add(f[27:48], 8.6, punched([1.0, 5.2], 2.4, 1.6, 3.9, 0.8, 3, 1, ALU, bands=[(3.9, 0.35, STONE)]), roof=flat(STONE, 0.9, PAL['hvac'], units=3), color=red)
@@ -350,7 +363,22 @@ def olin_vault(K, v, runs, dz):
 # ---------------------------------------------------------------------------
 # 25 Reynolds and 26 Sorenson: twin glass pavilions joined by a copper bridge
 
-PAVILION = curtain([2.9, 3.6, 5.9, 8.2], 1.55, TRIM, {2: TRIM}, lit=0.9)
+def blue_band(rows, mod, lit=0.85):
+    """Curtain wall with a band of pale blue glass panels between the first two rows (25/07, 26/01)."""
+    def f(K, s):
+        blue = tint('c8eef8')
+        curtain(rows, mod, TRIM, {2: blue}, lit=lit)(K, s)
+        if not K.near or s.z0 > rows[0]:
+            return
+        L = s.x1 - s.x0
+        n = max(1, round(L / mod))  # the bays of curtain()
+        for i in range(n):  # nearly flush with the bars, which would darken panels behind them in the bake
+            x0, x1 = s.x0 + L * i / n + 0.075, s.x0 + L * (i + 1) / n - 0.075
+            K.b.quad(s.M, [(x0, -0.12, rows[0] + 0.075), (x1, -0.12, rows[0] + 0.075), (x1, -0.12, rows[1] - 0.075), (x0, -0.12, rows[1] - 0.075)], blue)
+    return f
+
+
+PAVILION = blue_band([2.9, 3.6, 5.9, 8.2], 1.55, lit=0.9)
 CURVE = curtain([2.8, 5.0, 7.2], 1.45, TRIM, lit=0.92)
 
 
@@ -367,17 +395,111 @@ def pavilion_roof(K, v, runs, dz):
         K.b.box(R, -1.33, 1.33, -1.33, 1.33, 0.75, 1.3, shade(SLATE, 0.7), 'zZ')
 
 
+def opal_front(cells, head=2.4, posts=0.0):
+    """White metal vestibule wall: clear glass up to `head`, pale opal panels above it (25/05, 25/06).
+    cells: (x0, x1, 'door' or 'pane') along the wall. posts: width of the thick white corner posts."""
+    def f(K, s):
+        b, M = K.b, s.M
+        b.quad(M, [(s.x0, 0, 0), (s.x1, 0, 0), (s.x1, 0, s.z1), (s.x0, 0, s.z1)], TRIM)
+        y = -0.04 if K.near else -FAR_STEP
+        for x0, x1, kind in cells:
+            x0, x1 = max(x0, s.x0 + 0.05), min(x1, s.x1 - 0.05)
+            if x1 - x0 < 0.15:
+                continue
+            K.pane(M, x0, x1, 0.12, head, y, 'pane', 0.2)
+            b.quad(M, [(x0, y, head + 0.14), (x1, y, head + 0.14), (x1, y, s.z1 - 0.22), (x0, y, s.z1 - 0.22)], tint('c0c9c8'))
+            if not K.near:
+                continue
+            for x in (x0, x1):
+                b.box(M, x - 0.05, x + 0.05, -0.1, 0, 0, s.z1 - 0.14, TRIM, 'YzZ')
+            for z in (0.12, 0.5, head):
+                b.box(M, x0, x1, -0.09, 0, z - 0.05, z + 0.05, TRIM, 'YxX')
+            if kind == 'door':
+                b.box(M, x0, x1, -0.12, -0.05, 1.0, 1.1, TRIM, 'YxX')
+                b.box(M, x1 - 0.16, x1 - 0.12, -0.19, -0.12, 0.9, 1.35, IRON, 'Y')
+                b.box(M, x0 - 0.1, x1 + 0.1, -1.3, 0, 0.05, 0.065, shade(IRON, 1.3), 'zY')  # mat
+                K.lights.append((tuple(M @ Vector(((x0 + x1) / 2, -1.6, 2.6))), 0.5, 2.2))
+        for x0, x1 in ((s.x0, s.x0 + posts), (s.x1 - posts, s.x1)) if posts and K.near else ():
+            b.box(M, x0, x1, -0.12, 0, 0, s.z1, TRIM, 'YzZ')
+    return f
+
+
+def rod(K, M, p, q, r=0.03):
+    p, q = Vector(p), Vector(q)
+    K.b.box(M @ Matrix.Translation(p) @ (q - p).to_track_quat('X', 'Z').to_matrix().to_4x4(), 0, (q - p).length, -r, r, -r, r, TRIM)
+
+
+def bowed_canopy(K, M, hw, z0, z1, side, mid, words, h):
+    """White canopy whose front bows out from `side` to `mid`; words: (x, text) along the fascia (25/07)."""
+    b, n = K.b, 12 if K.near else 4
+    y = lambda x: -(side + (mid - side) * (1 - (x / hw) ** 2))
+    xs = [-hw + 2 * hw * i / n for i in range(n + 1)]
+    for a, c in zip(xs, xs[1:]):
+        b.quad(M, [(a, y(a), z0), (c, y(c), z0), (c, y(c), z1), (a, y(a), z1)], TRIM)
+        b.quad(M, [(a, y(a), z1), (c, y(c), z1), (c, 0, z1), (a, 0, z1)], TRIM)
+        b.quad(M, [(a, 0, z0), (c, 0, z0), (c, y(c), z0), (a, y(a), z0)], TRIM)
+    b.quad(M, [(-hw, 0, z0), (-hw, -side, z0), (-hw, -side, z1), (-hw, 0, z1)], TRIM)
+    b.quad(M, [(hw, -side, z0), (hw, 0, z0), (hw, 0, z1), (hw, -side, z1)], TRIM)
+    if K.near:
+        for x, text in words:  # each word lies along the curve
+            turn = math.atan2(2 * (mid - side) * x / hw ** 2, 1)
+            sign(K, M @ at(x, y(x) - 0.02, (z0 + z1 - h) / 2) @ Matrix.Rotation(turn, 4, 'Z'), text, h, IRON)
+        for x in (-1.0, 1.0):
+            rod(K, M, (x, 0, z1 + 0.95), (0, -0.95, z1 + 0.05))
+        b.box(M, -0.16, 0.16, -1.1, -0.8, z1, z1 + 0.12, TRIM, 'z')
+
+
+def pavilion_door(K, D, words, h):
+    """What the two College Drive doors share: sidelights and the canopy. D: frame at the middle of the door."""
+    b = K.b
+    for s in (-1, 1):
+        x0, x1 = sorted((s * 1.09, s * 1.64))
+        if K.near:
+            b.box(D, x0, x1, -0.14, 0, 0, 2.56, TRIM, 'zY')
+        K.pane(D, x0 + 0.05, x1 - 0.05, 0.14, 2.4, -0.16 if K.near else -3 * FAR_STEP, 'pane', 0.2)
+        if K.near:
+            b.box(D, x0, x1, -0.2, -0.14, 0.95, 1.05, TRIM, 'YxX')
+    bowed_canopy(K, D, 2.2, 2.65, 3.15, 1.1, 1.5, words, h)
+
+
+def reynolds_front(K, M, x, L):
+    """College Drive door and the store's banner. M: frame of the pavilion's front (25/07)."""
+    b = K.b
+    pavilion_door(K, M @ at(x), ((-1.52, 'DONALD W'), (-0.42, 'REYNOLDS'), (0.62, 'CAMPUS'), (1.47, 'CENTER')), 0.13)
+    y = -0.15 if K.near else -FAR_STEP * 2
+    b.quad(M, [(L - 1.0, y, 0.35), (L - 0.45, y, 0.35), (L - 0.45, y, 3.5), (L - 1.0, y, 3.5)], GREEN)
+    sign(K, M @ at(L - 0.6, y + 0.02, 1.92) @ Matrix.Rotation(-math.pi / 2, 4, 'Y'), 'BABSON CAMPUS STORE', 0.19, TRIM)
+
+
 def reynolds(K, f):
     sash = punched([0.9, 4.6], 1.5, 1.9, 4.2, 1.0, 2, 3, bands=[(3.75, 0.3, STONE)])
     u = ((f[19][0] - f[20][0]) / 33.0, (f[19][1] - f[20][1]) / 33.0)
     go = lambda p, d: (p[0] + u[0] * d, p[1] + u[1] * d)
     pav = [f[2], go(f[2], 11.5), go(f[20], 11.5), f[20]]
-    K.add(pav, 10.4, PAVILION, roof=pavilion_roof, doors={2: [dict(x=5.7, w=2.0, h=2.5, canopy=TRIM, cd=1.8, text='REYNOLDS CAMPUS CENTER', cw=2.4, th=0.22, tc=IRON)]})
+    K.add(pav, 10.4, PAVILION, roof=pavilion_roof, doors={
+        2: [dict(x=5.7, w=1.9, h=2.4)],
+        3: [dict(x=6.7, w=1.9, h=2.4)]})  # in the passage under the bridge, 25/05 and 25/07
+    front = kit.frame(*K.local([go(f[20], 11.5), f[20]]))
+    K.extra = lambda: reynolds_front(K, front, 5.7, 11.5)
     K.add([go(f[2], 11.5), f[17], f[18], f[19], go(f[20], 11.5)], 8.2, sash, roof=hip(0.3, 0.5, TAN_ROOF, [go(f[2], 11.5), go(f[2], 32.6), f[19], go(f[20], 11.5)]))
     K.add(pick(f, 3, 4, (190.6, 160.0), (195.0, 173.0), go(f[2], 11.5)), 7.6, CURVE, roof=flat(TRIM, 0.35, GREY_ROOF))
     K.add([(190.6, 160.0), *f[4:14], (183.2, 143.3)], 9.6, CURVE, roof=flat(TRIM, 0.35, GREY_ROOF))
     K.add([(190.6, 160.0), (183.2, 143.3), f[14], f[15], f[16], f[17], go(f[2], 11.5), (195.0, 173.0)], 9.0, sash, roof=flat(STONE, 0.4, GREY_ROOF, units=4))
     K.add([(192.0, 146.0), (204.5, 141.8), (208.5, 153.0), (196.0, 157.2)], 11.4, ribbed(PAL['hvac']), roof=flat(ALU, 0.3, GREY_ROOF), base=False)
+    # vestibule on the patio, 25/05 and 25/06: one door leaf and a sidelight to the patio, glass to the south.
+    # The wall to the north is in no photo.
+    L = math.dist(f[6], f[7])
+    t = ((f[7][0] - f[6][0]) / L, (f[7][1] - f[6][1]) / L)
+    v = lambda s, out: (f[6][0] + t[0] * s + t[1] * out, f[6][1] + t[1] * s - t[0] * out)  # s along the glass, out from it
+    K.add([v(1.95, 1.8), v(4.15, 1.8), v(4.15, -0.4), v(1.95, -0.4)], 3.2, faces={
+        0: opal_front([(0.36, 1.31, 'door'), (1.41, 1.84, 'pane')], posts=0.28), 1: opal_front([(0.36, 0.98, 'pane'), (1.08, 1.7, 'pane')], posts=0.28), 3: opal_front([(0.5, 1.12, 'pane'), (1.22, 1.84, 'pane')])},
+        roof=flat(TRIM, 0.14, TRIM, 0.2), base=False)
+    # south entrance in the corner between the glass and the brick, 25/02
+    south = [(178.3, 143.1), (178.3, 140.0), (181.6, 137.95), (183.6, 143.6)]
+    K.add(south, 3.5, faces={0: opal_front([(0.6, 1.5, 'pane'), (1.6, 2.9, 'pane')]), 1: opal_front([(0.3, 1.2, 'door'), (1.3, 2.2, 'door'), (2.35, 3.1, 'pane')])},
+          roof=flat(TRIM, 0.14, TRIM, 0.2), base=False)
+    # the map footprint with both vestibules, and without the corner the south one leaves free
+    K.outline = f[:7] + [v(1.95, 0), v(1.95, 1.8), v(4.15, 1.8), v(4.15, 0)] + f[7:14] + [(178.3, 142.72), (178.3, 140.0), (181.38, 138.09)] + f[15:]
     # copper-roofed bridge to Sorenson, high enough to walk under
     br = [(181.0, 193.3), (190.5, 190.0), (192.0, 194.1), (182.4, 197.5)]
     K.add(br, 8.4, bridge_wall, z0=3.6, roof=bridge_roof, base=False)
@@ -408,13 +530,21 @@ def sorenson(K, f):
     L = math.hypot(*v)
     go = lambda p, d: (p[0] + v[0] / L * d, p[1] + v[1] / L * d)
     pav = [f[5], f[8], f[9], go(f[5], L)]
-    K.add(pav, 10.4, PAVILION, roof=pavilion_roof, doors={1: [dict(x=4.6, w=2.0, h=2.5, canopy=TRIM, cd=1.8, text='SORENSON CENTER', cw=2.4, th=0.22, tc=IRON)]})
+    K.add(pav, 10.4, PAVILION, roof=pavilion_roof, doors={1: [dict(x=4.6, w=1.9, h=2.4)]})
+    front = kit.frame(*K.local([f[8], f[9]]))
+    h, x, words = 0.1, 0.0, []  # 25/07: the donors' names, a gap at the middle, then the rest
+    for word in ('RICHARD', '&', 'SANDRA', 'SORENSON', '', 'CENTER', 'FOR', 'THE', 'ARTS'):
+        w = sum(GLYPHS[c][0] + 0.18 for c in word) * h
+        words.append((x + w / 2, word))
+        x += w + 0.07
+    words = [(c - (x - 0.07) / 2, word) for c, word in words if word]
+    K.extra = lambda: pavilion_door(K, front @ at(4.6), words, h)
     sash = punched([0.9, 4.4], 1.4, 1.8, 4.6, 1.2, 2, 3, bands=[(3.6, 0.3, STONE)])
     t, box = turned(164.7, 193.8, -26.3)
     # theatre block, low glass link to the square pavilion, curved gallery
     K.add([f[23], f[24], f[25], t(2.7, 1.5), f[21], f[22]], 9.8, plain([(3.6, .3, STONE), (8.8, .12, shade(BRICK, .7))]), roof=flat(STONE, 0.5, GREY_ROOF, units=3))
     K.add([f[25], *f[26:30], *f[0:5], f[5], go(f[5], L), t(2.7, 1.5)], 8.0, CURVE, roof=flat(TRIM, 0.35, GREY_ROOF))
-    K.add([f[21], t(2.7, 1.5), go(f[5], L), *f[10:15], f[18], f[19], f[20]], 7.0, curtain([2.9, 3.5], 1.5, TRIM, {2: TRIM}), roof=flat(TRIM, 0.35, GREY_ROOF))
+    K.add([f[21], t(2.7, 1.5), go(f[5], L), *f[10:15], f[18], f[19], f[20]], 7.0, blue_band([2.9, 3.5], 1.5), roof=flat(TRIM, 0.35, GREY_ROOF))
     K.add([f[14], f[15], f[16], f[17]], 7.6, sash, roof=hip(0.42, 0.5, TAN_ROOF))
 
 
@@ -443,56 +573,586 @@ def slate_tower(K, s):
 # ---------------------------------------------------------------------------
 # 81 Mandell
 
+MANDELL_DECK = 0.3   # floor of the front podium; buildMandell() in js/world/sites.js paves it and the back terrace
+
+
+def part(s, x0, x1, z0, z1):
+    """A piece of a wall stretch, so that one wall can mix facades."""
+    x0, x1, z0, z1 = max(x0, s.x0), min(x1, s.x1), max(z0, s.z0), min(z1, s.z1)
+    return Wall(s.M, x0, x1, z0, z1, s.L, s.vol, s.edge) if x1 - x0 > 0.05 and z1 - z0 > 0.05 else None
+
+
+def white_canopy(K, pts, z0, z1):
+    """Flat white roof plate. pts: outline in map metres."""
+    pts = K.local(pts)
+    lid(K, pts, z1, TRIM)
+    lid(K, pts, z0, TRIM, up=False)
+    K.b.sweep(pts, [(0, z0), (0, z1)], TRIM)
+    if K.near:  # metal edge
+        K.b.sweep(pts, [(0, z1 - 0.1), (0.05, z1 - 0.1), (0.05, z1 + 0.02), (0, z1 + 0.02)], TRIM)
+
+
+def round_column(K, p, h, r=0.33):
+    """Plain white drum with a slim foot (81/02). It stops the player."""
+    x, y = K.local([p])[0]
+    K.b.revolve(at(x, y), [(r * 0.94, 0), (r * 0.94, 0.42), (r, 0.44), (r, h)] if K.near else [(r, 0), (r, h)], TRIM, 20 if K.near else 7)
+    K.solids.append(([(p[0] + r * math.cos(i * math.pi / 4), p[1] + r * math.sin(i * math.pi / 4)) for i in range(8)], h))
+
+
 def mandell(K, f):
+    # The map footprint includes the open terrace behind the building. The real walls follow aerial/12: the concave
+    # side runs on in a curve to A, then the west end steps back (A, B, C) like the front does at f[10].
+    m, A, B, C = (243.2, -89.6), (238.0, -90.8), (238.0, -95.6), (232.87, -95.6)
     rows = [0.9 + 2.95 * i for i in range(5)]
-    w = punched(rows, 1.2, 1.75, 3.0, 0.7, 1, 2, bands=[(3.3, 0.14, shade(BRICK, .75)), (12.4, 0.14, shade(BRICK, .75))], pair=0.25)
-    stair = curtain([2.9, 3.8, 5.8, 6.7, 8.7, 9.6, 11.6, 12.5], 1.5, TRIM, {2: TRIM, 4: TRIM, 6: TRIM, 8: TRIM}, kind='pane', lit=0.9)
-    K.add([*f[0:10], f[10], f[13], *f[14:19]], 15.0, w, {9: stair, 0: plain()}, roof=flat(TRIM, 0.35, units=5))
-    K.add([f[10], f[11], f[12], f[13]], 15.6, w, roof=flat(TRIM, 0.35), doors={0: [dict(x=5.5, w=2.2, h=2.6, canopy=TRIM, cd=2.6)]})
-    # white canopy on round columns over the terrace door
-    K.add(pick(f, 18, 19, 20, 21, 22, 23, 24), 3.6, curtain([2.7], 1.6, TRIM, lit=1), roof=slab(0.7, 0.5, TRIM))
+    courses = [(3.3, 0.14, shade(BRICK, .75)), (12.4, 0.14, shade(BRICK, .75))]
+    w = punched(rows, 1.2, 1.75, 3.0, 0.7, 1, 2, bands=courses, pair=0.25)
+    # ribbons of glass between white floor panels (81/01)
+    bars = [2.95, 3.75, 5.9, 6.7, 8.85, 9.65, 11.8, 12.6, 14.4]
+    window_wall = curtain(bars, 1.55, TRIM, {i: TRIM for i in range(2, 11, 2)}, kind='pane', lit=0.9)
+
+    def ribbons(K, s):
+        window_wall(K, s)
+        if K.near:  # panels in front of the mullions: between them the baked shade would turn the white grey
+            for z0, z1 in zip(bars[::2], [*bars[1::2], s.z1]):
+                K.b.box(s.M, s.x0, s.x1, -0.15, 0, z0, z1, TRIM, 'Y')
+
+    lobby = curtain([0.95, 2.45], 1.35, TRIM, kind='pane', lit=1, sill=0.12)
+    glass = 6.2  # width of the glass beside the front doors; brick from there to the corner
+
+    def front(K, s):
+        for piece, face in ((part(s, 0, glass, 0, 99), ribbons), (part(s, glass, 99, 0, 99), plain(courses))):
+            if piece:
+                face(K, piece)
+
+    def terrace_side(K, s):
+        for piece, face in ((part(s, 0, 99, 0, 3.25), lobby), (part(s, 0, 99, 3.25, 99), w)):
+            if piece:
+                face(K, piece)
+
+    main = [*f[1:11], *f[13:19], m, A, B, C]
+    edge = lambda p: main.index(p)
+    K.add(main, 15.0, w, {edge(f[9]): plain(courses), edge(m): terrace_side, edge(B): ribbons}, roof=flat(TRIM, 0.35, units=5))
+    K.add([f[10], f[11], f[12], f[13]], 15.6, w, {0: front}, roof=flat(TRIM, 0.35))
+    K.outline = [*f[1:19], m, A, B, C]
+
+    # front canopy: from the end wall across the doors and round the corner of the north block
+    fc = [f[10], (284.0, -58.35), (283.1, -44.7), (275.5, -44.9), (275.8, -47.72), f[11]]
+    for p in ((282.4, -50.2), (282.0, -45.7)):
+        round_column(K, p, 3.2)
+    # back canopy: widens along the glass towards the west end
+    bc = [f[18], (243.0, -86.7), (238.0, -86.1), (233.0, -85.8), (229.2, -86.0), (228.95, -88.3), (237.0, -89.0), A, m]
+    for p in ((242.6, -87.6), (238.2, -87.1), (233.8, -86.8), (229.9, -86.9)):
+        round_column(K, p, 3.25, 0.36)
+    # open white frame over the walk along the west end (aerial/12)
+    nw, sw, se, ne = (228.95, -88.2), (227.0, -101.3), (232.5, -101.6), (232.5, -88.5)
+    on = lambda p, q, t: (p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t)
+    for t in (0.4, 1.0):
+        q = on(nw, sw, t)
+        round_column(K, (q[0] + 0.3, q[1] + (0.3 if t == 1 else 0)), 3.25, 0.22)
+
+    def extra():
+        white_canopy(K, fc, 3.2, 3.6)
+        white_canopy(K, bc, 3.25, 3.62)
+        beams = [(nw, sw), (ne, se)] + [(on(nw, sw, i / 5), on(ne, se, i / 5)) for i in range(1, 6)]
+        for i, (p, q) in enumerate(beams):
+            p, q = K.local([p, q])
+            e = 0.012 * (i > 1)  # cross beams sit a hair lower, so no two faces coincide
+            K.b.box(kit.frame(p, q), 0, math.dist(p, q), -0.17, 0.17, 3.25 + e, 3.6 - e, TRIM)
+        F = kit.frame(*K.local([f[10], f[11]]))
+        glass_door(K, F @ at(1.75, 0, MANDELL_DECK), 2.1, 2.45)
+        G = kit.frame(*K.local([m, A]))
+        glass_door(K, G @ at(2.65), 2.0, 2.45)
+        sign(K, kit.frame(*K.local([fc[1], fc[2]])) @ at(6.2, -0.06, 3.29), 'MANDELL FAMILY HALL', 0.2, IRON)
+    K.extra = extra
 
 
 # ---------------------------------------------------------------------------
-# 82 Park Manor West
+# 82 Park Manor West and the Schlesinger Innovation Center. Local frame t(x, y): x runs along the north wing (true
+# north-east), y towards the Tomasso lawn, so College Drive lies at low x and the quad at low y.
+# Walls, heights, dormers and roof planes are measured in USGS lidar of March 2021; details come from photos 82/01-05
+# and aerials 51/02 and 51/06. The real walls stand 1-4 m outside the OSM outline on most sides, so the model brings
+# its own obstacles (K.solids). Two things differ from reality: the glass front of the innovation center stays about
+# 2 m back, clear of the mapped walk, and the lower storey at the north-east end is left out, because the game's
+# ground is level round the building.
+
+PMW_BRICK, PMW_STONE, PMW_SLATE = campus_data.palette()['brick'], STONE, SLATE  # replaced below, once tint() exists
+EAVE, MANSARD, LEAN = 7.4, 12.35, 1.9  # slate starts, slate and gables end, inward lean of the slate
+DECK, SHOULDER = 10.9, 11.35           # the flat roof lies in a tray behind the slate; gables turn upright at the shoulder
+COURSES = (0.2, 0.42, 3.6, 6.6)        # dark brick courses
+SILLS, SASH = (0.7, 4.3), 1.95                        # window sills of the two brick storeys, window height
+
+
+def casement(K, M, x0, x1, z0, z1, y, flip=False, plain_light=False):
+    """White window: a narrow fixed light beside a wide one with a vent at its foot."""
+    if not K.near:
+        K.pane(M, x0, x1, z0, z1, y)
+        return
+    K.pane(M, x0, x1, z0, z1, y)
+    b, t, d = K.b, 0.075, 0.035
+    b.box(M, x0, x1, y - d, y, z0, z0 + t, TRIM, 'YxXz')
+    b.box(M, x0, x1, y - d, y, z1 - t, z1, TRIM, 'YxXZ')
+    b.box(M, x0, x0 + t, y - d, y, z0 + t, z1 - t, TRIM, 'YxzZ')
+    b.box(M, x1 - t, x1, y - d, y, z0 + t, z1 - t, TRIM, 'YXzZ')
+    vent = z0 + (z1 - z0) * 0.3
+    a, c = x0 + t, x1 - t
+    if not plain_light:
+        m = x0 + (x1 - x0) * (0.64 if flip else 0.36)
+        b.box(M, m - 0.04, m + 0.04, y - d, y, z0 + t, z1 - t, TRIM, 'YzZ')
+        a, c = (a, m - 0.04) if flip else (m + 0.04, c)
+    b.box(M, a, c, y - d, y, vent - 0.035, vent + 0.035, TRIM, 'YxX')
+
+
+def stone_case(K, M, x0, x1, z0, z1, n=1, y=0.0, deep=RECESS, flip=False):
+    """n lights in one flat limestone surround; the opening is x0..x1, z0..z1."""
+    b, w, post = K.b, 0.17, 0.2
+    if K.near:
+        o = y - 0.05
+        b.box(M, x0 - w, x1 + w, o, y, z0 - w, z0, PMW_STONE, 'Y')
+        b.box(M, x0 - w, x1 + w, o, y, z1, z1 + w, PMW_STONE, 'Y')
+        b.box(M, x0 - w, x0, o, y + deep, z0, z1, PMW_STONE, 'YzZ')
+        b.box(M, x1, x1 + w, o, y + deep, z0, z1, PMW_STONE, 'YzZ')
+    else:
+        y = y - FAR_STEP
+        b.quad(M, [(x0 - w, y, z0 - w), (x1 + w, y, z0 - w), (x1 + w, y, z1 + w), (x0 - w, y, z1 + w)], PMW_STONE)
+        y, deep = y - FAR_STEP, 0
+    lw = (x1 - x0 - (n - 1) * post) / n
+    for i in range(n):
+        a = x0 + i * (lw + post)
+        casement(K, M, a, a + lw, z0, z1, y + deep, flip, n > 1 or lw < 0.95)
+        if i and K.near:
+            b.box(M, a - post, a, y - 0.03, y + deep, z0, z1, PMW_STONE, 'YzZ')
+
+
+def manor_wall(wins, bands=True):
+    """Brick with limestone-cased windows. wins: (centre, sill, width, height, lights) along the whole wall."""
+    def f(K, s):
+        here = [w for w in wins if w[0] - w[2] / 2 > s.x0 + 0.2 and w[0] + w[2] / 2 < s.x1 - 0.2 and w[1] > s.z0 and w[1] + w[3] < s.z1]
+        brick_wall(K, s, [(x - w / 2, x + w / 2, z, z + h, False) for x, z, w, h, _ in here], jambs=False)
+        for x, z, w, h, n in here:
+            stone_case(K, s.M, x - w / 2, x + w / 2, z, z + h, n)
+        if bands and K.near:  # projecting dark courses at the foot of the wall and under the cornice
+            for z in COURSES:
+                band(K, s, z, 0.06, shade(PMW_BRICK, 0.3), 0.02)
+    return f
+
+
+def two_floors(xs, w=1.3, n=1):
+    return [(x, z, w, SASH, n) for x in xs for z in SILLS]
+
+
+def slate_box(K, M, x0, x1, y0, y1, z0, z1):
+    """Slate-clad front and cheeks."""
+    for p, q in (((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x0, y1), (x0, y0))):
+        F = M @ kit.frame(p, q)
+        K.b.wall(F, 0, math.dist(p, q), z0, z1, shade(PMW_SLATE, 0.92), mat='slate', cell=3 if K.near else 99)
+
+
+def cap(K, M, x0, x1, y0, y1, z, color, h=0.14, out=0.12):
+    K.b.box(M, x0 - out, x1 + out, y0 - out, y1, z, z + h, color, 'Y')
+
+
+def slate_dormer(K, M, x):
+    """Small flat-topped dormer with slate cheeks."""
+    y, z, w, h = 0.06, EAVE + 0.75, 1.2, 1.55
+    slate_box(K, M, x - w / 2 - 0.4, x + w / 2 + 0.4, y, 1.4, z - 0.25, z + h + 0.18)
+    cap(K, M, x - w / 2 - 0.4, x + w / 2 + 0.4, y, 1.45, z + h + 0.18, PMW_LEAD, 0.1)
+    if K.near:
+        K.b.box(M, x - w / 2 - 0.08, x + w / 2 + 0.08, y - 0.1, y, z - 0.1, z, PMW_STONE, 'Y')
+    casement(K, M, x - w / 2, x + w / 2, z, z + h, y - (0.015 if K.near else FAR_STEP))
+
+
+def stone_dormer(K, M, x, w, n, out=0.34, z1=10.6):
+    """Limestone dormer that breaks through the cornice, with n tall lights."""
+    b, z0 = K.b, EAVE - 0.65
+    b.box(M, x - w / 2, x + w / 2, -out, LEAN, z0, z1, PMW_STONE, 'Y')
+    b.box(M, x - w / 2 - 0.1, x + w / 2 + 0.1, -out - 0.1, LEAN, z1, z1 + 0.14, PMW_STONE, 'Y')
+    b.box(M, x - w / 2 - 0.2, x + w / 2 + 0.2, -out - 0.2, LEAN, z1 + 0.14, z1 + 0.28, PMW_STONE, 'Y')
+    g, post = w - 0.7, 0.18
+    lw = (g - (n - 1) * post) / n
+    for i in range(n):
+        a = x - g / 2 + i * (lw + post)
+        casement(K, M, a, a + lw, EAVE + 0.55, z1 - 0.4, -out - (0.015 if K.near else FAR_STEP), plain_light=n > 1)
+
+
+def slate_bay(flip):
+    """Quad bay: a tall two-light window through two storeys beside a stack of single ones (aerial 51/02)."""
+    def f(K, M, x, w, out):
+        e = -1 if flip else 1
+        slate_box(K, M, x - w / 2, x + w / 2, -out - 0.06, LEAN, EAVE - 0.4, 10.7)
+        cap(K, M, x - w / 2, x + w / 2, -out - 0.06, LEAN, 10.7, PMW_STONE, 0.24, 0.2)
+        y = -out - 0.06
+        for a, b_, z0, z1, n in ((-2.35, -0.8, EAVE + 0.35, 10.1, 1), (0.25, 2.35, SILLS[1], 10.1, 2)):
+            p, q = sorted((x + e * a, x + e * b_))
+            stone_case(K, M, p, q, z0, z1, n, y, 0.0 if K.near else RECESS)
+        if K.near:  # floor lines across the tall lights
+            for z in (6.35, 8.2):
+                K.b.box(M, x + e * 1.3 - 1.05, x + e * 1.3 + 1.05, y - 0.07, y, z - 0.05, z + 0.05, TRIM, 'YxX')
+    return f
+
+
+def mansard(K, p, q, small=(), z=EAVE):
+    """Leaning slate face over the wall p -> q (map metres), with small dormers at the given distances."""
+    p, q = K.local([p, q])
+    M, L = kit.frame(p, q), math.dist(p, q)
+    n = max(1, round(L / 5)) if K.near else 1
+    for i in range(n):
+        a, c = L * i / n, L * (i + 1) / n
+        K.b.slope([tuple(M @ Vector(v)) for v in ((a, 0, z), (c, 0, z), (c, LEAN, MANSARD), (a, LEAN, MANSARD))], PMW_SLATE)
+    for x in small:
+        slate_dormer(K, M, x)
+    return M, L
+
+
+CORNICE = [(0, 6.75), (0.07, 6.77), (0.07, 6.93), (0.18, 7.0), (0.22, 7.1), (0.42, 7.2), (0.42, 7.36), (0.0, 7.43)]
+
+
+def cornice_run(K, pts):
+    """Stepped limestone cornice along open wall runs."""
+    prof = CORNICE if K.near else [(0, 6.75), (0.12, 6.75), (0.42, 7.3), (0.0, 7.43)]
+    K.b.sweep(K.local(pts), prof, PMW_STONE, closed=False)
+
+
+def gable_end(K, p, q, parapet=True, singles=None):
+    """Brick end that follows the slate up. parapet: upright shoulders and a notched top that reads as twin chimneys.
+    singles: centre of the two slim attic windows."""
+    p, q = K.local([p, q])
+    M, L, b = kit.frame(p, q), math.dist(p, q), K.b
+    s = kit.TEX_SIZE['brick']
+    off = (M.translation.x * 0.37 + M.translation.y * 0.61) % 1
+    top = SHOULDER if parapet else MANSARD
+    e = LEAN * (top - EAVE) / (MANSARD - EAVE)
+    poly = [(0, EAVE - 0.01), (L, EAVE - 0.01), (L - e, top), (e, top)]
+    b.add([(x, 0, z) for x, z in poly], [[0, 1, 2, 3]], PMW_BRICK, 'brick', M, [[(x / s + off, z / s) for x, z in poly]])
+    if K.near:  # thin metal edge where slate meets brick
+        for u, v, w in ((poly[3], poly[0], 0.12), (poly[2], poly[1], -0.12)):
+            pts = [(u[0], -0.03, u[1]), (v[0], -0.03, v[1]), (v[0] + w, -0.03, v[1]), (u[0] + w, -0.03, u[1])]
+            b.add(pts if w > 0 else pts[::-1], [[0, 1, 2, 3]], PMW_LEAD, 'paint', M)
+    if parapet:
+        t, m = 0.95, 0.6
+        for a, c, z in ((e, L / 2 - m, MANSARD + 0.05), (L / 2 - m, L / 2 + m, SHOULDER + 0.05), (L / 2 + m, L - e, MANSARD + 0.05)):
+            if z > SHOULDER + 0.1:
+                b.wall(M, a, c, SHOULDER, z, PMW_BRICK, cell=3 if K.near else 99)
+                b.wall(M @ at(c + a, t) @ Matrix.Rotation(math.pi, 4, 'Z'), a, c, DECK, z, PMW_BRICK, cell=99)
+                for x, turn in ((a, -1), (c, 1)):
+                    F = M @ at(x, t if turn < 0 else 0) @ Matrix.Rotation(turn * math.pi / 2, 4, 'Z')
+                    b.wall(F, 0, t, SHOULDER - 0.4, z, PMW_BRICK, cell=99)
+            b.box(M, a - 0.06, c + 0.06, -0.06, t + 0.06, z, z + 0.15, PMW_STONE)
+    if singles is not None:
+        for d in (-0.85, 0.85):
+            x = singles + d
+            stone_case(K, M, x - 0.36, x + 0.36, EAVE + 0.75, EAVE + 2.35, 1, -0.02 if K.near else 0.0, 0.0 if K.near else RECESS)
+
+
+def quoins(K, p, q, left=True, right=True):
+    """Limestone blocks up the corners of the wall p -> q, wrapping round them."""
+    if not K.near:
+        return
+    p, q = K.local([p, q])
+    M, L = kit.frame(p, q), math.dist(p, q)
+    for i in range(14):
+        z = 0.75 + i * 0.45
+        if left:
+            K.b.box(M, -0.035, 0.42, -0.035, 0.42, z, z + 0.2, PMW_STONE)
+        if right:
+            K.b.box(M, L - 0.42, L + 0.035, -0.035, 0.42, z, z + 0.2, PMW_STONE)
+
 
 def park_manor_west(K, f):
-    sash = punched([0.95, 4.2, 7.4], 1.35, 1.85, 3.3, 1.2, 2, 2, bands=[(3.35, 0.3, STONE)], lintel=STONE)
-    tall = punched([0.95, 4.2, 7.4, 10.7], 1.35, 1.85, 3.3, 1.2, 2, 2, bands=[(3.35, 0.3, STONE), (12.9, 0.25, STONE)], lintel=STONE)
-    bay = curtain([3.1, 3.8, 6.4, 7.1, 9.8], 1.3, STONE, {2: STONE, 4: STONE}, kind='pane', lit=0.95)
-    mans = lambda c: hip(2.6, 0.12, shade(SLATE, 0.9), c, 3.3, STONE, PAL['roofFlat'])
+    global PMW_BRICK, PMW_STONE, PMW_SLATE, PMW_LEAD, PMW_METAL
+    PMW_BRICK, PMW_STONE, PMW_SLATE = tint('b08674'), tint('d8cbb2'), tint('858f98')
+    PMW_LEAD, PMW_METAL = tint('8d9499'), tint('b9c1c8')
+    white = tint('e4e5e2')
     t, box = turned(104.4, 372.5, 44.2)
-    ends = 6.5
-    A = box(-3, 47.4 - ends, -4.9, 7.6)       # quad north side
-    B = box(-12.4, -0.8, -52.5 + ends, -4.9)  # quad west side
-    K.add(box(-12.4, -3, -4.9, 7.6), 14.2, tall, roof=flat(STONE, 0.4, units=1))
-    K.add(A, 10.2, sash, roof=mans(A))
-    K.add(B, 10.2, sash, roof=mans([B[1], B[2], B[3], B[0]]))
-    K.add(box(47.4 - ends, 47.4, -5.0, 7.6), 14.2, tall, roof=flat(STONE, 0.4, units=1))
-    K.add(box(-12.5, -0.8, -52.5, -52.5 + ends), 14.2, tall, roof=flat(STONE, 0.4, units=1))
-    # stone and glass stair bays on the quad
-    K.add(box(8, 12, -5.5, -4.8), 12.6, bay, roof=flat(STONE, 0.4), doors={0: [dict(x=2.0, w=1.8, h=2.5, canopy=STONE)]})
-    K.add(box(-0.9, -0.2, -27, -23), 12.6, bay, roof=flat(STONE, 0.4), doors={1: [dict(x=2.0, w=1.8, h=2.5, canopy=STONE)]})
-    K.dorm = lambda: [dormers(K, p, q, 10.75, n, 1.5, 1.75, 0.2) for p, q, n in ((A[0], A[1], 9), (A[2], A[3], 10), (B[1], B[2], 9), (B[3], B[0], 10))]
-    # innovation center: glass room under a folded metal roof
-    pav = pick(f, 0, 1, 2, 3, 4, 5, 6)
-    K.add(pav, 4.7, curtain([1.5, 3.1], 1.5, IRON, lit=1), roof=folded_roof(t))
+    X0, XC, X1, X2, X3 = -13.8, 1.3, 39.1, 42.0, 49.9      # north wing: street gable, inner corner, link, end block
+    Y0, YR, Y1 = -6.9, -0.7, 8.3                           # quad wall, side of the entrance recess, lawn wall
+    B0, B1 = -13.3, 1.5                                    # east wing: street and quad walls
+    S0, S1, S2, S3 = -6.3, -47.0, -49.6, -56.4             # recess, link, end block
+    kw = dict(color=PMW_BRICK, base=False, z0=-0.8)        # walls reach down where the ground falls away
+    blank = manor_wall([])
+    street, quad = (t(B0, S0), t(B0, S1)), (t(B1, S1), t(B1, S0))
+    court, lawn, end = (t(XC, Y0), t(X1, Y0)), (t(X1, Y1), t(X0, Y1)), (t(B0, S3), t(B1, S3))
+    triple = lambda x: manor_wall([(x, z, 2.7, SASH, 3) for z in SILLS])
+
+    # distances along each wall, left to right as seen from outside
+    on_court = [x - XC for x in (3.8, 7.1, 14.6, 18.2, 22.2, 33.1, 36.7)]
+    on_lawn = [X1 - x for x in (36.5, 32.7, 21.6, 18.1, 14.4, 10.8, 7.1, 3.4, -0.1)]
+    on_street = [S0 - y for y in (-8.8, -12.5, -19.8, -23.4, -30.7, -34.3, -41.7, -45.2)]
+    on_quad = [y - S1 for y in (-44.8, -42.0, -32.6, -29.3, -19.9, -15.9)]
+    ne, se = (2.4, 6.1, 9.9, 13.2), (2.3, 9.8, 12.9)
+
+    # -- brick storeys --
+    K.add(box(XC, X1, Y0, Y1), EAVE, None, {0: manor_wall(two_floors(on_court)), 1: blank, 2: ribbon_front(on_lawn), 3: blank}, **kw)
+    K.add(box(X0, XC, YR, Y1), EAVE, None, {0: blank, 1: blank, 2: blank, 3: triple(5.9)}, **kw)
+    K.add(box(B0, B1, S1, S0), EAVE, None, {0: blank, 1: manor_wall(two_floors(on_quad)), 2: blank, 3: manor_wall(two_floors(on_street))}, **kw)
+    K.add(box(X2, X3, Y0, Y1), EAVE, None, {0: triple((X3 - X2) / 2), 1: manor_wall(two_floors(ne, 1.8, 2)), 2: triple((X3 - X2) / 2), 3: blank}, **kw)
+    K.add(box(B0, B1, S3, S2), EAVE, None, {0: manor_wall(two_floors((1.4, 3.2, 9.2, 10.9, 12.9), 1.0)), 1: triple((S2 - S3) / 2), 2: blank, 3: triple((S2 - S3) / 2)}, **kw)
+
+    # -- recessed, stone-framed glass links --
+    glass = curtain([2.7, 3.6, 6.3, 7.2], 1.2, PMW_STONE, {2: PMW_STONE, 4: PMW_STONE}, kind='pane', lit=0.9, bar=0.09)
+    top = flat(PMW_STONE, 0.45, white)
+    K.add(box(X1 - LEAN, X2 + LEAN, Y0 + 2.7, Y1 - 1.5), 10.85, glass, roof=top, base=False,
+          doors={0: [dict(x=LEAN + 1.45, w=1.7, h=2.4)]})
+    K.add(box(B0 + 0.8, B1 - 0.8, S2 - LEAN, S1 + LEAN), 10.85, glass, roof=top, base=False)
+    hall = curtain([2.7, 3.8, 5.2, 6.4, 7.5], 1.4, PMW_STONE, {3: PMW_STONE}, kind='pane', lit=0.95, bar=0.1)
+    K.add(box(-8.1, XC + 0.1, S0 - LEAN, YR + LEAN), 10.85, hall, roof=top, base=False,
+          doors={3: [dict(x=LEAN + (YR - S0) / 2, w=2.0, h=2.5)]})
+
+    # -- shallow bays --
+    def bay(wall, x, w, out, face, top=EAVE - 0.4, **k):
+        p, q = wall
+        a = math.atan2(q[1] - p[1], q[0] - p[0])
+        g = lambda u, v: (p[0] + u * math.cos(a) - v * math.sin(a), p[1] + u * math.sin(a) + v * math.cos(a))
+        K.add([g(x - w / 2, -out), g(x + w / 2, -out), g(x + w / 2, 0.2), g(x - w / 2, 0.2)], top, None, {0: face, 1: blank, 3: blank}, **{**kw, **k})
+
+    small_bays, wide = [16.0 + S0, 27.0 + S0], 37.9 + S0
+    for x in small_bays:
+        bay(street, x, 2.5, 0.3, manor_wall(two_floors((1.25,), 1.3)))
+    bay(street, wide, 4.8, 0.3, wide_bay)
+    slate = [(quad, -37.2 - S1, False), (quad, -24.7 - S1, False), (court, 27.4 - XC, True), (lawn, X1 - 27.0, False)]
+    for wall, x, flip in slate:  # beside a tall window that belongs to the slate above
+        e = -1 if flip else 1
+        bay(wall, x, 6.2, 0.5, manor_wall([(3.1 - e * 1.6, SILLS[0], 1.0, SASH, 1), (3.1 - e * 1.6, SILLS[1], 1.0, SASH, 1), (3.1 + e * 1.3, SILLS[0], 2.1, SASH, 2)]))
+    bay(court, 10.95 - XC, 4.9, 0.55, court_door, top=10.9, color=PMW_STONE, roof=flat(PMW_STONE, 0.4, white), doors={0: [dict(x=2.45, w=1.9, h=2.5)]})
+    bay(end, 6.2, 3.4, 0.35, tall_strip, doors={0: [dict(x=1.7, w=1.2, h=2.35)]})
+
+    # -- innovation center --
+    K.add([t(*c) for c in GLASSHOUSE], 5.2, pavilion_wall, base=False, color=PMW_BRICK)
+
+    for o in (box(XC, X3, Y0, Y1), box(B0, B1, S3, S0), box(X0, XC, YR, Y1)):
+        K.solids.append((o, 12.0))
+    # the map footprint, notched back to the glass doors so that one can walk in under the portico
+    K.outline = f[:7] + [t(-12.3, YR), t(-8.1, YR), t(-8.1, S0), t(-12.4, S0)] + f[7:]
+
+    def extra():
+        fr = lambda wall: kit.frame(*K.local(wall))
+        for wall, small in ((court, on_court), (lawn, on_lawn), (street, on_street), (quad, on_quad), (end, se), ((t(X3, Y0), t(X3, Y1)), ne),
+                            ((t(X0, YR), t(XC, YR)), ()), ((t(X2, Y1), t(X2, Y0)), ()), ((t(B1, S2), t(B0, S2)), ())):
+            mansard(K, *wall, small)
+        gable_end(K, t(X0, Y1), t(X0, YR), True, 4.5)
+        for wall in ((t(X2, Y0), t(X3, Y0)), (t(X3, Y1), t(X2, Y1)), (t(B1, S3), t(B1, S2)), (t(B0, S2), t(B0, S3))):
+            gable_end(K, *wall, True, math.dist(*wall) / 2)
+            quoins(K, *wall)
+        quoins(K, t(X0, Y1), t(X0, YR), left=False)
+        for wall in ((t(X1, Y0), t(X1, Y1)), (t(XC, Y1), t(XC, Y0)), (t(B1, S0), t(B0, S0)), (t(B0, S1), t(B1, S1))):
+            gable_end(K, *wall, False)
+        r = 0.6  # cornices turn the corner on to the gables and stop
+        for run in ([t(X0, YR + r), t(X0, YR), t(-8.1, YR)], [t(XC, Y0), t(X1, Y0)], [t(X1, Y1), t(X0, Y1), t(X0, Y1 - r)], [*street], [*quad],
+                    [t(X3 - r, Y0), t(X3, Y0), t(X3, Y1), t(X3 - r, Y1)], [t(X2 + r, Y1), t(X2, Y1), t(X2, Y0), t(X2 + r, Y0)],
+                    [t(B0, S3 + r), t(B0, S3), t(B1, S3), t(B1, S3 + r)], [t(B1, S2 - r), t(B1, S2), t(B0, S2), t(B0, S2 - r)]):
+            cornice_run(K, run)
+        # white roofs in the tray behind the slate
+        g, i = 0.95, LEAN
+        for o in ([t(X0 + g, YR + i), t(XC, YR + i), t(XC, Y0 + i), t(X1, Y0 + i), t(X1, Y1 - i), t(X0 + g, Y1 - i)], box(B0 + i, B1 - i, S1, S0),
+                  box(X2 + i, X3 - i, Y0 + g, Y1 - g), box(B0 + g, B1 - g, S3 + i, S2 - i)):
+            o = K.local(o)
+            lid(K, o, DECK, white)
+            K.b.sweep(o, [(0.05, MANSARD - 0.08), (0.05, MANSARD + 0.05), (-0.22, MANSARD + 0.05), (-0.22, DECK)], tint('c9ccca'))
+        for x in small_bays:
+            stone_dormer(K, fr(street), x, 2.5, 1, z1=10.05)
+        stone_dormer(K, fr(street), wide, 4.8, 3)
+        stone_dormer(K, fr(end), 6.2, 3.4, 3, 0.39)
+        for wall, x, flip in slate:
+            slate_bay(flip)(K, fr(wall), x, 6.2, 0.5)
+        portico(K, kit.frame(*K.local([t(X0, YR), t(X0, S0)])), YR - S0)
+        roof_plant(K, t)
+        pavilion_top(K, t)
+    K.extra = extra
 
 
-def folded_roof(t):
-    def r(K, v, runs, dz):
-        o = kit.offset(v.pts, 0.9)
-        c = K.local([t(-9, 10), t(-13, 24)])
-        lid(K, o, v.h + 0.02, TRIM, up=False)
-        K.b.sweep(o, [(0, v.h), (0, v.h + 0.5)], IRON)
-        # planes from the eaves up to a two-point ridge
-        near = [0 if math.dist(p, c[0]) < math.dist(p, c[1]) else 1 for p in o]
-        top = [(*p, v.h + 2.2 - 0.9 * i) for i, p in enumerate(c)]
-        for i in range(len(o)):
-            j = (i + 1) % len(o)
-            face = [(*o[i], v.h + 0.5), (*o[j], v.h + 0.5), top[near[j]]] + ([top[near[i]]] if near[i] != near[j] else [])
-            K.b.slope(face, shade(SLATE, 0.95)) if len(face) == 3 else [K.b.slope(face[:3], shade(SLATE, 0.95)), K.b.slope([face[0], face[2], face[3]], shade(SLATE, 0.95))]
-    return r
+def ribbon_front(xs):
+    """Lawn side of the north wing: single windows upstairs, long white-framed glazing below (51/06)."""
+    def f(K, s):
+        if s.z0 > 1:
+            brick_wall(K, s)
+            return
+        runs = [r for r in ((1.4, 7.6), (16.2, 26.2), (27.4, 37.4)) if s.x0 < r[0] and r[1] < s.x1]
+        here = [(x, SILLS[1], 1.3, SASH, 1) for x in xs if s.x0 + 0.9 < x < s.x1 - 0.9]
+        brick_wall(K, s, [(x - w / 2, x + w / 2, z, z + h, False) for x, z, w, h, _ in here] + [(a, c, 0.75, 2.75, False) for a, c in runs], jambs=False)
+        for x, z, w, h, n in here:
+            stone_case(K, s.M, x - w / 2, x + w / 2, z, z + h, n)
+        for a, c in runs:
+            glazing(K, s.M, a, c, 0.75, 2.75, round((c - a) / 0.95), 2, lit=0.4)
+            if K.near:
+                K.b.box(s.M, a - 0.1, c + 0.1, -0.08, RECESS, 0.6, 0.75, PMW_STONE, 'Y')
+        if K.near:
+            for z in COURSES:
+                band(K, s, z, 0.06, shade(PMW_BRICK, 0.3), 0.02)
+    return f
+
+
+def wide_bay(K, s):
+    """College Drive's wide bay: glass and limestone panels between two slim windows (82/02)."""
+    slim = [(x, z, 0.6, SASH, 1) for x in (0.7, 4.1) for z in SILLS]
+    brick_wall(K, s, [(x - w / 2, x + w / 2, z, z + h, False) for x, z, w, h, _ in slim], jambs=False)
+    for x, z, w, h, n in slim:
+        stone_case(K, s.M, x - w / 2, x + w / 2, z, z + h, n)
+    y = -0.08 if K.near else -FAR_STEP
+    K.b.box(s.M, 1.3, 3.5, y, 0, 0.3, s.z1, PMW_STONE, 'Y')
+    for z0, z1 in ((0.7, 2.95), (4.1, 6.5)):
+        for a in (1.48, 2.12, 2.76):
+            casement(K, s.M, a, a + 0.56, z0, z1, y - (0.015 if K.near else FAR_STEP), plain_light=True)
+
+
+def tall_strip(K, s):
+    """South-east end bay: a door under one tall narrow window."""
+    brick_wall(K, s)
+    stone_case(K, s.M, 1.35, 2.05, 3.2, 6.5, 1, -0.02 if K.near else 0.0, 0.0 if K.near else RECESS)
+
+
+def court_door(K, s):
+    """Limestone bay over the quad entrance: doors, then two storeys of four slim lights (aerial 51/02)."""
+    b, M, y = K.b, s.M, -0.015 if K.near else -FAR_STEP
+    b.wall(M, s.x0, s.x1, s.z0, s.z1, PMW_STONE, mat='paint', cell=3 if K.near else 99)
+    for a, c, z0, z1 in ((0.65, 1.3, 0.1, 2.5), (3.6, 4.25, 0.1, 2.5), (0.65, 4.25, 2.75, 3.3)):
+        casement(K, M, a, c, z0, z1, y, plain_light=True)
+    for z0, z1 in ((4.35, 6.4), (7.7, 9.9)):
+        for a, w in ((0.5, 0.55), (1.4, 0.95), (2.55, 0.95), (3.85, 0.55)):
+            casement(K, M, a, a + w, z0, z1, y, plain_light=True)
+    if K.near:
+        for z, h, d in ((3.55, 0.25, 0.14), (3.8, 0.14, 0.24), (6.9, 0.2, 0.1)):
+            b.box(M, s.x0 - d, s.x1 + d, -d, 0, z, z + h, PMW_STONE, 'Y')
+        for x in (0.04, 4.54):
+            b.box(M, x, x + 0.32, -0.12, 0, 0, 3.55, PMW_STONE, 'Yz')
+
+
+def portico(K, M, w):
+    """PARK MANOR WEST over paired Tuscan columns, in the recess between the two wings (82/02)."""
+    b = K.b
+    for z, h, d in ((3.95, 0.85, 0.0), (4.8, 0.13, 0.1), (4.93, 0.16, 0.22)):
+        b.box(M, 0.02 - d, w - 0.02 + d, -0.6 - d, 5.5, z, z + h, PMW_STONE, 'Y')
+    sign(K, M @ at(w / 2, -0.61, 4.22), 'PARK MANOR WEST', 0.33, shade(PMW_STONE, 0.45), 0.24)
+    r = 0.17
+    for x in (0.3, 0.85, w - 0.85, w - 0.3):
+        C, h = M @ at(x, -0.3), 3.95
+        if K.near:
+            b.box(C, -r * 1.4, r * 1.4, -r * 1.4, r * 1.4, 0, 0.12, PMW_STONE, 'z')
+            b.revolve(C, [(r * 1.3, 0.12), (r * 1.3, 0.22), (r, 0.28), (r, h * 0.4), (r * 0.86, h - 0.3), (r * 0.98, h - 0.27), (r * 0.86, h - 0.22), (r * 1.2, h - 0.1)], PMW_STONE, 12)
+            b.box(C, -r * 1.3, r * 1.3, -r * 1.3, r * 1.3, h - 0.1, h, PMW_STONE, 'Z')
+        else:
+            b.box(C, -r, r, -r, r, 0, h, PMW_STONE, 'zZ')
+    K.lights.append((tuple(M @ Vector((w / 2, 1.5, 3.4))), 0.8, 3.0))
+
+
+def roof_plant(K, t):
+    """Solar rows on the north wing, condensers and a white penthouse on the east wing (51/02, aerial/04)."""
+    b, z = K.b, DECK
+    navy, dark = tint('2f3a5c'), tint('2c2e30')
+    for x, y, w in ((3.6, 1.2, 5.2), (8.6, 1.2, 5.2), (16.8, 1.6, 6.4), (22.6, 1.6, 6.4), (27.4, 1.6, 7.2), (35.2, 0.6, 3.2)):
+        R = at(*K.local([t(x, y)])[0], z)  # the rows face true south
+        b.quad(R, [(-w / 2, -0.8, 0.25), (w / 2, -0.8, 0.25), (w / 2, 0.7, 0.95), (-w / 2, 0.7, 0.95)], navy)
+        b.quad(R, [(-w / 2, 0.71, 0.93), (w / 2, 0.71, 0.93), (w / 2, -0.79, 0.23), (-w / 2, -0.79, 0.23)], PMW_LEAD)
+        if K.near:
+            for i in range(1, round(w / 1.05)):
+                a = -w / 2 + i * w / round(w / 1.05)
+                b.quad(R, [(a - 0.03, -0.8, 0.265), (a + 0.03, -0.8, 0.265), (a + 0.03, 0.7, 0.965), (a - 0.03, 0.7, 0.965)], PMW_METAL)
+            for a in (-w / 2 + 0.3, w / 2 - 0.3):
+                b.box(R, a - 0.04, a + 0.04, 0.55, 0.63, 0, 0.88, PMW_LEAD, 'zZ')
+    turn = Matrix.Rotation(math.radians(44.2), 4, 'Z')
+    for y in (-22.7, -29.1, -35.8, -42.4):
+        R = at(*K.local([t(-5.8, y)])[0], z) @ turn
+        b.box(R, -1.2, 1.2, -2.7, 2.7, 0.25, 1.2, PAL['hvac'], '')
+        if K.near:
+            for i in range(4):
+                for e in (-0.6, 0.6):
+                    b.quad(R @ at(e, -1.95 + 1.3 * i, 1.21), [(0.48 * math.cos(k * math.pi / 4), 0.48 * math.sin(k * math.pi / 4), 0) for k in range(8)], dark)
+    for x, y, w, d in ((-3.2, -13.7, 1.9, 3.6), (31.6, 4.2, 1.05, 1.65)):
+        b.box(at(*K.local([t(x, y)])[0], z) @ turn, -w, w, -d, d, 0, 1.4, tint('e4e5e2'), 'z')
+
+
+# -- innovation center: glass room under a folded metal roof ------------------
+# Corners in the local frame: lawn, west and street corners, court corner, along the gable, then back along the lawn side
+GLASSHOUSE = [(-7.5, 28.0), (-18.4, 27.4), (-19.4, 17.7), (-18.4, 5.6), (-13.8, 5.6), (-13.8, 8.2), (-3.6, 8.2), (-3.5, 15.6)]
+EAVES = [(-7.6, 28.2), (-19.8, 28.4), (-21.0, 17.7), (-19.9, 4.2), (-13.8, 4.2), (-13.8, 8.25), (-3.5, 8.25), (-3.35, 15.6)]
+RIDGE = (-12.7, 15.0)
+ROOF_THICK = 0.42
+# The three roof planes: height above the plaza, fitted to the lidar
+WEST = lambda x, y: 10.0 + 0.0092 * x - 0.0971 * y
+LAWN = lambda x, y: 9.26 - 0.0015 * x - 0.0522 * y
+COURT = lambda x, y: 6.69 + 0.0881 * x + 0.1918 * y
+PLANES = (WEST, WEST, COURT, COURT, COURT, LAWN, LAWN, LAWN)  # over each wall
+
+
+def pavilion_wall(K, s):
+    if s.edge in (4, 5) or s.z0 > 1:
+        return
+    p, q = GLASSHOUSE[s.edge], GLASSHOUSE[(s.edge + 1) % 8]
+    L, b, M, plane = s.L, K.b, s.M, PLANES[s.edge]
+    top = lambda x: plane(p[0] + (q[0] - p[0]) * x / L, p[1] + (q[1] - p[1]) * x / L) - ROOF_THICK + 0.03
+    ts = kit.TEX_SIZE['brick']
+    off = (M.translation.x * 0.37 + M.translation.y * 0.61) % 1
+
+    def brick(a, c, z0=-0.6, z1=None):
+        pts = [(a, z0), (c, z0), (c, z1 or top(c)), (a, z1 or top(a))]
+        b.add([(x, 0, z) for x, z in pts], [[0, 1, 2, 3]], PMW_BRICK, 'brick', M, [[(x / ts + off, z / ts) for x, z in pts]])
+
+    def glass(a, c, n, sill=0.7, rows=(2.8, 4.65), bar=0.05):
+        brick(a, c, -0.6, sill)
+        y = 0.0 if K.near else -FAR_STEP
+        if not K.near:
+            b.quad(M, [(a, 0, sill), (c, 0, sill), (c, 0, top(c)), (a, 0, top(a))], TRIM)
+        zs = [sill, *rows]
+        for i in range(n):
+            u, v = a + (c - a) * i / n, a + (c - a) * (i + 1) / n
+            g = 0.0 if K.near else 0.06
+            for z0, z1 in zip(zs, zs[1:]):
+                K.pane(M, u + g, v - g, z0 + g, z1 - g, y, 'glass', 0.1 + 0.35 * K.rnd.random())
+            b.quad(M, [(u + g, y, zs[-1] + g), (v - g, y, zs[-1] + g), (v - g, y, top(v) - g), (u + g, y, top(u) - g)], PAL['window'], 'glass')
+        if K.near:
+            for i in range(n + 1):
+                x = a + (c - a) * i / n
+                b.box(M, x - bar, x + bar, -0.1, 0, sill, top(x), TRIM, 'YzZ')
+            for z in zs:
+                b.box(M, a, c, -0.08, 0, z - bar, z + bar, TRIM, 'YxX')
+
+    e = s.edge
+    if e == 0:  # west end, 82/03
+        brick(0, 0.8); glass(0.8, 8.2, 5); brick(8.2, L)
+    elif e == 1:  # street front up to the bend
+        brick(0, 1.6); glass(1.6, L, 5)
+    elif e == 2:
+        glass(0, 9.8, 7); brick(9.8, L)
+        plate(K, M @ at(L - 1.45))
+    elif e == 3:  # entrance court: two columns of glass and a tall folding door
+        brick(0, 0.5); glass(0.5, 2.3, 2, 0.7, (2.8,)); brick(2.3, 2.45); glass(2.45, 4.0, 2, 0.06, (0.7, 4.2), 0.07); brick(4.0, L)
+    elif e == 6:
+        brick(0, L)
+    else:  # lawn side: blank brick, then five columns of glass with a door in the first (82/04)
+        brick(0, 6.3); glass(6.3, 12.3, 5); brick(12.3, L)
+        glass_door(K, M @ at(6.95), w=1.0, h=2.3)
+
+
+def plate(K, M):
+    """Steel name plate at the corner of the court (82/05)."""
+    K.b.box(M, -1.3, 1.45, -0.12, 0, 2.35, 3.35, PMW_LEAD, 'Y')
+    for z, h, text in ((2.98, 0.17, 'LEONARD A.'), (2.7, 0.2, 'SCHLESINGER'), (2.47, 0.12, 'INNOVATION CENTER')):
+        sign(K, M @ at(0.05, -0.13, z), text, h, TRIM)
+
+
+def pavilion_top(K, t):
+    """Folded standing-seam roof: three planes round a kinked ridge, with an upstand where two of them part."""
+    b, edge = K.b, tint('5f666b')
+    at3 = lambda c, plane, dz=0.0: (*K.local([t(*c)])[0], plane(*c) + dz)
+    a, h, g, f, e, d, c, k = EAVES
+    for plane, corners in ((WEST, (RIDGE, k, a, h, g)), (LAWN, (RIDGE, d, c, k)), (COURT, (RIDGE, g, f, e, d))):
+        up, lo = [at3(p, plane) for p in corners], [at3(p, plane, -ROOF_THICK) for p in corners]
+        for i in range(1, len(up) - 1):
+            b.slope([up[0], up[i], up[i + 1]], PMW_METAL, seam=True)
+            b.quad(None, [lo[0], lo[i + 1], lo[i]], tint('ece8dc'))
+    step = [at3(RIDGE, COURT), at3(d, COURT), at3(d, LAWN)]
+    b.quad(None, step, edge)
+    b.quad(None, step[::-1], edge)
+    for i, plane in enumerate(PLANES):
+        if i in (4, 5):
+            continue
+        p, q = EAVES[i], EAVES[(i + 1) % 8]
+        P, Q = at3(p, plane), at3(q, plane)
+        b.quad(None, [at3(p, plane, -ROOF_THICK), at3(q, plane, -ROOF_THICK), Q, P], edge)
+        if K.near:  # seams of the metal edge
+            M, L = kit.frame(P[:2], Q[:2]), math.dist(P[:2], Q[:2])
+            for j in range(1, int(L / 0.6)):
+                x = j * 0.6
+                z = P[2] + (Q[2] - P[2]) * x / L
+                b.box(M, x - 0.015, x + 0.015, -0.03, 0, z - ROOF_THICK, z, tint('4b5257'), 'YzZ')
 
 
 # ---------------------------------------------------------------------------
@@ -530,13 +1190,51 @@ def stone_wall(K, s):
 # Dark brick residence halls 10-14
 
 SLOT = punched([0.75, 3.4, 6.05, 8.7], 1.1, 1.5, 2.7, 0.5, 1, 2, ALU, transom=0.0)
+LILAC = (0.36, 0.34, 0.62)  # the door in 10/01, linear RGB
 DORM_ROOF = lambda n=0: flat(PAL['granite'], 0.22, GREY_ROOF, units=n)
 
 
-def stepped(K, f, deg):
-    """Canfield and Keith: one stepped bar, a tall slot of windows in each notch, white dome skylights."""
+def tower_front(word='', stacked=False, broad=None):
+    """Lettered 7 m block of a tower: slim windows near both edges leave the brick between them free (10/02, 11/01).
+    broad: (row, x0, x1) of the one wide window that replaces a pair of slim ones."""
+    def f(K, s):
+        rows = [0.75, 3.4, 6.05, 8.7]
+        wins = [(x - 0.55, x + 0.55, z) for i, z in enumerate(rows) for x in (0.95, s.L - 0.95) if not (broad and i == broad[0])]
+        if broad:
+            wins.append((broad[1], broad[2], rows[broad[0]]))
+        wins = [w for w in wins if w[2] > s.z0]  # Keith's towers stand on an open ground floor
+        brick_wall(K, s, [(a, c, z, z + 1.5, False) for a, c, z in wins], jambs=False)
+        for a, c, z in wins:
+            glazing(K, s.M, a, c, z, z + 1.5, 2 if c - a > 1.6 else 1, 2, ALU, case=(tuple(shade(s.color, 0.85)), None, 0.0))
+        if not word:
+            return
+        if broad[0] == 0:  # Canfield: across the middle of the block
+            x, z, h = s.L / 2, 4.9, 1.25
+        else:  # Keith: left of the wide window; a stacked word climbs on between the slim ones
+            x, z, h = (3.2, 3.75, 4.5 / len(word)) if stacked else (2.25, 3.75, 1.2)
+        serif(K, s.M @ at(x, 0, z), word, h, TRIM, stacked)
+        K.lights.append((tuple(s.M @ Vector((x, -2.2, z - 0.8))), 0.5, 3.0))
+    return f
+
+
+def tower_entrance(letter=''):
+    """Recess between two towers with a door: a dark fascia from wall to wall, its letter at the right end, a white lamp above (general/16)."""
+    def f(K, s):
+        SLOT(K, s)
+        b, y = K.b, -1.05  # near the front of the recess, or the towers hide the letter from the side
+        b.box(s.M, 0.01, s.L - 0.01, y, 0, 2.5, 3.05, IRON, 'Y')
+        if K.near:
+            if letter:
+                serif(K, s.M @ at(s.L - 0.4, y, 2.6), letter, 0.36, TRIM, depth=0.03)
+            b.box(s.M, 0.27, 0.33, -0.4, 0, 3.62, 3.68, TRIM, 'Y')  # beside the window
+            b.revolve(s.M @ at(0.3, -0.4, 3.4), [(0.17, 0), (0.08, 0.13), (0.07, 0.28), (0.0, 0.32)], TRIM, 10)
+    return f
+
+
+def stepped(K, f, deg, faces, doors=None):
+    """Canfield and Keith: a row of towers with narrow recesses between them, white dome skylights. faces, doors: by footprint edge."""
     cx, cy = (sum(p[i] for p in f) / len(f) for i in (0, 1))
-    K.add(f, 11.0, SLOT, roof=DORM_ROOF(2), color=DARK)
+    K.add(f, 11.0, SLOT, faces, roof=DORM_ROOF(2), color=DARK, doors=doors)
     t, box = turned(cx, cy, deg)
 
     def domes():
@@ -547,13 +1245,180 @@ def stepped(K, f, deg):
     K.extra = domes
 
 
+def canfield(K, f):
+    """Letters face the plaza to the west. Entrances A to C from north to south, and a lavender door at the road end (10/01, 10/02)."""
+    front = lambda word='': tower_front(word, broad=(0, 0.45, 2.75))
+    door = lambda i, leaf=IRON: [dict(x=math.dist(f[i], f[i + 1]) / 2, w=1.4, h=2.3, color=IRON, leaf=leaf)]
+    stepped(K, f, -25.7, {16: front(), 20: front('ΣΦΕ'), 24: front('ΔΤΔ'), 28: front('ΣΚ'),  # the small sign on the first block is illegible
+                          18: tower_entrance('A'), 22: tower_entrance('B'), 26: tower_entrance('C'), 30: tower_entrance()},
+            {18: door(18), 22: door(22), 26: door(26), 30: door(30, LILAC)})
+
+
+NAVY, COPPER, BRONZE = tint('1f3350'), tint('8fa9a4'), tint('4a4038')  # 11/01; 12/02: standing seams and their dark fascias
+CLEAR, BEAM = 2.6, 3.3   # Keith's covered walk: headroom, top of its concrete beams
+WALK_BACK = -2.2         # its back wall, in the frame of turned(); the towers' west face is at -6.2
+
+
+def stair_lobby(K, s):
+    """Back wall of the covered walk. Behind the ONE, GIVE and chi omega bays: navy door and glazed stair, 11/01."""
+    spots = [15.14 - y for y in (4.9, -4.5, -13.8)]  # left side of each lobby, seen from outside
+    brick_wall(K, s, [(x, x + 3.9, 0, 2.45, False) for x in spots], z1=CLEAR + 0.05)
+    b = K.b
+    for x in spots:
+        M = s.M @ at(x)
+        y = RECESS if K.near else -FAR_STEP
+        b.quad(M, [(0, y, 0), (1.1, y, 0), (1.1, y, 2.45), (0, y, 2.45)], NAVY)
+        for i in range(2):
+            K.pane(M, 1.1 + 1.4 * i, 2.5 + 1.4 * i, 0.14, 2.45, y, 'pane', 0.2)
+        K.lights.append((tuple(M @ Vector((1.8, -1.2, 2.3))), 0.8, 3.2))
+        if not K.near:
+            continue
+        for x0, x1, z0, z1, c in ((1.06, 1.14, 0, 2.45, NAVY), (2.47, 2.53, 0.14, 2.45, ALU), (3.84, 3.9, 0.14, 2.45, ALU), (1.14, 3.9, 0, 0.14, STONE), (1.14, 3.9, 2.38, 2.45, ALU)):
+            b.box(M, x0, x1, y - 0.07, y, z0, z1, c, 'Y')
+        b.box(M, 0.9, 0.95, y - 0.08, y, 0.9, 1.15, ALU, 'Y')
+        b.box(M, 0.38, 0.72, y - 0.012, y, 1.35, 1.75, STONE, 'Y')  # the crest on the door
+
+
+def keith(K, f):
+    """Letters face the sunken court to the west (11/01, 11/02). Below them one walks behind brick piers, past the
+    doors of three towers. The walk opens to the south as well: daylight shows there behind the last bay."""
+    front = lambda word, stacked=False: tower_front(word, stacked, (1, 4.4, 6.5))
+    stepped(K, f, 22.6, {2: front('ΚΚΓ'), 6: front('ONE', True), 10: front('GIVE', True), 14: front('ΧΩ')})
+    c = [sum(p[i] for p in f) / len(f) for i in (0, 1)]
+    t, box = turned(*c, 22.6)
+    upper = K.volumes[-1]
+    upper.z0, upper.base, upper.ghost = BEAM - 0.01, False, True  # a ghost, or it would hide the walls under it
+
+    def south(K, s):  # in line with the windows above
+        xs = [x for x in (3.87, 7.27)]
+        brick_wall(K, s, [(x - 0.55, x + 0.55, 0.75, 2.25, False) for x in xs], jambs=False)
+        for x in xs:
+            glazing(K, s.M, x - 0.55, x + 0.55, 0.75, 2.25, 1, 2, ALU, case=(tuple(shade(s.color, 0.85)), None, 0.0))
+    low = [f[0], f[1], t(WALK_BACK, 15.14), t(WALK_BACK, -19.83), *f[16:]]
+    # the door to the east stays where the map's walk ends: footprint edge 24 is edge 12 here
+    K.add(low, BEAM, SLOT, {2: stair_lobby, 3: south}, color=DARK, doors={12: [dict(x=5.52, w=1.8, h=2.4, canopy=PAL['coping'], cd=1.1)]})
+    K.outline = low
+    B = at(*K.local([c])[0]) @ Matrix.Rotation(math.radians(22.6), 4, 'Z')  # frame of turned()
+    under = [*f[1:16], t(WALK_BACK, -19.83), t(WALK_BACK, 15.14)]
+    K.ceilings.append((under, CLEAR, 11.0))
+    lid(K, K.local(under), CLEAR, shade(STONE, 0.6), up=False)
+    beam = lambda x0, x1, y0, y1: K.b.box(B, x0, x1, y0, y1, CLEAR, BEAM, STONE)
+    tops = [15.15, 5.89, -3.49, -12.77]
+    for i, y in enumerate(tops):
+        end = y - 7.03
+        for y0, y1 in ((y - 0.5, y), (end, end + 1.0)):
+            pier = box(-6.2, -4.86, y0, y1)
+            K.add(pier, BEAM, plain(), color=DARK, base=False)
+            K.solids.append((pier, BEAM))
+        beam(-6.24, -5.8, end + 1.0, y - 0.5)
+        if i < 3:
+            beam(-4.86, -4.5, tops[i + 1], end)
+    beam(-4.86, WALK_BACK, -19.85, -19.45)
+    if K.near:  # lamps in the ceiling
+        for y in (11.6, 2.4, -7.0, -16.3):
+            K.b.box(B, -3.9, -3.3, y - 0.15, y + 0.15, CLEAR - 0.06, CLEAR, TRIM, 'Z')
+    K.lights += [(tuple(B @ Vector((-3.8, y, 2.2))), 0.7, 3.5) for y in (11.6, 2.4, -7.0, -16.3)]
+
+
+def lobby_door(K, s):
+    """Putney's court door: one charcoal leaf between full-height sidelights with a thick rail (Babson's film of the hall)."""
+    x0, x1, z1 = 1.0, 4.0, 2.45
+    brick_wall(K, s, [(x0, x1, 0, z1, False)])
+    b, M, y = K.b, s.M @ at(x0), 0.12 if K.near else -FAR_STEP
+    leaf = (0.98, 2.02)
+    b.quad(M, [(leaf[0], y, 0), (leaf[1], y, 0), (leaf[1], y, z1), (leaf[0], y, z1)], IRON)
+    for a, c in ((0, leaf[0]), (leaf[1], x1 - x0)):
+        K.pane(M, a, c, 0.12, z1, y, 'pane', 0.15)
+    K.lights.append((tuple(M @ Vector((1.5, -1.5, 2.5))), 0.8, 3.5))
+    if not K.near:
+        return
+    K.pane(M, 1.32, 1.68, 1.25, 2.0, y - 0.02, 'pane', 0.15)  # small window in the leaf
+    for a, c, lo, hi in ((0, 0.1, 0, z1), (0.92, 1.02, 0, z1), (1.98, 2.08, 0, z1), (2.9, 3.0, 0, z1), (0, 3, z1 - 0.1, z1), (0, 1, 0, 0.14), (2, 3, 0, 0.14), (0, 1, 0.9, 1.08), (2, 3, 0.9, 1.08), (1, 2, 2.12, 2.17)):
+        b.box(M, a, c, y - 0.08, y, lo, hi, IRON, 'Y')
+    b.box(M, 1.84, 1.88, y - 0.09, y, 0.95, 1.2, ALU, 'Y')
+    b.box(M, -0.6, 3.6, -0.5, y, 0, 0.05, STONE, 'zY')
+    b.box(M, -0.55, -0.25, -0.1, 0, 1.3, 1.65, PAL['gold'], 'Y')   # call box
+    b.revolve(M @ at(3.4, 0, 2.1) @ Matrix.Rotation(math.pi / 2, 4, 'X'), [(0.11, 0), (0.11, 0.05), (0.0, 0.06)], PAL['fallRed'], 10)  # alarm
+
+
+def louvre(K, s):
+    brick_wall(K, s)
+    y = -0.02 if K.near else -FAR_STEP
+    K.b.quad(s.M, [(0.4, y, 0.5), (1.65, y, 0.5), (1.65, y, 2.5), (0.4, y, 2.5)], BRONZE)
+    if K.near:
+        for i in range(10):
+            K.b.box(s.M, 0.4, 1.65, -0.08, -0.02, 0.55 + 0.2 * i, 0.63 + 0.2 * i, shade(ALU, 0.45), 'Y')
+
+
 def putney(K, f):
     t, box = turned(228.2, -17.8, 21.9)
-    K.add(f, 11.0, SLOT, roof=DORM_ROOF(4), color=DARK)
+    B = at(*K.local([(228.2, -17.8)])[0]) @ Matrix.Rotation(math.radians(21.9), 4, 'Z')  # x east, y north along the court
+    b = K.b
+    # above the court lobby the brick is blank, 12/02
+    K.add([*f[:35], t(-4.0, -7.46), *f[39:]], 11.0, lambda K, s: (plain() if s.z0 > 2 else SLOT)(K, s), roof=DORM_ROOF(4), color=DARK)
     glass = curtain([2.6, 3.2, 5.3, 5.9, 8.0, 8.6], 1.1, SLATE, {2: DARK, 4: DARK, 6: DARK}, kind='pane', lit=0.95)
-    # glazed stair towers in the court, with lean-to entrances between them
+    # glazed stair towers in the court
     for x0, x1, y0, y1 in ((-6.0, -2.5, 28.4, 33.3), (-5.9, -2.5, 9.5, 14.6), (0.1, 3.5, -22.5, -17.7)):
         K.add(box(x0, x1, y0, y1), 11.8, glass, roof=flat(SLATE, 0.5, GREY_ROOF), color=DARK, base=False)
+
+    def shed(x0, x1, y0, y1, z0, z1, drop):
+        """Standing-seam roof that falls to the west, with metal cheeks."""
+        p = lambda x, y, z: tuple(B @ Vector((x, y, z)))
+        b.slope([p(x0, y0, z0), p(x1, y0, z1), p(x1, y1, z1), p(x0, y1, z0)], COPPER)
+        b.quad(B, [(x0, y0, z0 - drop), (x1, y0, z0 - drop), (x1, y0, z1), (x0, y0, z0)], BRONZE)
+        b.quad(B, [(x1, y1, z0 - drop), (x0, y1, z0 - drop), (x0, y1, z0), (x1, y1, z1)], BRONZE)
+        b.box(B, x0 - 0.08, x0, y0 - 0.05, y1 + 0.05, z0 - drop, z0 + 0.03, BRONZE, 'X')
+        if K.near:
+            n = round((y1 - y0) / 0.45)
+            for i in range(n + 1):
+                R = B @ at(x0, y0 + (y1 - y0) * i / n, z0) @ Matrix.Rotation(-math.atan2(z1 - z0, x1 - x0), 4, 'Y')
+                b.box(R, 0, math.hypot(x1 - x0, z1 - z0), -0.02, 0.02, 0, 0.05, shade(COPPER, 0.85), 'z')
+
+    # The lobby, 12/01 and 12/02: a door to the north under a flat canopy, louvres, then a greenhouse with a lean-to
+    # behind it, and a brick corner with a slot of glass. All of it stands on the map's footprint.
+    X, EAVE, KNEE, HEAD, Y0, Y1 = -8.87, -7.6, 0.8, 2.35, -3.54, 1.2
+
+    def greenhouse(K, s):
+        west = s.edge == 3
+        end = s.L if west else EAVE - X
+        brick_wall(K, s, z1=KNEE)
+        n = (6 if west else 1) if K.near else (3 if west else 1)
+        for i in range(n):
+            K.pane(s.M, end * i / n, end * (i + 1) / n, KNEE, HEAD, 0, 'pane', 0.35)
+        if K.near:
+            for i in range(n + 1):
+                b.box(s.M, end * i / n - 0.04, end * i / n + 0.04, -0.08, 0.02, KNEE, HEAD, ALU, 'z')
+            b.box(s.M, 0, end, -0.1, 0.02, KNEE, KNEE + 0.08, ALU)
+            b.box(s.M, 0, end, -0.1, 0.02, HEAD - 0.06, HEAD + 0.04, ALU)
+        if not west:  # its gable, and metal back to the brick corner
+            b.quad(B, [(X, Y0, HEAD), (EAVE, Y0, HEAD), (EAVE, Y0, BEAM)], PAL['window'], 'pane')
+            b.quad(B, [(EAVE, Y0, KNEE), (-5.26, Y0, KNEE), (-5.26, Y0, BEAM), (EAVE, Y0, BEAM)], BRONZE)
+
+    def lean_to(K, v, runs, dz):
+        b.quad(B, [(X, Y0, HEAD), (EAVE, Y0, BEAM), (EAVE, Y1, BEAM), (X, Y1, HEAD)], PAL['window'], 'pane')
+        if K.near:
+            for i in range(7):
+                y = Y0 + (Y1 - Y0) * i / 6
+                R = B @ at(X, y, HEAD) @ Matrix.Rotation(-math.atan2(BEAM - HEAD, EAVE - X), 4, 'Y')
+                b.box(R, 0, math.hypot(EAVE - X, BEAM - HEAD), -0.04, 0.04, 0, 0.06, ALU, 'z')
+        b.quad(B, [(EAVE, Y1, HEAD), (X, Y1, HEAD), (EAVE, Y1, BEAM)][::-1], BRONZE)  # cheek of the flat part beside it
+        shed(EAVE, -4.0, Y0, Y1, BEAM + 0.3, 6.3, 0.3)
+
+    K.add(box(X, -4.0, Y1, 3.12), BEAM, plain(), {2: lobby_door, 3: louvre}, roof=flat(BRONZE, 0.55, GREY_ROOF, 0.12), color=DARK, base=False)
+    K.add(box(X, -4.0, Y0, Y1), BEAM, greenhouse, roof=lean_to, color=DARK, base=False, lining=False)
+    for x0, y0, y1 in ((-9.2, 3.12, 4.7), (-6.5, 4.7, 8.6)):  # canopy, stepping back along the wall; white underneath
+        b.box(B, x0, -4.0, y0, y1, BEAM - 0.55, BEAM, BRONZE, 'zX')
+        b.quad(B, [(x0, y0, BEAM - 0.55), (x0, y1, BEAM - 0.55), (-4.0, y1, BEAM - 0.55), (-4.0, y0, BEAM - 0.55)], TRIM)
+
+    def corner(K, s):
+        tall = curtain([1.0, 2.6, 3.2, 5.3, 5.9, 8.0, 8.6], 0.6, SLATE, {3: BRONZE, 5: BRONZE, 7: BRONZE}, kind='pane', lit=0.6)
+        from copy import copy
+        a, g = copy(s), copy(s)
+        a.x1 = g.x0 = min(2.6, s.L) if s.edge == 3 else 0.0
+        if a.x1 > a.x0:
+            brick_wall(K, a)
+        tall(K, g)
+    K.add(box(-5.26, -4.0, -7.45, -3.55), 9.9, corner, roof=lambda K, v, runs, dz: shed(-5.26, -2.2, -7.45, -3.55, 10.4, 12.1, 0.5), color=DARK, base=False)
 
 
 def mccullough(K, f):
@@ -756,11 +1621,6 @@ def stand(back):
 
 # ---------------------------------------------------------------------------
 # 27 Glavin Family Chapel. Numbers like 27/06 are photos in Building-refs/photos.
-
-def tint(hexv):
-    """Color read off a photo, as linear RGB."""
-    return tuple(campus_data._srgb_to_linear(int(hexv[i:i + 2], 16) / 255) for i in (0, 2, 4))
-
 
 ROCK, SMOOTH, LEAD, SILVER, AQUA = shade(tint('c9c1b8'), 1.4), tint('c2bab1'), tint('7b7774'), tint('dfe2e4'), tint('b4dbe2')
 UPPER = 2.52   # chapel floor and patio above the lower door, as built in js/world/sites.js (3.5 m in reality)
@@ -1448,11 +2308,11 @@ BUILDINGS = {
     42650797: ('sorenson', sorenson, 12.5, 'photos', 'half glass'),
     116756805: ('hollister', hollister, 13.0, 'photos', ''),
     42650785: ('mandell', mandell, 15.6, 'photos', ''),
-    449733637: ('park-manor-west', park_manor_west, 14.2, 'photos', 'slate mansard with dormers, not a plain flat roof'),
+    449733637: ('park-manor-west', park_manor_west, 12.4, 'photos', 'two brick storeys under a slate mansard, not a plain flat roof'),
     1097340491: ('weissman-foundry', weissman, 9.0, 'photos', ''),
-    42650795: ('canfield', lambda K, f: stepped(K, f, -25.7), 11.7, 'photos', 'dark brown brick, flat roof'),
-    42650788: ('keith', lambda K, f: stepped(K, f, 22.6), 11.7, 'photos', 'dark brown brick, flat roof'),
-    42650791: ('putney', putney, 11.8, 'photos', 'dark brown brick, flat roof'),
+    42650795: ('canfield', canfield, 11.7, 'photos', 'dark brown brick, flat roof'),
+    42650788: ('keith', keith, 11.7, 'photos', 'dark brown brick, flat roof'),
+    42650791: ('putney', putney, 12.1, 'photos', 'dark brown brick, flat roof'),
     42650794: ('mccullough', mccullough, 13.2, 'photos', 'dark brown brick, flat roof'),
     42650789: ('pietz', pietz, 12.6, 'photos', 'dark brown brick, flat roof'),
     42650790: ('van-winkle', van_winkle, 12.5, 'photos', 'gabled roofs, white bays, tan bands'),
@@ -1469,9 +2329,32 @@ BUILDINGS = {
 }
 
 
-def auto_doors(K, ends):
-    """A door wherever a footway ends at a wall that has none yet."""
+def straighten(v, e, near=1.6, bend=3.0):
+    """Takes corners that hardly bend out of a plain outline next to point e. The map splits a straight
+    wall where a walk meets it, which would push the door to one side of the walk."""
+    if v.faces or v.z0 > 0.5 or v.h < 3.3:
+        return
+    k = 0
+    while k < len(v.pts):
+        n = len(v.pts)
+        a, p, q = v.pts[k - 1], v.pts[k], v.pts[(k + 1) % n]
+        turn = math.degrees(math.atan2(q[1] - p[1], q[0] - p[0]) - math.atan2(p[1] - a[1], p[0] - a[0]))
+        if math.dist(p, e) > near or abs((turn + 180) % 360 - 180) > bend:
+            k += 1
+            continue
+        # edge k joins the one before it: its doors move along, and later edges count one less
+        doors, L = {}, math.dist(a, p)
+        for i, ds in v.doors.items():
+            j = (k - 1) % n if i == k else i
+            doors.setdefault(j - (j > k), []).extend({**d, 'x': d['x'] + L} if i == k else d for d in ds)
+        v.pts, v.doors = v.pts[:k] + v.pts[k + 1:], doors
+
+
+def auto_doors(K, ends, split=False):
+    """A door wherever a footway ends at a wall that has none yet. split: leave the corners of the map in."""
     for e in K.local(ends):
+        for v in () if split else K.volumes:
+            straighten(v, e)
         best = None
         for v in K.volumes:
             if v.z0 > 0.5 or v.h < 3.3:
@@ -1509,8 +2392,8 @@ def build(way, blend=False):
     for near in (True, False):
         K = Building(slug if near else f'{slug}-far', origin, near)
         make(K, f)
-        if way not in (217052367, 217052474, 42650806, 42650796, 42650798):
-            auto_doors(K, footway_ends())
+        if way not in (217052367, 217052474, 42650806, 42650796, 42650798, 449733637):
+            auto_doors(K, footway_ends(), split=way == 42650824)  # the Blank Center's doors are right as they are
         K.finish()
         for name in ('extra', 'dorm'):
             if hasattr(K, name):

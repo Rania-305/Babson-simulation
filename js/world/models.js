@@ -3,8 +3,8 @@
 // The GLBs carry geometry only. Materials are matched by name and shared by every building:
 //   brick, slate   vertex color x shared grey tile
 //   paint          vertex color only (trim, granite, doors, iron)
-//   pane, glass    window glass, blue-grey curtain wall; a seeded share lights up with daylight.windowGlow
-//                  (userData.lit, 0-1, on a linked part replaces the seeded draw: low values light first)
+//   pane, glass    window glass, blue-grey curtain wall; rooms fade together with daylight.windowGlow
+//                  (userData.lit, 0-1, on a linked part replaces the seeded draw: low values are brighter)
 // Meshes with any other material name are skipped.
 // Vertex color alpha is a baked floodlight, scaled by daylight.night, so evening
 // uplighting needs no real lights. Objects sharing a mesh become one InstancedMesh.
@@ -27,16 +27,15 @@ const LOADS = 6; // files downloaded at the same time
 // Distance from the player to the footprint, in meters: download, show and hide the detailed model.
 const PRELOAD = 170, SHOW = 105, HIDE = 125;
 
-const LIT_SHARE = 0.62; // share of windows lit at full windowGlow
 const TILE_MEAN = 0.84; // average value of the grey tiles, divided out so colors match the palette
 const WARM = new THREE.Color(PALETTE.lampGlow);
 // Floodlight is paler than the windows, so white trim turns cream instead of yellow.
 const FLOODLIGHT = new THREE.Color(PALETTE.lampGlow).lerp(new THREE.Color(PALETTE.white), 0.3);
 // The palette brick is meant as a surface average; under full sun it needs a deeper pigment.
 const BRICK_TINT = 0.62;
-// Most glass stays amber. The earliest lit rooms cross the HDR bloom threshold.
+// Keep even the dimmest rooms inside the soft knee of the night bloom filter.
 // HOT is added where the baked light is saturated (the cupola), which takes it over the bloom threshold.
-const FLOOD = 1.12, HOT = 0.55, GLASS = 0.78;
+const FLOOD = 1.12, HOT = 0.55, GLASS = 0.99;
 
 const f = (n) => n.toFixed(3);
 const vec3 = (c) => `vec3(${f(c.r)}, ${f(c.g)}, ${f(c.b)})`;
@@ -76,13 +75,14 @@ totalEmissiveRadiance += diffuseColor.rgb * ${vec3(FLOODLIGHT)} * lamp * uNight 
 
 const isGlass = (kind) => kind === 'pane' || kind === 'glass';
 function paneMaterial(color = PALETTE.window) {
-  const mat = new THREE.MeshLambertMaterial({ color });
+  // Mirrored panes in the distant Hollister model face inward after batching.
+  const mat = new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide });
   mat.onBeforeCompile = (s) => {
     s.uniforms.uGlow = daylight.windowGlow;
     Object.assign(s.uniforms, { uSky: daylight.top, uHorizon: daylight.horizon,
       uSunDir: daylight.sunDir, uSunUp: daylight.sunUp, uCloud: daylight.cloud, uDrift: daylight.drift });
     s.uniforms.uNight = daylight.night;
-    // aLit: 0-1 random per window. Windows switch on one after another as the glow rises.
+    // aLit: 0-1 random per window. Only varies tint and brightness.
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aLit;\nvarying float vLit;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit = aLit;');
@@ -93,10 +93,10 @@ uniform float uGlow, uNight, uSunUp, uCloud, uDrift;
 ${CLOUD_GLSL}
 varying float vLit;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-float lit = step(0.01, uGlow) * step(vLit, uGlow * ${f(LIT_SHARE)});
+float lit = uGlow;
 // Stable room-to-room variation darkens the interior without dimming the lamps.
 diffuseColor.rgb *= mix(0.46, 0.68, vLit) * (1.0 - 0.6 * max(lit, uNight));
-float emission = ${f(GLASS)} + 0.36 * (1.0 - smoothstep(0.04, 0.22, vLit));
+float emission = ${f(GLASS)} + 0.19 * (1.0 - vLit);
 totalEmissiveRadiance += ${vec3(WARM)} * lit * mix(0.6, 1.0, uGlow) * emission;`)
       .replace('#include <opaque_fragment>', `
 // Sample the dome's moving cloud layer along the reflected view, omitting its hills.
@@ -216,7 +216,7 @@ function windowDraw(o, seed) {
   spot.setFromMatrixPosition(o.matrixWorld).multiplyScalar(10).round();
   return mulberry32(seed ^ Math.imul(spot.x, 73856093) ^ Math.imul(spot.y, 19349663) ^ Math.imul(spot.z, 83492791))();
 }
-const ENTRANCE_LIT = 0.12; // loose panes belong to entrances: always lit in the evening, but not at dawn
+const ENTRANCE_LIT = 0.12; // loose panes belong to entrances: slightly brighter than most rooms
 
 // OSM ids are numbers, extra buildings have text ids
 const seedOf = (id) => (typeof id === 'number' ? id : [...id].reduce((h, c) => Math.imul(h, 31) + c.charCodeAt(0), 7));
@@ -256,9 +256,10 @@ function assemble(scene, seed, name) {
   return group;
 }
 
-// Extra obstacles (steps, benches) stored by the model scripts, in map meters.
+// Extra obstacles (steps, benches) and storeys one can walk under, stored by the model scripts, in map meters.
 function addSolids(scene, collision, base, dx = 0, dy = 0) {
   scene.traverse((o) => {
+    if (o.userData.ceiling) for (const { pts, z, top } of JSON.parse(o.userData.ceiling)) collision.addCeiling(pts.map(([x, y]) => ({ x: x + dx, y: y + dy })), base + z, base + top);
     if (!o.userData.solid) return;
     for (const { pts, h } of JSON.parse(o.userData.solid)) collision.addPolygon(pts.map(([x, y]) => ({ x: x + dx, y: y + dy })), h, base);
   });

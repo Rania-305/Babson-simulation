@@ -1,12 +1,13 @@
-// Hand-placed surroundings of the landmarks people know best: Trim Dining Hall with Roger's Pub, Glavin Chapel and the
-// Herring Village (HELV). Outlines come from Building-refs/photos/aerial/02, 03 and 17, shapes from photos/7, 27 and 33b
+// Hand-placed surroundings of the landmarks people know best: Trim Dining Hall with Roger's Pub, Glavin Chapel, the
+// Herring Village (HELV), Park Manor West and Mandell Family Hall. Outlines come from Building-refs/photos/aerial/02, 03 and 17, shapes from photos/7, 27 and 33b
 // (numbers in the comments).
 import * as THREE from 'three';
 import { WALK_TOP } from '../config.js';
 import { bbox, distToPolygon, distToSegment, ensureCCW, mulberry32, pointInPolygon } from '../map/geom.js';
 import { Drape, Surface, edged } from './drape.js';
 import { FIELD_GLSL, GRASS_GLSL, groundField, smoothLine } from './ground.js';
-import { KIND, WEATHERED, box, drum, facing, model, seatKinds, tone } from './seating.js';
+import { KERB_WIDTH, ROAD_LIFT, centerLine } from './pavement.js';
+import { KIND, OWN, WEATHERED, box, drum, facing, model, seatKinds, tone } from './seating.js';
 import { InstanceLod, instancedMaterial } from './trees.js';
 
 // Surface patterns of the static meshes, see siteMaterial(). LAWN + a share up to 1 fades from grass to mulch.
@@ -24,10 +25,14 @@ export function buildSites(campus, collision) {
   const group = new THREE.Group();
   group.name = 'sites';
   const field = groundField(campus), site = new Site(campus, collision, field);
-  const chapel = campus.buildings.find((b) => b.num === '27'), trim = campus.buildings.find((b) => b.num === '7'), herring = campus.buildings.find((b) => b.num === '33');
+  const chapel = campus.buildings.find((b) => b.num === '27'), trim = campus.buildings.find((b) => b.num === '7'), herring = campus.buildings.find((b) => b.num === '33'), manor = campus.buildings.find((b) => b.num === '82'), mandell = campus.buildings.find((b) => b.num === '81');
   if (chapel) buildChapel(site, chapel);
   if (trim) buildTrim(site, trim);
   if (herring) buildHerring(site, herring);
+  if (manor) buildManorWest(site);
+  if (mandell) buildMandell(site, mandell);
+  if (campus.buildings.some((b) => b.num === '11')) buildKeith(site);
+  if (campus.buildings.some((b) => b.num === '12')) buildPutney(site);
   const material = siteMaterial(field);
   for (const m of [site.ground.mesh(material, 'site-paving', false), site.solid.mesh(material, 'site-walls', true), site.tufts.mesh(material, 'site-grass', false)]) if (m) group.add(m);
   if (site.items.length) group.add(new InstanceLod('site-things', site.kinds, site.items, thingMaterial(field)).group);
@@ -94,7 +99,8 @@ class Site {
       return h;
     };
   }
-  floor(pts, at) { this.floors.push({ ...bbox(pts), at: (x, y) => (pointInPolygon(x, y, pts) ? at(x, y) : -Infinity) }); }
+  // `hole` is a lawn inside the floor; field.floors tells footsteps (surfaces.js) where there is paving
+  floor(pts, at, hole) { (this.field.floors ??= []).push({ ...bbox(pts), pts, hole }); this.floors.push({ ...bbox(pts), at: (x, y) => (pointInPolygon(x, y, pts) ? at(x, y) : -Infinity) }); }
 
   // No grass, lamps, trees or furniture here
   clear(pts, grow = 0.25) {
@@ -161,7 +167,7 @@ class Site {
 
 // ---- small things: x across, +z in front, y up ----
 
-const GARDEN = 0, CHAIR = 1, UMBRELLA = 2, TABLE = 3, BUSH = 4, LILY = 5, LAMP = 6, HEATER = 7, PUB_TABLE = 8, URN = 9, PLANTER = 10, SCONCE = 11, PATIO_TABLE = 12, BULB = 13;
+const GARDEN = 0, CHAIR = 1, UMBRELLA = 2, TABLE = 3, BUSH = 4, LILY = 5, LAMP = 6, HEATER = 7, PUB_TABLE = 8, URN = 9, PLANTER = 10, SCONCE = 11, PATIO_TABLE = 12, BULB = 13, FLOWER = 14;
 const TINT = -1; // glow value of parts whose own shade multiplies the instance's color
 
 // A mound of leaves about 1 m in radius: a dark core and a skin of small leaves that catch the light
@@ -231,12 +237,19 @@ const sconce = () => model([ // 7/04, 7/11: gooseneck wall lamp; y = 0 is the wa
   [new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, 0, 0], [0, 0.12, 0.2], [0, 0.42, 0.42], [0, 0.4, 0.72], [0, 0.18, 0.8]].map((p) => new THREE.Vector3(...p))), 10, 0.025, 5), IRON],
   [new THREE.CylinderGeometry(0.09, 0.09, 0.05, 8).rotateX(Math.PI / 2), IRON], [drum(0.07, 0.24, 0.2, 0, 0.08, 0.8, 10), IRON], [drum(0.1, 0.17, 0.05, 0, -0.03, 0.8, 8), 0xffe2b0, 1]]);
 
+function flower(n) { // 33a/01: a bedding plant about 0.4 m wide; the blossoms have the instance's color
+  const parts = [[new THREE.IcosahedronGeometry(0.2, 0).scale(1, 0.7, 1).translate(0, 0.1, 0), 0x3f6b2e]];
+  for (let i = 0; i < n; i++) { const a = i * 2.4, r = 0.19 * Math.sqrt((i + 0.5) / n); parts.push([new THREE.IcosahedronGeometry(n > 5 ? 0.065 : 0.1, 0).translate(Math.cos(a) * r, 0.27 - r * 0.5, Math.sin(a) * r), OWN]); }
+  return model(parts);
+}
+
 const TAUPE = [0x8b8175, 0x81776b, 0x6b6259]; // 33b/04: the patio's tables and chairs
 
 const thingKinds = () => [
   { geos: [bush(230, 0.15), bush(70, 0.27)], max: 420 }, { geos: [lily()], max: 130 }, { geos: [lamp(8), lamp(5)], reach: 1.4 }, { geos: [heater(12), heater(6)], max: 260 },
   { geos: [pubTable(false), pubTable(true)], max: 260 }, { geos: [urn(false), urn(true)], max: 320 }, { geos: [planter()], max: 220 }, { geos: [sconce()], max: 260 },
   { geos: [pubTable(false, ...TAUPE), pubTable(true, ...TAUPE)], max: 260 }, { geos: [model([[new THREE.IcosahedronGeometry(0.07, 1), 0xf3e6cc, 1]])], max: 160 },
+  { geos: [flower(9), flower(4)], max: 150 },
 ];
 const thingMaterial = (field) => instancedMaterial(field, {
   pars: 'attribute vec4 _paint;',
@@ -353,7 +366,7 @@ function buildChapel(site, b) {
   const hole = circle(cx, cy, lawn, 36), band = circle(cx, cy, lawn + 0.35, 36), inPatio = (x, y) => pointInPolygon(x, y, patio);
   ground.flat(patio, PATIO, BLUESTONE, FLAGS, [band]);
   ground.flat(band, PATIO, EDGE, PLAIN, [hole]);
-  site.floor(patio, () => PATIO);
+  site.floor(patio, () => PATIO, hole);
 
   // the hill: a 1 m grid that shares the diagonals of the terrain, so it meets the ground cleanly
   const grid = { x0: 76, y0: 160, w: 34, h: 56 }, high = new Float32Array((grid.w + 1) * (grid.h + 1)), mulch = new Float32Array(high.length), id = (i, j) => j * (grid.w + 1) + i;
@@ -529,6 +542,66 @@ function buildHerring(site, b) {
   // ribbed steel bin beside the porch, 33b/02
   solid.geometry(new THREE.CylinderGeometry(0.24, 0.24, 0.85, 14).translate(-259.6, floor + 0.43, -146.6), STEEL);
   site.circle(-259.6, 146.6, 0.26, 0.9);
+
+  // flower beds: beside the porch and on the tip of the drive's island, 33a/01. The third bed of that photo is patio now.
+  const bed = (pts, colors) => {
+    pts = ensureCCW(pts.map(P));
+    site.pave(pts, 0xffffff, LAWN + 1, 0.04, false);
+    site.reserve(pts);
+    const b = bbox(pts), rand = mulberry32(33);
+    for (let x = b.minX; x < b.maxX; x += 0.42) for (let y = b.minY; y < b.maxY; y += 0.42) {
+      const px = x + rand() * 0.2, py = y + rand() * 0.2, n = rand(), s = 0.9 + rand() * 0.4;
+      if (!pointInPolygon(px, py, pts) || pts.some((p, i) => { const q = pts[(i + 1) % pts.length]; return distToSegment(px, py, p.x, p.y, q.x, q.y) < 0.25; })) continue;
+      site.put(FLOWER, px, py, { fx: Math.cos(n * 6), fy: Math.sin(n * 6), s, color: colors(px, py, n), base: soil(px, py) + 0.03 });
+    }
+  };
+  bed([[-247.3, 145], [-244, 148.2], [-245.7, 149.9], [-246.7, 150.8], [-248, 150.2], [-249, 149.1], [-247.8, 145]], (x, y, n) => [0xc8262c, 0xe0502a, 0xf0b32e, 0xeeeae0][Math.floor(n * 4)]);
+  bed([[-263.6, 158.8], [-261.6, 157.9], [-259, 157.5], [-256.4, 157.8], [-254.2, 158.8], [-256.4, 159.5], [-259, 159.3], [-261.6, 159.6]], (x, y) => (y < 158.5 ? 0x5b3fa8 : 0xeeeae0));
+
+  dropOff(site);
+}
+
+// White strokes of the letters painted on the drive, each a polyline in a box 0.62 wide and 1 high
+const PAINTED = {
+  D: [[0, 0], [0, 1], [0.35, 1], [0.6, 0.75], [0.6, 0.25], [0.35, 0], [0, 0]], R: [[0, 0], [0, 1], [0.6, 1], [0.6, 0.5], [0, 0.5], [0.25, 0.5], [0.6, 0]], O: [[0, 0], [0, 1], [0.6, 1], [0.6, 0], [0, 0]],
+  P: [[0, 0], [0, 1], [0.6, 1], [0.6, 0.48], [0, 0.48]], F: [[0, 0], [0, 0.52], [0.45, 0.52], [0, 0.52], [0, 1], [0.6, 1]], N: [[0, 0], [0, 1], [0.6, 0], [0.6, 1]], L: [[0, 1], [0, 0], [0.6, 0]], Y: [[0.3, 0], [0.3, 0.5], [0, 1], [0.3, 0.5], [0.6, 1]],
+};
+
+// The drop-off zone round the end of the drive: ticks along the kerb, DROP OFF ONLY twice, and a yellow kerb by the patio.
+function dropOff(site) {
+  const { solid, collision } = site, PAINT = 0xe9e7e0, YELLOW = 0xd8a83c, tip = { x: -257, y: 153.7 };
+  const drive = site.campus.roads.find((r) => r.kind === 'road' && r.pts.some((p) => Math.hypot(p.x - tip.x, p.y - tip.y) < 1.5));
+  if (!drive) return;
+  // the map draws the loop from west to east, so the kerb is on the right; the zone is its southern half
+  let line = edged(centerLine(drive));
+  const near = line.reduce((a, p) => (Math.hypot(p.x - tip.x, p.y - tip.y) < Math.hypot(a.x - tip.x, a.y - tip.y) ? p : a));
+  if (near.ny < 0) line = edged(centerLine(drive).reverse());
+  const mid = line.reduce((a, p) => (Math.hypot(p.x - tip.x, p.y - tip.y) < Math.hypot(a.x - tip.x, a.y - tip.y) ? p : a)).s, hw = drive.width / 2;
+  // the point s meters along from the tip and v meters in from the kerb
+  const at = (s, v) => {
+    let i = 1;
+    while (i < line.length - 1 && line[i].s < mid + s) i++;
+    const a = line[i - 1], b = line[i], t = (mid + s - a.s) / (b.s - a.s || 1), o = v - hw;
+    return { x: a.x + (b.x - a.x) * t + (a.nx + (b.nx - a.nx) * t) * o, y: a.y + (b.y - a.y) * t + (a.ny + (b.ny - a.ny) * t) * o };
+  };
+  const stroke = (p, q, w) => { // p and q are [s, v]
+    const L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, ds = ((q[0] - p[0]) / L) * w / 2, dv = ((q[1] - p[1]) / L) * w / 2;
+    site.pave([[p[0] - ds + dv, p[1] - dv - ds], [q[0] + ds + dv, q[1] + dv - ds], [q[0] + ds - dv, q[1] + dv + ds], [p[0] - ds - dv, p[1] - dv + ds]].map(([s, v]) => at(s, v)), PAINT, PLAIN, ROAD_LIFT + 0.008, false);
+  };
+  const from = -13, to = 13;
+  for (let s = from; s < to; s += 0.95) stroke([s, 0.15], [s + 0.35, 1.6], 0.12);
+  const text = 'DROP OFF ONLY', tall = 0.75, step = 0.56;
+  for (const start of [from + 0.5, to - 0.5 - text.length * step]) [...text].forEach((ch, i) => {
+    const pts = PAINTED[ch]?.map(([u, v]) => [start + i * step + u * tall * 0.85, 1.8 + v * tall]);
+    for (let k = 1; k < pts?.length; k++) stroke(pts[k - 1], pts[k], 0.09);
+  });
+  // paint on the kerb's top and face; groundAt follows the kerb down where a walk crosses it
+  const top = (p) => collision.groundAt(p.x, p.y) + 0.006, low = (p) => site.soil(p.x, p.y) + ROAD_LIFT;
+  for (let s = from; s < -3; s += 0.4) {
+    const [a, b] = [at(s, 0.015), at(s + 0.4, 0.015)], [c, d] = [at(s + 0.4, -KERB_WIDTH), at(s, -KERB_WIDTH)], [m, n] = [at(s, -KERB_WIDTH / 2), at(s + 0.4, -KERB_WIDTH / 2)], [t, u] = [top(m), top(n)];
+    solid.quad([a.x, a.y, t], [d.x, d.y, t], [c.x, c.y, u], [b.x, b.y, u], YELLOW);
+    solid.face(b, a, low(b), low(a), u, t, YELLOW);
+  }
 }
 
 // ---- Trim Dining Hall and Roger's Pub ----
@@ -663,4 +736,147 @@ function buildTrim(site, b) {
   for (const [x, y, w, d, tall, hex] of [[325.3, 106.6, 1.2, 1, 1.1, 0xb9a98b], [326.8, 106.7, 1.2, 1, 0.75, 0xcfccc2], [324.8, 104.6, 1, 1.2, 0.6, 0xa98f68], [325.2, 102.8, 1.2, 1, 0.9, 0x8f9294]]) place(x, y, w, d, tall, hex);
   site.pave([[323.8, 101.5], [328, 100.4], [328, 108.2], [323.9, 107.9]].map(P), 0x55585d, PLAIN, 0.03, false);
   site.reserve([[328, 107.2], [345.6, 108.5], [346.2, 99.6], [346.8, 99.6], [346.6, 109.7], [324, 107.9], [324, 101.4], [327.8, 101]].map(P)); // no flower beds in the yard
+}
+
+// ---- 82 Park Manor West ----
+
+// Entrance court, quad terrace and front bed. Same local frame as park_manor_west() in assets/blender/assemble_modern.py:
+// x runs north-east along the north wing, y towards the Tomasso lawn. Positions from aerial/04 and 51/02.
+function buildManorWest(site) {
+  const { solid, soil } = site, rot = (44.2 * Math.PI) / 180, c = Math.cos(rot), s = Math.sin(rot);
+  const T = (x, y) => ({ x: 104.4 + x * c - y * s, y: 372.5 + x * s + y * c });
+  const PAVER = 0x7f8388, CONCRETE = 0x9b9c9a, SLAT = 0x8d6a4c;
+
+  site.pave([T(-24.2, -9.5), T(-13.6, -9.5), T(-13.6, -6.3), T(-8, -6.3), T(-8, -0.7), T(-13.8, -0.7), T(-13.8, 5.6), T(-18.4, 5.6), T(-18.7, 8), T(-24.2, 8)], PAVER, FLAGS); // 82/02
+  site.pave([T(1.5, -17.2), T(16.8, -17.2), T(16.8, -6.9), T(1.5, -6.9)], PAVER, FLAGS);
+  site.pave([T(38.6, -10.7), T(49.6, -10.7), T(49.6, -6.9), T(42, -6.9), T(42, -4.2), T(39.1, -4.2), T(39.1, -6.9), T(38.6, -6.9)], PALE, SLABS);
+
+  site.reserve([T(-15, -6.3), T(-7.5, -6.3), T(-7.5, -0.7), T(-15, -0.7)]); // no shrubs under the portico
+  for (const y of [-1, -1.55, -5.45, -6]) { const p = T(-14.1, y); site.circle(p.x, p.y, 0.24, 3.95); } // its columns
+
+  // Concrete seat walls topped with timber slats, 82/04: a level top over ground that may slope
+  const bench = (x0, y0, x1, y1) => {
+    const p = T(x0, y0), q = T(x1, y1), L = Math.hypot(q.x - p.x, q.y - p.y), dir = Math.atan2(q.y - p.y, q.x - p.x), mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2;
+    const ends = [soil(p.x, p.y), soil(mx, my), soil(q.x, q.y)], top = Math.max(...ends) + 0.42, foot = Math.min(...ends) - 0.3, n = Math.round(L / 0.13);
+    solid.block(mx, my, foot, L, 0.56, top - foot - 0.05, dir, CONCRETE);
+    solid.block(mx, my, top - 0.05, L - 0.06, 0.5, 0.03, dir, 0x2c2a28);
+    for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; solid.block(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t, top - 0.02, L / n - 0.02, 0.62, 0.07, dir, i % 3 ? SLAT : 0x9b7a5c); }
+    site.barrier(p, q, 0.6, top + 0.05);
+    site.clear([p, q, { x: q.x + 0.05, y: q.y + 0.05 }], 0.4);
+  };
+  bench(-24.7, 14.5, -24.7, -6.4); // between the court and the College Drive lawn
+  bench(-25.3, -6.7, -29.3, -6.7);
+  bench(15.6, -7.4, 15.6, -12.4);
+  bench(8.6, -15.7, 16.1, -15.7);
+
+  // three dark bowls beside the door, 82/02
+  for (const [x, y, r] of [[-15.2, -7.6, 0.42], [-15.4, -8.7, 0.55], [-15.2, -9.7, 0.42]]) {
+    const p = T(x, y), h = soil(p.x, p.y) + PAVED;
+    solid.geometry(new THREE.CylinderGeometry(r, r * 0.45, r * 0.85, 14).translate(p.x, h + r * 0.425, -p.y), 0x2f3032);
+    site.put(BUSH, p.x, p.y, { fx: c, fy: s, s: r * 0.7, color: 0x5f8c3a, tall: 0.7, base: h + r * 0.6 });
+    site.circle(p.x, p.y, r, r);
+  }
+
+  // bed along College Drive: a loose hedge at the wall, strap leaves in front of it, then mulch
+  site.pave([T(-16.6, -46.6), T(-13.35, -46.6), T(-13.35, -10.1), T(-16.6, -10.1)], 0xffffff, LAWN + 1, 0.04, false);
+  for (let y = -10.8, i = 0; y > -46.2; y -= 0.85, i++) {
+    const p = T(-14.5 + 0.12 * Math.sin(i * 2.1), y), q = T(-15.6 + 0.15 * Math.cos(i * 1.7), y + 0.3);
+    site.put(BUSH, p.x, p.y, { fx: Math.cos(i * 2.4), fy: Math.sin(i * 2.4), s: 0.58 + 0.07 * Math.sin(i * 1.3), color: i % 4 ? 0x3f6b36 : 0x4c7a3d, tall: 0.95 });
+    site.circle(p.x, p.y, 0.5, 0.7);
+    site.put(LILY, q.x, q.y, { fx: Math.cos(i), fy: Math.sin(i), s: 0.8, color: 0x6d8f4a });
+  }
+}
+
+// ---- 81 Mandell Family Hall ----
+
+// Front steps and podium (81/01) and the back terrace (81/02, aerial/12). Canopies, columns and doors belong to mandell()
+// in assets/blender/assemble_modern.py.
+function buildMandell(site, b) {
+  const { ground, solid, soil } = site, base = b.base, CONCRETE = 0xa9a69c, PAVER = 0x9a9b98;
+  const rail = (a, b, za, zb, color, tall = 0.95, gap = 1.3) => { // rail between two points of the given floor heights
+    const L = Math.hypot(b.x - a.x, b.y - a.y), n = Math.max(1, Math.round(L / gap)), on = (t, h) => [a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, za + (zb - za) * t + h];
+    for (const h of gap < 1 ? [0.08, tall] : [tall / 2, tall]) solid.bar(on(0, h), on(1, h), 0.045, color);
+    for (let k = 0; k <= n; k++) solid.bar(on(k / n, -0.05), on(k / n, tall), gap < 1 ? 0.022 : 0.045, color);
+  };
+
+  // -- front: the ground drops almost a metre towards the drive, so the doors open onto a podium --
+  const deck = base + 0.3, X = 284.5, S0 = -53.1, S1 = -49.9; // MANDELL_DECK; the podium's edge and the two sides of the steps
+  const podium = ensureCCW([[278.62, -58.46], [X, -58.34], [X, -44.4], [279.6, -44.4], [279.6, -47.05], [277.88, -47.34]].map(P));
+  ground.flat(podium, deck, CONCRETE, SLABS);
+  podium.forEach((p, i) => { const q = podium[(i + 1) % podium.length]; solid.face(p, q, Math.min(soil(p.x, p.y), base) - 0.3, Math.min(soil(q.x, q.y), base) - 0.3, deck, deck, PIER, BLOCKS); });
+  site.clear(podium); site.floor(podium, () => deck);
+  // Steps down to a landing that slopes on to the walk. It starts at the highest ground along the foot of the steps.
+  const tread = 0.36, FOOT = X + 5 * tread, END0 = 289, END1 = 290.1, low = Math.max(soil(FOOT, S0), soil(FOOT, S1)) + PAVED, risers = Math.max(2, Math.round((deck - low) / 0.155)), rise = (deck - low) / risers;
+  const foot = X + (risers - 1) * tread, end0 = soil(END0, S0) + PAVED, end1 = soil(END1, S1) + PAVED; // the walk runs at an angle
+  const slope = (x, y) => { const u = clamp01((y - S0) / (S1 - S0)), t = clamp01((x - foot) / (END0 + (END1 - END0) * u - foot)); return low + (end0 + (end1 - end0) * u - low) * t; };
+  for (let k = 1; k < risers; k++) {
+    const x1 = foot - (k - 1) * tread, x0 = x1 - tread, z = low + rise * k, [p, q, r, s] = [[x0, S0], [x1, S0], [x1, S1], [x0, S1]].map(P);
+    solid.face(q, r, z - rise - 0.02, z - rise - 0.02, z, z, 0x8b8980);
+    ground.quad([p.x, p.y, z], [q.x, q.y, z], [r.x, r.y, z], [s.x, s.y, z], CONCRETE);
+    solid.face(p, q, low - 0.9, low - 0.9, z, z, PIER); solid.face(r, s, low - 0.9, low - 0.9, z, z, PIER);
+    site.floor([p, q, r, s], () => z);
+  }
+  const landing = [[foot, S0], [END0, S0], [END1, S1], [foot, S1]].map(P), [l0, l1, l2, l3] = landing.map((p) => [p.x, p.y, slope(p.x, p.y)]);
+  ground.quad(l0, l1, l2, l3, CONCRETE, SLABS);
+  solid.face(landing[0], landing[1], low - 0.9, end0 - 0.4, l0[2], l1[2], PIER); solid.face(landing[2], landing[3], end1 - 0.4, low - 0.9, l2[2], l3[2], PIER);
+  site.clear(landing); site.floor(landing, slope);
+  site.clear([[X, S0], [foot, S0], [foot, S1], [X, S1]].map(P));
+  for (const y of [S0 + 0.08, S1 - 0.08]) { const a = P([X - 0.3, y]), b = P([foot, y]); rail(a, b, deck, low, STEEL); site.barrier(a, b, 0.14, deck + 0.95); }
+  // low concrete wall along the podium; the north-west corner stays open, level with the lawn
+  const curb = (line) => site.wall(line.map(P), 0.3, () => deck + 0.42, (x, y) => Math.min(soil(x, y), base) - 0.3, PIER, BLOCKS, 0xc2beb5);
+  curb([[X - 0.15, -58.2], [X - 0.15, S0 - 0.05]]); curb([[X - 0.15, S1 + 0.05], [X - 0.15, -44.55], [281.6, -44.55]]);
+  // clipped shrubs in mulch between that wall and the walk, 81/01
+  for (const [y0, y1] of [[-49.5, -44.6], [-57.9, -53.6]]) {
+    site.pave([[X + 0.05, y0], [X + 1.7, y0], [X + 1.7, y1], [X + 0.05, y1]].map(P), 0xffffff, LAWN + 1, 0.04, false);
+    for (let y = y0 + 0.5, i = 0; y < y1 - 0.2; y += 0.85, i++) { const x = X + 0.85 + 0.15 * Math.sin(i * 2.3); site.put(BUSH, x, y, { fx: Math.cos(i * 2.4), fy: Math.sin(i * 2.4), s: 0.52 + 0.06 * Math.sin(i * 1.3), color: i % 3 ? 0x47773a : 0x5f8c3a, tall: 0.85 }); site.circle(x, y, 0.45, 0.7); }
+  }
+  site.reserve(podium.map((p) => ({ ...p }))); site.reserve([[X, S0], [END0, S0], [END1, S1], [X, S1]].map(P));
+
+  // -- back: concrete pavers under the canopy and out to a curved wall; the walk from Putney arrives between its two halves --
+  const floor = base + 0.07, wall = [[247.3, -86.6], [242.09, -76.66], [239.2, -79.2], [236.07, -81.42], [234.1, -82.9]].map(P), stub = [[230.4, -84.75], [226.9, -85.5]].map(P);
+  const terrace = ensureCCW([[248.12, -87.53], ...wall.map((p) => [p.x, p.y]), [232.27, -84.09], [226.72, -85.58], [224.9, -101.94], [232.87, -102.3], [232.87, -95.6], [238, -95.6], [238, -90.8], [243.2, -89.6]].map(P));
+  ground.flat(terrace, floor, PAVER, SLABS);
+  terrace.forEach((p, i) => { const q = terrace[(i + 1) % terrace.length]; solid.face(p, q, Math.min(soil(p.x, p.y), base) - 0.3, Math.min(soil(q.x, q.y), base) - 0.3, floor - 0.005, floor - 0.005, PIER); });
+  site.clear(terrace); site.floor(terrace, () => floor); site.reserve(terrace.map((p) => ({ ...p })));
+  for (const line of [wall, stub]) site.wall(line, 0.35, () => floor + 0.5, (x, y) => Math.min(soil(x, y), base) - 0.3, PIER, BLOCKS, 0xc2beb5);
+  rail(wall[0], wall[1], floor + 0.5, floor + 0.5, IRON, 0.75, 0.16); // iron rail on the wall's north-east side
+  site.barrier(wall[0], wall[1], 0.2, floor + 1.25);
+  site.put(TABLE, 239.6, -83.2, { fx: 0.4, color: 0x1f4a35, base: floor }); site.collision.addCircle(239.6, -83.2, 1.05, 0.8, floor);
+}
+
+// ---- 11 Keith, 12 Putney ----
+
+// Local meters of a hall -> map; the same frames as keith() and putney() in assets/blender/assemble_modern.py
+const turned = (cx, cy, deg) => { const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a); return (x, y) => ({ x: cx + x * c - y * s, y: cy + x * s + y * c }); };
+
+// The covered walk under the towers, 11/01: scored concrete, brick paving at the gaps, round green tables and black bins
+function buildKeith(site) {
+  const { solid, soil } = site, T = turned(186.258, 48.329, 22.6), GREEN = 0x1f6b52, rect = (x0, x1, y0, y1) => [T(x0, y0), T(x1, y0), T(x1, y1), T(x0, y1)];
+  site.pave(rect(-6.9, -2.15, -20.4, 15.2), 0xa9a69c, SLABS);
+  for (const y of [7.0, -2.32, -11.65]) site.pave(rect(-6.9, -4.9, y - 1.15, y + 1.15), BRICKS, BRICK, PAVED + 0.01, false);
+  site.reserve(rect(-9.4, -2.2, -20.5, 15.3)); // no shrubs in front of the openings
+  for (const [x, y] of [[-5.4, 11.9], [-5.4, 2.6], [-5.4, -6.8], [-5.4, -16.1]]) {
+    const p = T(x, y), h = soil(p.x, p.y) + PAVED;
+    solid.geometry(new THREE.CylinderGeometry(0.58, 0.58, 0.05, 20).translate(p.x, h + 0.74, -p.y), GREEN);
+    solid.geometry(new THREE.CylinderGeometry(0.05, 0.05, 0.72, 8).translate(p.x, h + 0.36, -p.y), IRON);
+    for (let k = 0; k < 4; k++) { // four curved benches on bent legs
+      const a = k * Math.PI / 2 + 0.2, seat = new THREE.ExtrudeGeometry(new THREE.Shape([...circle(0, 0, 1.08, 7, a, a + 1.17), ...circle(0, 0, 0.8, 7, a, a + 1.17).reverse()].map((q) => new THREE.Vector2(q.x, q.y))), { depth: 0.04, bevelEnabled: false });
+      solid.geometry(seat.rotateX(-Math.PI / 2).translate(p.x, h + 0.43, -p.y), GREEN);
+      for (const e of [0.2, 0.97]) { const c = Math.cos(a + e), s = Math.sin(a + e); solid.bar([p.x + c * 0.94, p.y + s * 0.94, h + 0.43], [p.x + c * 0.94, p.y + s * 0.94, h + 0.03], 0.04, IRON); solid.bar([p.x + c * 0.94, p.y + s * 0.94, h + 0.03], [p.x + c * 0.2, p.y + s * 0.2, h + 0.06], 0.04, IRON); }
+    }
+    site.circle(p.x, p.y, 1.0, 0.78);
+  }
+  for (const y of [9.55, 0.3, -9.1, -18.4]) { // bins against the piers
+    const p = T(-4.5, y), h = soil(p.x, p.y) + PAVED;
+    solid.geometry(new THREE.CylinderGeometry(0.29, 0.26, 0.85, 14).translate(p.x, h + 0.425, -p.y), IRON);
+    solid.geometry(new THREE.CylinderGeometry(0.2, 0.31, 0.2, 14).translate(p.x, h + 0.95, -p.y), 0x34302d);
+    site.circle(p.x, p.y, 0.3, 1.05);
+  }
+}
+
+// Grey block paving from the lane to the court door, 12/01
+function buildPutney(site) {
+  const T = turned(228.2, -17.8, 21.9), apron = [T(-9.6, 3.05), T(-4.05, 3.05), T(-4.05, 9.4), T(-6.2, 9.4), T(-9.6, 9.4)];
+  site.pave(apron, 0x9a9b98, SLABS, PAVED + 0.06); // over the kerb of the lane
+  site.reserve([T(-9.6, -7.6), T(-4, -7.6), T(-4, 9.4), T(-9.6, 9.4)]); // no shrubs at the door or the greenhouse
 }

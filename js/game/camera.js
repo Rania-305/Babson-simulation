@@ -4,6 +4,7 @@ import { closestOnSegment } from '../map/geom.js';
 
 const { clamp } = THREE.MathUtils;
 const GROUND_GAP = 0.4; // height the lens keeps above the ground
+const HEADROOM = 0.25; // the lens stays this far below a ceiling
 const GROUND_SLACK = 0.15; // part of that gap that is eased, so kerbs and treads under the lens don't jolt it
 const CLEARANCE = 0.65; // free space around the lens: the near plane's corners plus sills and trim that stick out of a wall
 
@@ -161,6 +162,7 @@ export class ThirdPersonCamera {
       y = Math.max(y + lift, low - GROUND_SLACK);
       // nudge sideways off anything closer than the lens needs: walls seen at a glancing angle, trunks, posts
       p = this.collision.resolve(t.x + dx * d, -(t.z + dz * d), CLEARANCE - 0.2 * tight, y);
+      y = Math.min(y, this.collision.ceilingAt(p.x, p.y) - HEADROOM);
       // in tight corners the nudge can lose sight of the player: come closer until the line is clear
       const inside = this.collision.isInsideBuilding(p.x, p.y);
       if (tries === 8 || !((inside && inside.height > y) || this.freeFraction(focus, p.x, y, -p.y) < 1)) break;
@@ -168,7 +170,7 @@ export class ThirdPersonCamera {
       this.curDist = before < d ? before : Math.max(0.3, d * 0.8);
     }
     this.lift = lift;
-    y = Math.max(y, this.sightHeight(focus, p.x, p.y) - GROUND_SLACK); // the sideways nudge may have moved it uphill
+    y = Math.min(Math.max(y, this.sightHeight(focus, p.x, p.y) - GROUND_SLACK), this.collision.ceilingAt(p.x, p.y) - HEADROOM); // the sideways nudge may have moved it uphill
     this.camera.position.set(p.x, y, -p.y);
     this.reach.value = this.camera.position.distanceTo(t);
     // Only the tilt follows the head; the heading stays the player's own, because up close the lens can be

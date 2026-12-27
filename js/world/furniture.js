@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PALETTE } from '../config.js';
-import { bbox, distToPolygon, ensureCCW, pointInPolygon } from '../map/geom.js';
+import { DOOR_LANES } from '../map/campus.js';
+import { bbox, distToPolygon, distToSegment, ensureCCW, pointInPolygon } from '../map/geom.js';
 import { daylight } from './daylight.js';
 import { groundField, isPlaza, smoothLine, walkLine } from './ground.js';
 import { KIND, STAINED, WEATHERED, box, drum, facing, model, onTerrace, paintedMaterial, placeSeating, seatKinds, terraceLift, terraceMeshes, tone } from './seating.js';
@@ -51,6 +52,7 @@ export function buildFurniture(campus, collision) {
   const fits = (x, y, dx, dy, w, d, tilt, { on = grass, room = 0.5, globe = false, outside = false } = {}) => {
     if (!outside && campus.boundary && !pointInPolygon(x, y, campus.boundary)) return false;
     if (!globe && campus.globe && Math.hypot(campus.globe.x - x, campus.globe.y - y) < GLOBE_CLEAR) return false;
+    if (DOOR_LANES.some(({ a, b, clear }) => distToSegment(x, y, a.x, a.y, b.x, b.y) < clear)) return false;
     if (flights.some((b) => x > b.minX - 2 && x < b.maxX + 2 && y > b.minY - 2 && y < b.maxY + 2)) return false;
     let lo = Infinity, hi = -Infinity;
     for (const u of [-0.5, 0, 0.5]) for (const v of [-0.5, 0.5]) {
@@ -150,6 +152,8 @@ export function buildFurniture(campus, collision) {
     seat(quad(p) || coleman(p) ? KIND.garden : KIND.iron, p, p.dy * p.side, -p.dx * p.side, 1.8, 0.6, 0.85, quad(p) ? WEATHERED : STAINED);
     count.benches++;
   };
+  // Reynolds, 25/10 and 25/07: beside the door on the patio and the one on College Drive; (dx, dy) runs along the wall
+  for (const [x, y, dx, dy] of [[177.1, 159.4, -0.5, -0.86], [202.2, 196.1, -0.95, 0.32]]) addBins({ x, y, dx, dy, side: 1 });
   const apart = (list, gap) => (q) => far(list, q.x, q.y, gap);
   for (const door of doors) {
     const rack = door.hall.b.area >= RACK_AREA && pick(door, 8, 0.95, 2, 1.1, 0.2, apart(racks, RACK_GAP));
@@ -180,7 +184,7 @@ export function buildFurniture(campus, collision) {
   group.add(...terraceMeshes(campus));
   const board = signs.length ? buildSigns(signs, heightAt) : null;
   if (board) group.add(...board.meshes);
-  return { group, count: { ...count, slabs, chairs, tables, statues, hydrants }, update() { if (board) board.face.emissiveIntensity = 0.4 * daylight.lampGlow.value; } };
+  return { group, racks, count: { ...count, slabs, chairs, tables, statues, hydrants }, update() { if (board) board.face.emissiveIntensity = 0.4 * daylight.lampGlow.value; } };
 }
 
 // ---- building signs: an upright black panel between two posts, readable from both sides (2/01, 84/06) ----

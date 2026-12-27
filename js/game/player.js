@@ -10,6 +10,8 @@ const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const SNAP = 0.3; // feet stay down over drops up to this high (a kerb, a stair tread)…
 const SNAP_SLOPE = 1.5; // …plus this much per meter walked, for steep slopes
 const EASE_REACH = 0.6; // the shown height averages the ground this far ahead and behind: almost two treads each way
+const COAST = 4, BRAKE = 16; // how fast a ride slows down without input and against it, in m/s²
+const RIDE_RADIUS = 0.35, RIDE_REACH = 0.5; // a ride collides as two circles, this far ahead of and behind its middle
 let studentFile; // one download shared by every student
 
 function loadStudent() {
@@ -44,10 +46,82 @@ function dressStudent(gltf, colors) {
   return rig;
 }
 
+// Poses a riding student: hips over the ride, hands on the grips, feet on the deck or pedals. Limbs are solved from
+// their end points (two-bone IK) in the rig's own space: +z forward, y up, +x left.
+const X_AXIS = new THREE.Vector3(1, 0, 0), Y_AXIS = new THREE.Vector3(0, 1, 0), NO_TURN = new THREE.Quaternion();
+class RiderPose {
+  constructor(rig) {
+    this.bones = {};
+    rig.traverse((o) => { if (o.isBone) this.bones[o.name] = o; });
+    // the pose in the file, standing with the arms down: every ride pose starts from it
+    this.rest = Object.values(this.bones).map((b) => [b, b.position.clone(), b.quaternion.clone()]);
+    this.before = null;
+    const { thighL, shinL, footL, thighR, shinR, footR } = this.bones;
+    this.sole = { L: thighL.quaternion.clone().multiply(shinL.quaternion).multiply(footL.quaternion), R: thighR.quaternion.clone().multiply(shinR.quaternion).multiply(footR.quaternion) };
+    this.ankle = this.bones.hips.position.y + thighL.position.y - shinL.position.y - footL.position.y; // height above the sole
+    this.end = new THREE.Vector3(); this.pole = new THREE.Vector3();
+  }
+
+  // Turns a bone so that it points along `dir`; parent and the result are rotations in rig space.
+  aim(bone, parent, dir) {
+    const now = parent.clone().multiply(bone.quaternion);
+    const q = new THREE.Quaternion().setFromUnitVectors(Y_AXIS.clone().applyQuaternion(now), dir).multiply(now);
+    bone.quaternion.copy(parent.clone().invert().multiply(q));
+    return q;
+  }
+
+  // Bends upper and lower so that the joint after them lands on this.end, with the knee or elbow toward this.pole.
+  limb(upper, lower, tip, start, parent) {
+    const a = lower.position.length(), b = tip.position.length(), to = this.end.clone().sub(start);
+    const d = Math.min(to.length(), a + b - 0.002), n = to.normalize();
+    const along = (a * a - b * b + d * d) / (2 * d), out = Math.sqrt(Math.max(0, a * a - along * along));
+    const bend = this.pole.clone().addScaledVector(n, -this.pole.dot(n)).normalize();
+    const joint = n.clone().multiplyScalar(along).addScaledVector(bend, out);
+    const q = this.aim(upper, parent, joint.clone().normalize());
+    return this.aim(lower, q, n.multiplyScalar(d).sub(joint).normalize());
+  }
+
+  apply({ shape, steer }, phase) {
+    const B = this.bones, { hips, lean, grip, feet } = shape.rider;
+    // the mixer only rewrites bones whose value changes, so remember what it left and put that back afterwards
+    this.before ??= this.rest.map(([b]) => [b, b.position.clone(), b.quaternion.clone()]);
+    for (const [b, p, q] of this.rest) { b.position.copy(p); b.quaternion.copy(q); }
+    B.hips.position.fromArray(hips);
+    const back = new THREE.Quaternion().setFromAxisAngle(X_AXIS, lean);
+    B.spine.quaternion.copy(back);
+    B.neck.quaternion.premultiply(back.clone().invert()); // eyes stay on the road
+    const chest = B.chest.position.clone().applyQuaternion(back).add(B.spine.position).add(B.hips.position);
+
+    steer.updateMatrix();
+    for (const [side, s] of [['L', 1], ['R', -1]]) {
+      const shoulder = B['arm' + side].position.clone().applyQuaternion(back).add(chest);
+      this.end.set(grip[0] * s, grip[1], grip[2]).applyMatrix4(steer.matrix);
+      this.end.y += 0.04; this.end.z -= 0.075; // from the grip back to the wrist
+      this.pole.set(s * 0.7, -1, -0.4);
+      this.limb(B['arm' + side], B['forearm' + side], B['hand' + side], shoulder, back);
+
+      const c = shape.crank, i = s > 0 ? 0 : 1;
+      if (c) this.end.set(s * c.x, c.y + s * c.arm * Math.cos(phase) + 0.011, c.z + s * c.arm * Math.sin(phase) - 0.12); // ball of the foot on the pedal
+      else this.end.fromArray(feet[i]);
+      this.end.y += this.ankle;
+      this.pole.set(s * 0.12, 0, 1);
+      const hip = B['thigh' + side].position.clone().add(B.hips.position);
+      const shin = this.limb(B['thigh' + side], B['shin' + side], B['foot' + side], hip, NO_TURN);
+      B['foot' + side].quaternion.copy(shin.invert().multiply(this.sole[side])); // soles level
+    }
+  }
+
+  clear() {
+    for (const [b, p, q] of this.before ?? []) { b.position.copy(p); b.quaternion.copy(q); }
+    this.before = null;
+  }
+}
+
 // Plays idle, walk, sprint and jump. Clips are posed by hand each frame: the stride follows the distance
 // covered, so planted feet stay put, and the jump follows the vertical speed, so it always fits the arc.
 class StudentAnimator {
   constructor(rig, clips) {
+    this.rider = new RiderPose(rig); // before the mixer moves anything
     this.mixer = new THREE.AnimationMixer(rig);
     this.actions = {};
     for (const clip of clips) {
@@ -97,7 +171,22 @@ class StudentAnimator {
     walk.setEffectiveWeight(ground * this.moving * (1 - this.run));
     sprint.setEffectiveWeight(ground * this.moving * this.run);
     this.mixer.update(0);
+    this.blinkEyes(dt);
+  }
 
+  ride(dt, model, phase) {
+    this.rider.apply(model, phase);
+    this.blinkEyes(dt);
+  }
+
+  // Back to walking after a ride.
+  stopRiding() {
+    this.rider.clear();
+    this.moving = this.run = this.air = 0;
+    this.wasGrounded = true;
+  }
+
+  blinkEyes(dt) {
     this.blink -= dt;
     if (this.blink < -0.12) this.blink = 3 + Math.random() * 3;
     if (this.eyes) this.eyes.scale.y = this.blink < 0 ? 0.12 : 1;
@@ -180,6 +269,14 @@ export class Player {
     this.speed = 0;
     this.moved = 0;
     this.sprinting = false;
+    // set these to hear about the feet: onStep(foot, run), onJump(), onLand(impact 0..1)
+    this.onStep = this.onJump = this.onLand = null;
+    this.half = 0;                    // which half of the stride we are in; a foot lands as each one starts
+    this.landed = 1;                  // seconds since the last landing
+    this.ride = null;                 // the Ride being ridden (rides.js)
+    this.drive = 0;                   // of the ride: 1 under power or pedalling, 0 coasting, -1 braking
+    this.lean = this.pitch = this.bar = 0; // of the ride: into the turn, with the slope, handlebar angle
+    this.model.root.rotation.order = 'YXZ';
   }
 
   // map-space helpers (x east, y north)
@@ -198,11 +295,84 @@ export class Player {
     this.syncModel(0);
   }
 
+  mount(ride) {
+    this.ride = ride;
+    this.pos.set(ride.x, this.collision.groundAt(ride.x, ride.y), -ride.y);
+    this.yaw = ride.yaw;
+    this.vel.set(0, 0, 0);
+    this.lean = this.bar = this.drive = 0;
+    this.pitch = ride.model.group.rotation.x;
+    this.shownY = ride.base;
+    this.ramp = this.shownY - this.pos.y;
+    this.easing = 1;
+    const g = ride.model.group; // it moves with the student from here on
+    g.position.set(0, 0, 0); g.rotation.set(0, 0, 0);
+    g.visible = true;
+    this.model.root.add(g);
+    this.syncModel(0);
+  }
+
+  // Leaves the ride's model for the caller to park.
+  dismount() {
+    this.ride = null;
+    this.model.animator?.stopRiding();
+    this.model.body.position.y = 0;
+    this.stepTo(this.mapX, this.mapY);
+  }
+
+  // Stand at map (x, y), facing the same way.
+  stepTo(x, y) {
+    this.pos.set(x, this.collision.groundAt(x, y), -y);
+    this.shownY = this.pos.y;
+    this.vel.set(0, 0, 0);
+    this.easing = this.ramp = this.lean = this.pitch = this.speed = this.moved = 0;
+    this.syncModel(0);
+  }
+
+  // Riding: (mx, mz) is the wanted direction, as on foot, but a ride only rolls where it points and turns gradually.
+  // Steering back against the direction of travel brakes first.
+  steer(dt, mx, mz, wanted) {
+    const { spec } = this.ride, ux = Math.sin(this.yaw), uz = Math.cos(this.yaw);
+    let v = Math.max(0, this.vel.x * ux + this.vel.z * uz), rate = 0; // taken from the velocity, so walls slow it down
+    this.drive = 0;
+    if (this.grounded) {
+      let target = 0, slow = COAST;
+      if (wanted) {
+        const d = Math.atan2(mx * uz - mz * ux, mx * ux + mz * uz); // from the heading to the wanted direction
+        if (Math.abs(d) > 2.2 && v > 2) slow = BRAKE;
+        else {
+          target = (this.sprinting ? spec.boost : spec.cruise) * Math.max(0.3, Math.cos(d)); // ease off in sharp turns
+          slow = 8;
+          const most = spec.turn / (1 + v / 20);
+          rate = THREE.MathUtils.clamp(d * 6, -most, most);
+          this.yaw += dt > 0 ? THREE.MathUtils.clamp(rate * dt, -Math.abs(d), Math.abs(d)) : 0;
+        }
+      }
+      this.drive = target ? 1 : slow === BRAKE ? -1 : 0;
+      v = v < target ? Math.min(target, v + spec.accel * dt) : Math.max(target, v - slow * dt);
+      this.vel.x = Math.sin(this.yaw) * v; this.vel.z = Math.cos(this.yaw) * v;
+      if (wanted && target) this.ride.phase = (this.ride.phase + (v * dt) / 2.2) % (Math.PI * 2); // feet rest while coasting
+    }
+    const ease = 1 - Math.exp(-9 * dt);
+    this.lean += (THREE.MathUtils.clamp(-rate * v * 0.02, -0.38, 0.38) - this.lean) * ease;
+    this.bar += (THREE.MathUtils.clamp((rate * 0.9) / (1 + v * 0.4), -0.6, 0.6) - this.bar) * ease;
+  }
+
+  // Collision for a ride: its nose and tail are pushed out of things and take the middle along.
+  resolveRide(x, y) {
+    const ux = Math.sin(this.yaw) * RIDE_REACH, uy = -Math.cos(this.yaw) * RIDE_REACH;
+    for (const s of [1, -1, 0]) {
+      const px = x + ux * s, py = y + uy * s, q = this.collision.resolve(px, py, RIDE_RADIUS, this.pos.y);
+      x += q.x - px; y += q.y - py;
+    }
+    return { x, y };
+  }
+
   // Physics takes each stair tread in one hop. Shown that way the student and camera would shake, so while
   // walking they follow the average height of the ground just ahead and behind, which turns stairs into a ramp.
   easeHeight(dt) {
     const v = Math.hypot(this.vel.x, this.vel.z);
-    const want = this.grounded ? smoothstep(this.moved, 0.2, 1.5) : 0;
+    const want = this.grounded ? (this.ride ? 1 : smoothstep(this.moved, 0.2, 1.5)) : 0; // wheels always bridge the treads
     this.easing += (want - this.easing) * (1 - Math.exp(-14 * dt));
     if (this.grounded && v > 0.05) {
       const ux = this.vel.x / v, uy = -this.vel.z / v, N = 5;
@@ -214,6 +384,11 @@ export class Player {
       }
       this.ramp = sum / total - this.pos.y;
     }
+    if (this.ride) {
+      const half = this.ride.model.wheelbase / 2, ux = Math.sin(this.yaw) * half, uy = -Math.cos(this.yaw) * half;
+      const rise = this.grounded ? this.collision.groundAt(this.mapX + ux, this.mapY + uy) - this.collision.groundAt(this.mapX - ux, this.mapY - uy) : 0;
+      this.pitch += (-Math.atan2(rise, half * 2) - this.pitch) * (1 - Math.exp(-12 * dt)); // nose up when the front wheel is higher
+    }
     this.shownY = this.pos.y + this.ramp * this.easing;
   }
 
@@ -224,8 +399,14 @@ export class Player {
     let mx = fx * f + -fz * r, mz = fz * f + fx * r;
     const len = Math.hypot(mx, mz);
     this.sprinting = input.isDown('ShiftLeft', 'ShiftRight') && len > 0;
-    const target = this.sprinting ? PLAYER.sprintSpeed : PLAYER.walkSpeed;
     if (len > 0) { mx /= len; mz /= len; }
+    if (this.ride) this.steer(dt, mx, mz, len > 0); else this.stride(dt, mx, mz, len);
+    this.move(dt, input);
+  }
+
+  // On foot: turn toward the wanted direction and pick up speed.
+  stride(dt, mx, mz, len) {
+    const target = this.sprinting ? PLAYER.sprintSpeed : PLAYER.walkSpeed;
     const accel = this.grounded ? 14 : 4;
     const k = 1 - Math.exp(-accel * dt);
     this.vel.x += (mx * target * (len > 0 ? 1 : 0) - this.vel.x) * k;
@@ -237,11 +418,14 @@ export class Player {
       d = Math.atan2(Math.sin(d), Math.cos(d));
       this.yaw += d * Math.min(1, PLAYER.turnRate * dt);
     }
+  }
 
+  move(dt, input) {
     // vertical
     this.coyote = this.grounded ? 0.12 : Math.max(0, this.coyote - dt);
-    if (input.wasPressed('Space') && (this.grounded || this.coyote > 0)) {
+    if (input.wasPressed('Space') && !this.ride && (this.grounded || this.coyote > 0)) {
       this.vel.y = PLAYER.jumpVelocity; this.grounded = false; this.coyote = 0;
+      this.onJump?.();
     }
     if (!this.grounded) {
       this.vel.y -= PLAYER.gravity * dt;
@@ -253,7 +437,7 @@ export class Player {
     let x = this.mapX, y = this.mapY;
     for (let i = 0; i < steps; i++) {
       x += (this.vel.x * dt) / steps; y += (-this.vel.z * dt) / steps;
-      const res = this.collision.resolve(x, y, PLAYER.radius, this.pos.y);
+      const res = this.ride ? this.resolveRide(x, y) : this.collision.resolve(x, y, PLAYER.radius, this.pos.y);
       x = res.x; y = res.y;
     }
     const b = this.bounds;
@@ -271,17 +455,46 @@ export class Player {
       else this.grounded = false; // walked off something high
     } else if (this.pos.y <= ground) {
       this.pos.y = ground; // jumping uphill: the slope may catch up while still rising
-      if (this.vel.y <= 0) { this.vel.y = 0; this.grounded = true; }
+      if (this.vel.y <= 0) {
+        const fall = -this.vel.y;
+        this.vel.y = 0; this.grounded = true;
+        if (fall > 1.5) { this.landed = 0; this.onLand?.(clamp(fall / (PLAYER.jumpVelocity * 1.6), 0, 1)); } // not for a drop off a kerb
+      }
     }
     this.easeHeight(dt);
     this.speed = Math.hypot(this.vel.x, this.vel.z);
     this.syncModel(dt);
+    if (!this.ride) this.footfalls(dt);
+  }
+
+  // Follows the drawn stride, so a step is heard when the shoe is seen to land. Walking into a wall stops both.
+  footfalls(dt) {
+    this.landed += dt;
+    const { animator } = this.model;
+    // the animator's left foot lands at phase 0; the stand-in's legs reach furthest a quarter turn later
+    const half = Math.floor((animator ? animator.phase : this.phase / (2 * Math.PI) + 0.25) * 2) % 2;
+    if (half === this.half) return;
+    this.half = half;
+    if (this.grounded && this.moved > 0.5 && this.landed > 0.12) this.onStep?.(half, this.moved > (PLAYER.walkSpeed + PLAYER.sprintSpeed) / 2);
   }
 
   syncModel(dt) {
     const m = this.model;
     m.root.position.set(this.pos.x, this.shownY, this.pos.z);
-    m.root.rotation.y = this.yaw;
+    m.root.rotation.set(this.pitch, this.yaw, this.lean);
+    if (this.ride) {
+      const { model, phase } = this.ride;
+      model.roll(this.moved * dt);
+      model.turn(this.bar);
+      model.pedal(phase);
+      if (m.animator) { m.animator.ride(dt, model, phase); return; }
+      // the stand-in figure just stands on it
+      m.body.position.y = model.shape.rider.hips[1] - 0.9;
+      m.body.rotation.x = 0;
+      m.legL.rotation.x = m.legR.rotation.x = 0;
+      m.armL.rotation.x = m.armR.rotation.x = -1;
+      return;
+    }
     if (m.animator) { m.animator.update(dt, this.moved, this.grounded, this.vel.y); return; }
     const s = this.speed;
     this.phase += dt * (s > 0.2 ? 2.2 + s * 0.95 : 0);

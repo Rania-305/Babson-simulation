@@ -1,106 +1,18 @@
-// HUD: location card, stats, minimap, full campus map, discovery toasts.
-import { distToPolygon, pointInPolygon } from '../map/geom.js';
+// HUD: location card, minimap, full campus map, discovery toasts.
+import { bbox, distToPolygon, pointInPolygon } from '../map/geom.js';
+import { MAP, UI, renderMapImage } from './map-art.js';
 
-const PX = 1.25; // pixels per meter in the pre-rendered map
+export { renderMapImage }; // tests/shots.html draws it on its own
 
-// Dusk palette to match the menus: indigo land, lavender roads, warm brick campus buildings.
-const MAP = {
-  land: '#1b1d47', campus: '#272b60', wood: '#1f3450', woodDot: 'rgba(120,170,150,0.16)', wetland: '#22385a',
-  grass: '#2d4264', pitch: '#33596a', pitchLine: 'rgba(243,240,255,0.4)', tennis: '#2f6472', track: '#7a4562',
-  parking: '#363866', parkingEdge: '#4a4c80', water: '#4478b0', farmland: '#28345c',
-  road: '#8f8dbd', roadCase: '#14163a', footway: '#6462a0', path: '#75668f',
-  bldg: '#c9694f', bldgEdge: '#f0a583', bldgModern: '#b5627a', bldgGlass: '#8fa5d2', bldgWhite: '#dcd6ec', bldgStone: '#b8a593', bldgOther: '#4b4b7f', bldgOtherEdge: '#62629a',
-  shadow: 'rgba(8,9,30,0.45)', boundary: 'rgba(255,196,107,0.6)',
-};
-// Same values as --title, --lamp-glow, and --scrim in style.css (canvas can't read CSS variables).
-const UI = { title: '#f3f0ff', glow: '#ffc46b', night: '#14163a' };
-
-export function renderMapImage(campus) {
-  const { bounds } = campus;
-  const w = Math.ceil((bounds.maxX - bounds.minX) * PX), h = Math.ceil((bounds.maxY - bounds.minY) * PX);
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  const g = c.getContext('2d');
-  const X = (x) => (x - bounds.minX) * PX, Y = (y) => (bounds.maxY - y) * PX;
-  const poly = (pts, dx = 0, dy = 0) => { g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(X(p.x) + dx, Y(p.y) + dy) : g.moveTo(X(p.x) + dx, Y(p.y) + dy))); g.closePath(); };
-  const line = (pts) => { g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(X(p.x), Y(p.y)) : g.moveTo(X(p.x), Y(p.y)))); };
-
-  g.fillStyle = MAP.land; g.fillRect(0, 0, w, h);
-  if (campus.boundary) { poly(campus.boundary); g.fillStyle = MAP.campus; g.fill(); }
-
-  // woods get a stipple so they read as forest, not just "darker green"
-  const dots = document.createElement('canvas'); dots.width = dots.height = 24;
-  { const d = dots.getContext('2d'); d.fillStyle = MAP.wood; d.fillRect(0, 0, 24, 24); d.fillStyle = MAP.woodDot;
-    for (const [x, y] of [[4, 5], [16, 3], [10, 13], [21, 15], [3, 20], [14, 21]]) { d.beginPath(); d.arc(x, y, 2.2, 0, Math.PI * 2); d.fill(); } }
-  const fill = { wood: g.createPattern(dots, 'repeat'), wetland: MAP.wetland, grass: MAP.grass, pitch: MAP.pitch, parking: MAP.parking, water: MAP.water, track: MAP.track, farmland: MAP.farmland };
-  for (const a of campus.areas) {
-    if (!fill[a.kind]) continue;
-    poly(a.pts); g.fillStyle = a.sport === 'tennis' ? MAP.tennis : fill[a.kind]; g.fill();
-    if (a.kind === 'pitch' && a.area > 600) { g.strokeStyle = MAP.pitchLine; g.lineWidth = 1.2; g.stroke(); }
-    if (a.kind === 'parking') { g.strokeStyle = MAP.parkingEdge; g.lineWidth = 1; g.stroke(); }
-  }
-  if (campus.boundary) { poly(campus.boundary); g.strokeStyle = MAP.boundary; g.lineWidth = 2; g.setLineDash([8, 6]); g.stroke(); g.setLineDash([]); }
-
-  g.lineCap = 'round'; g.lineJoin = 'round';
-  for (const s of campus.streams) { g.strokeStyle = MAP.water; g.lineWidth = s.width * PX; line(s.pts); g.stroke(); }
-  // paths, then road casings, then road fills (so junctions merge cleanly)
-  for (const r of campus.roads) {
-    if (r.kind === 'road') continue;
-    g.strokeStyle = r.kind === 'path' ? MAP.path : MAP.footway;
-    g.lineWidth = Math.max(1.1, r.width * PX * 0.8);
-    if (r.kind === 'path') g.setLineDash([4, 3]);
-    line(r.pts); g.stroke(); g.setLineDash([]);
-  }
-  const roads = campus.roads.filter((r) => r.kind === 'road');
-  for (const r of roads) { g.strokeStyle = MAP.roadCase; g.lineWidth = r.width * PX + 2.5; line(r.pts); g.stroke(); }
-  for (const r of roads) { g.strokeStyle = MAP.road; g.lineWidth = r.width * PX; line(r.pts); g.stroke(); }
-
-  // buildings: soft drop shadow, then fill + edge
-  g.fillStyle = MAP.shadow;
-  for (const b of campus.buildings) { poly(b.pts, 2, 2.5); g.fill(); }
-  for (const b of campus.buildings) {
-    poly(b.pts);
-    let f = MAP.bldgOther, e = MAP.bldgOtherEdge;
-    if (b.campus) {
-      e = MAP.bldgEdge;
-      f = b.style === 'glass' || b.style === 'modern' ? MAP.bldgGlass : b.style === 'white' ? MAP.bldgWhite : b.style === 'brickModern' ? MAP.bldgModern : b.style === 'stone' ? MAP.bldgStone : MAP.bldg;
-    }
-    g.fillStyle = f; g.fill();
-    g.strokeStyle = e; g.lineWidth = 1; g.stroke();
-  }
-  if (campus.globe) {
-    const gx = X(campus.globe.x), gy = Y(campus.globe.y);
-    g.fillStyle = MAP.bldgModern; g.beginPath(); g.arc(gx, gy, 11 * PX, 0, Math.PI * 2); g.fill();
-    g.fillStyle = MAP.water; g.strokeStyle = UI.title; g.lineWidth = 1.5; g.beginPath(); g.arc(gx, gy, 4.5 * PX, 0, Math.PI * 2); g.fill(); g.stroke();
-  }
-  return { canvas: c, X, Y, w, h };
-}
-
-// Nudge map markers apart until no two centers are closer than `sep`, keeping each near its true spot.
-export function spreadMarkers(anchors, sep, W, H) {
-  const pts = anchors.map((a) => ({ x: a.x, y: a.y }));
-  const PULL = 250, MAX = 600; // rounds with a weak pull back to the true spot, then rounds that only separate
-  for (let round = 0; round < MAX; round++) {
-    if (round < PULL) pts.forEach((p, i) => { p.x += (anchors[i].x - p.x) * 0.03; p.y += (anchors[i].y - p.y) * 0.03; });
-    let moved = false;
-    for (let i = 0; i < pts.length; i++) {
-      for (let j = i + 1; j < pts.length; j++) {
-        const a = pts[i], b = pts[j];
-        const gap = Math.hypot(b.x - a.x, b.y - a.y);
-        if (gap >= sep) continue;
-        // unit direction from a to b; if they share a spot, pick any fixed direction
-        const ux = gap < 0.01 ? Math.cos(i) : (b.x - a.x) / gap, uy = gap < 0.01 ? Math.sin(i) : (b.y - a.y) / gap;
-        const push = (sep - gap + 0.05) / 2;
-        a.x -= ux * push; a.y -= uy * push;
-        b.x += ux * push; b.y += uy * push;
-        moved = true;
-      }
-    }
-    for (const p of pts) { p.x = Math.min(W - sep / 2, Math.max(sep / 2, p.x)); p.y = Math.min(H - sep / 2, Math.max(sep / 2, p.y)); }
-    if (!moved && round >= PULL) break;
-  }
-  return pts;
-}
+// Places named on the campus map itself, most important first; the rest are dots that show their name on hover.
+const LANDMARKS = [
+  ['Kerry Murphy Healey Park', 'The Globe'], ['Reynolds Campus Center', 'Reynolds'], ['Horn Library & Babson Commons', 'Horn Library'],
+  ["Trim Dining Hall & Roger's Pub", 'Trim Dining Hall'], ['Len Green Rec & Athletics Complex (LGRAC) / Webster Center', 'Webster Center'],
+  ['Glavin Family Chapel', 'Chapel'], ['Olin Hall – F.W. Olin Graduate School of Business', 'Olin Hall'], ['Park Manor Central', 'Park Manor'],
+  ['Babson Executive Conference Center & HELV', 'Conference Center'], ['Longfellow Health Club'], ['MacDowell Field'], ['Tennis Courts'],
+  ['Woodland Hill 5', 'Woodland Hill'], ['Babson Skating Center', 'Skating Center'], ['Coleman Hall'],
+];
+const RESULTS = 6; // most search results shown at once
 
 function el(tag, cls, html) {
   const e = document.createElement(tag);
@@ -109,32 +21,73 @@ function el(tag, cls, html) {
   return e;
 }
 
+// Matches a canvas's backing store to its size on screen, so it stays sharp on high-density displays.
+function fitCanvas(c, w, h) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1), bw = Math.round(w * dpr), bh = Math.round(h * dpr);
+  if (c.width !== bw || c.height !== bh) { c.width = bw; c.height = bh; }
+  const g = c.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); // draw in CSS pixels
+  g.imageSmoothingQuality = 'high';
+  return g;
+}
+
+// Player arrow around the origin, `r` tall from its middle to its tip, pointing up.
+function drawArrow(g, r) {
+  g.beginPath(); g.moveTo(0, -r); g.lineTo(r * 0.75, r * 0.78); g.lineTo(0, r * 0.36); g.lineTo(-r * 0.75, r * 0.78); g.closePath();
+  g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = UI.night; g.stroke();
+  g.fillStyle = UI.title; g.fill();
+}
+
+// Map pin with its tip at (x, y): amber where the player will land, only an outline where they can't.
+function drawPin(g, x, y, solid) {
+  const r = 8, cy = y - 19;
+  g.beginPath(); g.arc(x, cy, r, Math.PI * 0.86, Math.PI * 0.14); g.lineTo(x, y); g.closePath();
+  g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = UI.night; g.stroke();
+  g.fillStyle = solid ? UI.glow : UI.night; g.fill();
+  if (!solid) { g.lineWidth = 1.5; g.strokeStyle = UI.title; g.stroke(); }
+  g.beginPath(); g.arc(x, cy, 3, 0, Math.PI * 2); g.fillStyle = solid ? UI.night : UI.title; g.fill();
+}
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const NAME_FONT = '500 13px Geist, system-ui, sans-serif';
+const numbered = (num, name) => `${num ? `<span class="num">${num}</span>` : ''}${name}`;
+
 export class HUD {
   constructor(root, campus, save) {
     this.campus = campus;
     this.save = save;
     this.map = renderMapImage(campus);
+    // Set by the game, which knows about collision, the camera and input.
+    this.findSpot = () => null; // (x, y, place) => landing spot, or null when there is nowhere to stand
+    this.onTeleport = null;     // (spot) => moves the player there
+    this.onMapToggle = null;    // (open) => takes or gives back the controls
     root.innerHTML = '';
 
     this.locCard = el('div', 'hud-card hud-location');
     this.locCard.innerHTML = '<div class="hud-kicker">You are at</div><div class="hud-loc-name"></div><div class="hud-loc-sub"></div>';
-    this.statCard = el('div', 'hud-card hud-stats');
-    this.mini = el('div', 'hud-minimap');
-    this.miniCanvas = el('canvas'); this.miniCanvas.width = this.miniCanvas.height = 200;
-    this.mini.append(this.miniCanvas, el('div', 'hud-mini-n', 'N'));
-    this.miniName = el('div', 'hud-mini-name');
+    this.mini = el('button', 'hud-minimap', '<canvas></canvas><span class="hud-mini-n" aria-hidden="true">N</span>');
+    this.mini.type = 'button';
+    this.mini.title = 'Teleport (M)';
+    this.mini.setAttribute('aria-label', 'Open the campus map to teleport');
+    this.mini.setAttribute('aria-keyshortcuts', 'M');
+    this.miniCanvas = this.mini.querySelector('canvas');
+    this.miniN = this.mini.querySelector('.hud-mini-n');
+    this.teleBtn = el('button', 'hud-teleport', '<kbd>M</kbd> Teleport');
+    this.teleBtn.type = 'button';
+    for (const b of [this.mini, this.teleBtn]) {
+      b.addEventListener('mousedown', (e) => e.preventDefault()); // never take focus, or Space would press it instead of jumping
+      b.addEventListener('click', () => this.toggleMap(true));
+    }
     this.toasts = el('div', 'hud-toasts');
     this.hint = el('div', 'hud-card hud-hint',
-      '<b>WASD</b> move · <b>Shift</b> sprint · <b>Space</b> jump · <b>Mouse</b> look (click to capture) · <b>Wheel</b> zoom · <b>M</b> map · <b>Esc</b> menu');
+      '<b>WASD</b> move · <b>Shift</b> sprint · <b>Space</b> jump · <b>E</b> ride · <b>Mouse</b> look (click to capture) · <b>Wheel</b> zoom · <b>M</b> teleport · <b>Esc</b> menu');
     this.saveDot = el('div', 'hud-save', 'Saved');
-    this.bigMap = el('div', 'bigmap hidden');
-    this.bigMap.innerHTML = '<div class="bigmap-inner"><div class="bigmap-head"><h2>Campus Map</h2><span class="bigmap-count"></span><button class="text-btn strong" data-close>Close (M)</button></div><div class="bigmap-view"><canvas></canvas></div><p class="credit">Map data © OpenStreetMap contributors · Building numbers from the Babson campus map</p></div>';
-    this.bigCanvas = this.bigMap.querySelector('canvas');
-    this.bigMap.querySelector('[data-close]').addEventListener('click', () => this.toggleMap(false));
+    this.prompt = el('div', 'hud-card hud-prompt hidden');
+    this.promptText = ''; this.rideTime = 0;
     const top = el('div', 'hud-top'); // laid out together so a toast never covers the location card
     top.append(this.locCard, this.toasts);
-    root.append(top, this.statCard, this.mini, this.miniName, this.hint, this.saveDot, this.bigMap);
-    setTimeout(() => this.hint.classList.add('faded'), 14000);
+    const side = el('div', 'hud-side'); // same for the minimap and the teleport button under it
+    side.append(this.mini, this.teleBtn);
 
     // discoverable places: named campus buildings + labeled parks/fields
     const seen = new Set();
@@ -150,21 +103,63 @@ export class HUD {
       this.places.push({ key: l.name, name: l.name, num: l.num, x: l.x, y: l.y, radius: 30 });
     }
     this.discovered = new Set(save.discovered || []);
+    this.buildMap();
+    root.append(top, side, this.hint, this.saveDot, this.prompt, this.bigMap);
+    setTimeout(() => this.hint.classList.add('faded'), 14000);
     this.lastLocKey = null;
     this.locTimer = 0;
-    this.renderStats();
+  }
+
+  buildMap() {
+    this.bigMap = el('div', 'bigmap hidden');
+    this.bigMap.tabIndex = -1; // holds focus on opening, so M still closes the map and Tab starts at its first control
+    for (const [k, v] of [['role', 'dialog'], ['aria-modal', 'true'], ['aria-labelledby', 'bigmap-title'], ['aria-describedby', 'bigmap-how']]) this.bigMap.setAttribute(k, v);
+    this.bigMap.innerHTML = `<div class="bigmap-inner">
+      <div class="bigmap-head"><h2 id="bigmap-title">Where to?</h2><p id="bigmap-how">Click anywhere on the map to teleport</p>
+        <div class="bigmap-find"><input class="bigmap-search" type="text" placeholder="Search for a place" aria-label="Search for a place by name or number" autocomplete="off" spellcheck="false"><ul class="bigmap-list hidden" aria-label="Search results"></ul></div>
+        <button type="button" class="text-btn strong" data-close>Close <kbd>M</kbd></button></div>
+      <div class="bigmap-view"><canvas></canvas><div class="bigmap-label hidden"></div>
+        <div class="bigmap-pop hidden"><div class="pop-name" role="status"></div><button type="button" class="menu-item bigmap-go">Teleport</button></div></div>
+      <div class="bigmap-foot"><span class="bigmap-count"></span><span>Map data © OpenStreetMap contributors</span></div></div>`;
+    const $ = (s) => this.bigMap.querySelector(s);
+    this.bigCanvas = $('canvas'); this.mapLabel = $('.bigmap-label');
+    this.search = $('.bigmap-search'); this.list = $('.bigmap-list');
+    this.pop = $('.bigmap-pop'); this.popName = $('.pop-name'); this.goBtn = $('.bigmap-go');
+    this.pick = this.hover = null; // pick: { x, y, place, spot }; hover: a place
+
+    this.rows = [...this.places].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true })).map((place) => {
+      const li = el('li'), btn = el('button', 'bigmap-row', place.name);
+      btn.type = 'button';
+      btn.addEventListener('click', () => this.pickRow(place));
+      btn.addEventListener('pointerenter', () => { this.hover = place; });
+      btn.addEventListener('pointerleave', () => { this.hover = null; });
+      btn.addEventListener('focus', () => { this.hover = place; });
+      btn.addEventListener('blur', () => { this.hover = null; });
+      li.append(btn);
+      this.list.append(li);
+      return { place, li, btn, text: `${place.num ?? ''} ${place.name} ${(place.wings ?? []).join(' ')}`.toLowerCase() };
+    });
+    this.noMatch = el('li', 'bigmap-none', 'No place matches');
+    this.list.append(this.noMatch);
+    this.search.addEventListener('input', () => this.filterRows());
+
+    const view = this.bigCanvas;
+    view.addEventListener('pointermove', (e) => {
+      const at = this.mapPoint(e);
+      this.hover = at?.place ?? null;
+      view.style.cursor = at ? 'pointer' : 'default';
+    });
+    view.addEventListener('pointerleave', () => { this.hover = null; });
+    view.addEventListener('click', (e) => {
+      const at = this.mapPoint(e);
+      if (at) this.pickAt(at.x, at.y, at.place);
+    });
+    view.addEventListener('dblclick', (e) => { if (this.mapPoint(e)) this.go(); }); // its first click made the pick
+    this.goBtn.addEventListener('click', () => this.go());
+    $('[data-close]').addEventListener('click', () => this.toggleMap(false));
   }
 
   get total() { return this.places.length; }
-
-  renderStats() {
-    const s = this.save.stats;
-    const titles = ['Freshman', 'Sophomore', 'Junior', 'Senior', 'Alumni'];
-    this.statCard.innerHTML = `<div class="stat-cash">$${s.cash.toLocaleString()}</div>
-      <div class="stat-level">Lv ${s.level} · ${titles[s.level - 1] ?? 'Alumni'}</div>
-      <div class="xpbar"><i style="width:${Math.min(100, (s.xp % 100))}%"></i></div>
-      <div class="stat-disc">${this.discovered.size}/${this.total} places discovered</div>`;
-  }
 
   toast(html, cls = '') {
     const t = el('div', 'toast ' + cls, html);
@@ -177,6 +172,16 @@ export class HUD {
     this.saveDot.textContent = ok ? 'Saved' : 'Save failed — storage unavailable';
     this.saveDot.classList.toggle('error', !ok);
     this.saveDot.classList.remove('show'); void this.saveDot.offsetWidth; this.saveDot.classList.add('show');
+  }
+
+  // What E does here: get on the ride within reach. The keys for riding show for the first few seconds of a ride.
+  promptRide(dt, ride, near) {
+    this.rideTime = ride ? this.rideTime + dt : 0;
+    const text = ride ? (this.rideTime < 6 ? `<kbd>Shift</kbd> Speed up ${ride.kind === 'bike' ? '<kbd>B</kbd> Ring bell ' : ''}<kbd>E</kbd> Get off` : '') : near ? `<kbd>E</kbd> Ride ${near.label}` : '';
+    if (text === this.promptText) return;
+    this.promptText = text;
+    if (text) this.prompt.innerHTML = text;
+    this.prompt.classList.toggle('hidden', !text);
   }
 
   where(x, y) {
@@ -200,6 +205,7 @@ export class HUD {
   }
 
   update(dt, player, cameraYaw) {
+    this.player = player;
     this.locTimer -= dt;
     if (this.locTimer <= 0) {
       this.locTimer = 0.25;
@@ -210,98 +216,216 @@ export class HUD {
         this.lastLocKey = key;
         const nameEl = this.locCard.querySelector('.hud-loc-name'), subEl = this.locCard.querySelector('.hud-loc-sub');
         if (place) {
-          nameEl.innerHTML = `${place.num ? `<span class="num">${place.num}</span>` : ''}${place.name}`;
+          nameEl.innerHTML = numbered(place.num, place.name);
           subEl.textContent = place.wings?.length ? `Includes ${place.wings.join(', ')}` : '';
         } else {
           nameEl.textContent = key === '__campus' ? 'Babson College' : 'Wellesley, MA';
           subEl.textContent = key === '__campus' ? 'Babson Park' : 'Off campus';
         }
-        this.miniName.innerHTML = nameEl.innerHTML;
-        this.miniName.title = nameEl.textContent;
         this.locCard.classList.remove('pulse'); void this.locCard.offsetWidth; this.locCard.classList.add('pulse');
       }
       if (place && !this.discovered.has(place.key) && dist < (place.poly ? 10 : 20)) {
         this.discovered.add(place.key);
         this.save.discovered = [...this.discovered];
-        this.toast(`<div class="toast-kicker">New place discovered</div><div class="toast-title">${place.num ? `<span class="num">${place.num}</span>` : ''}${place.name}</div><div class="toast-sub">${this.discovered.size} of ${this.total} on campus</div>`, 'discover');
-        this.renderStats();
+        this.toast(`<div class="toast-kicker">New place discovered</div><div class="toast-title">${numbered(place.num, place.name)}</div><div class="toast-sub">${this.discovered.size} of ${this.total} on campus</div>`, 'discover');
       }
     }
-    this.drawMinimap(player, cameraYaw);
-    if (!this.bigMap.classList.contains('hidden')) this.drawBigMap(player);
+    if (this.mapOpen) this.drawBigMap(player); else this.drawMinimap(player, cameraYaw);
   }
 
+  // After a teleport: name the new place on the next frame instead of the next check.
+  refreshLocation() { this.locTimer = 0; }
+
   drawMinimap(player, cameraYaw) {
-    const c = this.miniCanvas, g = c.getContext('2d');
-    const S = c.width, zoom = 1.6; // px per meter
+    const S = this.miniCanvas.clientWidth, zoom = 1.6; // CSS px per meter
+    if (!S) return;
+    const g = fitCanvas(this.miniCanvas, S, S);
+    const k = zoom / (this.map.X(1) - this.map.X(0));
     g.save();
     g.clearRect(0, 0, S, S);
     g.beginPath(); g.arc(S / 2, S / 2, S / 2, 0, Math.PI * 2); g.clip();
     g.fillStyle = MAP.land; g.fillRect(0, 0, S, S);
     g.translate(S / 2, S / 2);
     g.rotate(cameraYaw); // camera-forward is up
-    g.scale(zoom / PX, zoom / PX);
+    g.scale(k, k);
     g.drawImage(this.map.canvas, -this.map.X(player.mapX), -this.map.Y(player.mapY));
     g.restore();
     // player arrow (relative to camera)
     // player compass heading is (π - yaw); camera-forward heading is -cameraYaw
-    const rel = Math.PI - player.yaw + cameraYaw;
     g.save();
     g.translate(S / 2, S / 2);
-    g.rotate(rel);
-    g.fillStyle = UI.title; g.strokeStyle = UI.night; g.lineWidth = 2;
-    g.beginPath(); g.moveTo(0, -9); g.lineTo(7, 7); g.lineTo(0, 3); g.lineTo(-7, 7); g.closePath(); g.fill(); g.stroke();
+    g.rotate(Math.PI - player.yaw + cameraYaw);
+    drawArrow(g, 9);
     g.restore();
-    // north marker orbits the rim
-    const n = this.mini.querySelector('.hud-mini-n');
-    const a = cameraYaw - Math.PI / 2;
-    const r = S / 2 - 12;
-    n.style.transform = `translate(${S / 2 + Math.cos(a) * r - 9}px, ${S / 2 + Math.sin(a) * r - 9}px)`;
+    // north marker orbits on the rim
+    const a = cameraYaw - Math.PI / 2, R = this.mini.clientWidth / 2, r = R - 9;
+    this.miniN.style.transform = `translate(${R + Math.cos(a) * r - 9}px, ${R + Math.sin(a) * r - 9}px)`;
   }
 
+  // ---------- campus map ----------
+  get mapOpen() { return !this.bigMap.classList.contains('hidden'); }
+
   toggleMap(force) {
-    const show = force ?? this.bigMap.classList.contains('hidden');
+    const show = force ?? !this.mapOpen;
+    if (show === this.mapOpen) return show;
     this.bigMap.classList.toggle('hidden', !show);
-    this.bigMap.querySelector('.bigmap-count').textContent = `${this.discovered.size}/${this.total} discovered`;
+    if (show) {
+      this.bigMap.querySelector('.bigmap-count').textContent = `${this.discovered.size} of ${this.total} places visited`;
+      this.clearSearch();
+      this.setPick(null);
+      this.hover = null;
+      this.drawn = '';
+      this.bigMap.focus();
+    } else if (this.bigMap.contains(document.activeElement)) document.activeElement.blur();
+    this.onMapToggle?.(show);
     return show;
   }
 
+  // Results appear under the search box only while something is typed in it.
+  filterRows() {
+    const words = this.search.value.toLowerCase().split(/\s+/).filter(Boolean);
+    this.shownRows = words.length ? this.rows.filter((r) => words.every((w) => r.text.includes(w))).slice(0, RESULTS) : [];
+    for (const r of this.rows) r.li.hidden = !this.shownRows.includes(r);
+    this.noMatch.hidden = this.shownRows.length > 0;
+    this.list.classList.toggle('hidden', !words.length);
+  }
+
+  clearSearch() { this.search.value = ''; this.filterRows(); }
+
+  pickRow(place) {
+    this.clearSearch();
+    this.hover = null;
+    this.pickAt(place.x, place.y, place);
+    (this.pick.spot ? this.goBtn : this.bigMap).focus();
+  }
+
+  // Where a mouse event is on the map: { x, y } in meters, plus the place under it. Null outside the artwork.
+  mapPoint(e) {
+    const f = this.fit, X0 = this.map.X(0), Y0 = this.map.Y(0);
+    if (!f) return null;
+    const box = this.bigCanvas.getBoundingClientRect(), mx = e.clientX - box.left, my = e.clientY - box.top;
+    const px = (mx - f.ox) / f.s, py = (my - f.oy) / f.s;
+    if (px < 0 || py < 0 || px > this.map.w || py > this.map.h) return null;
+    const named = f.names.find((n) => mx > n.x0 && mx < n.x1 && my > n.y0 && my < n.y1);
+    let place = named?.place ?? null, near = 9;
+    if (!place) f.dots.forEach((p) => { const d = Math.hypot(p.x - mx, p.y - my); if (d < near) { near = d; place = p.place; } });
+    if (place) return { x: place.x, y: place.y, place };
+    const x = (px - X0) / (this.map.X(1) - X0), y = (py - Y0) / (this.map.Y(1) - Y0); // X and Y are linear
+    return { x, y, place: this.places.find((p) => p.poly && pointInPolygon(x, y, p.poly)) ?? null }; // anywhere on a roof counts, on the side clicked
+  }
+
+  pickAt(x, y, place = null) { this.setPick({ x, y, place, spot: this.findSpot(x, y, place) }); }
+
+  setPick(pick) {
+    this.pick = pick;
+    this.pop.classList.toggle('hidden', !pick);
+    if (!pick) return;
+    const { x, y, spot, place } = pick, near = place ? null : this.where(x, y).place;
+    const onCampus = this.campus.boundary && pointInPolygon(x, y, this.campus.boundary);
+    this.popName.textContent = !spot ? 'You can’t stand here. Try another spot.' : place ? place.name : near ? `Near ${near.name}` : onCampus ? 'Campus grounds' : 'Off campus';
+    this.goBtn.classList.toggle('hidden', !spot);
+  }
+
+  go() { if (this.pick?.spot) this.onTeleport?.(this.pick.spot); }
+
+  // Every key press while the map is open comes here first.
+  mapKey(e) {
+    if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+    const at = document.activeElement, typing = at === this.search, row = this.shownRows.findIndex((r) => r.btn === at);
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (this.search.value) { this.clearSearch(); this.search.focus(); } else if (this.pick) this.setPick(null); else this.toggleMap(false);
+    } else if (e.code === 'KeyM' && !typing) {
+      if (!e.repeat) this.toggleMap(false);
+    } else if (e.key === 'Enter') {
+      if (at?.matches('[data-close]')) return;
+      e.preventDefault(); // or a focused button would be pressed as well
+      if (e.repeat) return;
+      // in a search, the first Enter picks the place and the next one goes there
+      const target = row >= 0 ? this.shownRows[row] : typing ? this.shownRows[0] : null;
+      if (target) this.pickRow(target.place);
+      else if (!this.search.value.trim()) this.go();
+    } else if ((typing && e.key === 'ArrowDown') || row >= 0) {
+      const last = this.shownRows.length - 1;
+      const to = { ArrowDown: Math.min(last, row + 1), ArrowUp: row - 1 }[e.key];
+      if (to === undefined || last < 0) return;
+      e.preventDefault();
+      (to < 0 ? this.search : this.shownRows[to].btn).focus();
+    }
+  }
+
+  // Scale and place the map for a view of this size, and decide which landmark names fit without touching each other.
+  layoutMap(g, W, H) {
+    // fill the view, as long as the whole campus stays in it; the outskirts may run off the edge
+    const { w, h } = this.map, b = bbox(this.campus.boundary ?? this.places);
+    const x0 = this.map.X(b.minX), x1 = this.map.X(b.maxX), y0 = this.map.Y(b.maxY), y1 = this.map.Y(b.minY), M = 28;
+    const s = Math.max(Math.min(W / w, H / h), Math.min(Math.max(W / w, H / h), (W - M) / (x1 - x0), (H - M) / (y1 - y0)));
+    const align = (size, room, mid) => (size <= room ? (room - size) / 2 : clamp(room / 2 - mid, room - size, 0));
+    const ox = align(w * s, W, (x0 + x1) / 2 * s), oy = align(h * s, H, (y0 + y1) / 2 * s);
+    const dots = this.places.map((place) => ({ place, x: ox + this.map.X(place.x) * s, y: oy + this.map.Y(place.y) * s }));
+    const names = [];
+    g.font = NAME_FONT;
+    for (const [key, text = key] of LANDMARKS) {
+      const dot = dots.find((d) => d.place.key === key);
+      if (!dot) continue;
+      const half = g.measureText(text).width / 2, x = clamp(dot.x, half + 6, W - half - 6);
+      for (const y of [dot.y + 15, dot.y - 15]) { // under its dot, or above it
+        const box = { place: dot.place, text, x, y, x0: x - half - 4, x1: x + half + 4, y0: y - 9, y1: y + 9 };
+        if (names.some((n) => box.x0 < n.x1 && box.x1 > n.x0 && box.y0 < n.y1 && box.y1 > n.y0)) continue;
+        names.push(box);
+        break;
+      }
+    }
+    // a dot under a name would only smudge it
+    const clear = dots.filter((d) => !names.some((n) => n.place !== d.place && d.x > n.x0 - 3 && d.x < n.x1 + 3 && d.y > n.y0 - 2 && d.y < n.y1 + 2));
+    return { W, H, s, ox, oy, dots: clear, names };
+  }
+
   drawBigMap(player) {
-    const view = this.bigCanvas.parentElement;
-    const W = view.clientWidth, H = view.clientHeight;
-    if (this.bigCanvas.width !== W || this.bigCanvas.height !== H) { this.bigCanvas.width = W; this.bigCanvas.height = H; }
-    const g = this.bigCanvas.getContext('2d');
-    const s = Math.min(W / this.map.w, H / this.map.h);
-    const ox = (W - this.map.w * s) / 2, oy = (H - this.map.h * s) / 2;
+    const view = this.bigCanvas.parentElement, W = view.clientWidth, H = view.clientHeight;
+    if (!W || !H) return;
+    const { hover, pick } = this;
+    // the game runs on behind the map, so only redraw when something on it changed
+    const now = [W, H, window.devicePixelRatio, player.mapX.toFixed(1), player.mapY.toFixed(1), player.yaw.toFixed(2), this.discovered.size, hover?.key, pick?.x, pick?.y, pick?.place?.key].join();
+    if (now === this.drawn) return;
+    this.drawn = now;
+    const g = fitCanvas(this.bigCanvas, W, H);
+    if (this.fit?.W !== W || this.fit?.H !== H) this.fit = this.layoutMap(g, W, H);
+    const { s, ox, oy, dots, names } = this.fit;
+    const X = (x) => ox + this.map.X(x) * s, Y = (y) => oy + this.map.Y(y) * s;
     g.fillStyle = MAP.land; g.fillRect(0, 0, W, H);
     g.drawImage(this.map.canvas, ox, oy, this.map.w * s, this.map.h * s);
-    g.font = '500 11px Geist, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    const R = 9.5;
-    if (this.markers?.W !== W || this.markers?.H !== H) {
-      const places = this.places.filter((p) => p.num);
-      const anchors = places.map((p) => ({ x: ox + this.map.X(p.x) * s, y: oy + this.map.Y(p.y) * s }));
-      this.markers = { W, H, places, anchors, pts: spreadMarkers(anchors, 2 * R + 2.5, W, H) };
-    }
-    const { places, anchors, pts } = this.markers;
-    // a marker that no longer covers its building gets a line back to it
-    g.strokeStyle = g.fillStyle = UI.title; g.lineWidth = 1;
-    pts.forEach((m, i) => {
-      const a = anchors[i];
-      if (Math.hypot(m.x - a.x, m.y - a.y) <= R) return;
-      g.beginPath(); g.moveTo(m.x, m.y); g.lineTo(a.x, a.y); g.stroke();
-      g.beginPath(); g.arc(a.x, a.y, 2, 0, Math.PI * 2); g.fill();
-    });
-    pts.forEach(({ x, y }, i) => {
-      const known = this.discovered.has(places[i].key);
-      g.beginPath(); g.arc(x, y, R, 0, Math.PI * 2);
-      g.fillStyle = known ? UI.glow : UI.night; g.fill();
-      g.lineWidth = 1.5; g.strokeStyle = known ? UI.night : UI.title; g.stroke();
-      g.fillStyle = known ? UI.night : UI.title; g.fillText(places[i].num, x, y + 0.5);
-    });
-    const px = ox + this.map.X(player.mapX) * s, py = oy + this.map.Y(player.mapY) * s;
+    // small dots: amber once visited
+    const dot = (x, y, place, r) => {
+      g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2);
+      g.lineWidth = 3; g.strokeStyle = UI.night; g.stroke();
+      g.fillStyle = this.discovered.has(place.key) ? UI.glow : UI.title; g.fill();
+    };
+    for (const d of dots) dot(d.x, d.y, d.place, 3);
+    g.font = NAME_FONT; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = UI.night; g.fillStyle = UI.title;
+    for (const n of names) { g.strokeText(n.text, n.x, n.y); g.fillText(n.text, n.x, n.y); }
+    const px = clamp(X(player.mapX), 14, W - 14), py = clamp(Y(player.mapY), 14, H - 14);
     g.save(); g.translate(px, py); g.rotate(Math.PI - player.yaw);
-    g.fillStyle = UI.title; g.strokeStyle = UI.night; g.lineWidth = 2;
-    g.beginPath(); g.moveTo(0, -12); g.lineTo(9, 9); g.lineTo(0, 4); g.lineTo(-9, 9); g.closePath(); g.fill(); g.stroke();
+    drawArrow(g, 13);
     g.restore();
+    if (hover) dot(X(hover.x), Y(hover.y), hover, 5.5);
+    if (pick) {
+      const x = X((pick.spot ?? pick).x), y = Y((pick.spot ?? pick).y);
+      drawPin(g, x, y, !!pick.spot);
+      this.float(this.pop, x, y, 34, 10, W, H);
+    }
+    // the pop-up already names the picked place
+    const show = hover && hover !== pick?.place;
+    this.mapLabel.classList.toggle('hidden', !show);
+    if (show) { this.mapLabel.textContent = hover.name; this.float(this.mapLabel, X(hover.x), Y(hover.y), 12, 12, W, H); }
+  }
+
+  // Puts a box centered above (x, y), or below it when there is no room, and keeps it inside the view.
+  float(box, x, y, above, below, W, H) {
+    const w = box.offsetWidth, h = box.offsetHeight;
+    const left = clamp(x - w / 2, 6, W - w - 6), top = y - above - h < 6 ? y + below : y - above - h;
+    box.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
   }
 }

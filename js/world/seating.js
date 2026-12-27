@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PALETTE } from '../config.js';
+import { PATIO } from '../map/campus.js';
 import { bbox, distToPolygon, pointInPolygon } from '../map/geom.js';
 import { Drape, Surface } from './drape.js';
 import { FIELD_GLSL, groundField } from './ground.js';
@@ -100,14 +101,36 @@ export const seatKinds = (max) => [
 ];
 
 export const TEAK = 0xc9976a, WEATHERED = 0xa39c86, STAINED = 0x3b2e26; // 28/06, general/03, 15/01
-const WHITE = 0xe6e4df, ORANGE = 0xb5622f, MIX = [0xc8202b, 0xe8642a, 0xe8cf3a, 0x8fb23a, 0x2456b8, 0x2f9fb0, 0x9a978f];
+const WHITE = 0xe6e4df, ORANGE = 0xb5622f, LIME = 0x9dbb4a, MIX = [0xc8202b, 0xe8642a, 0xe8cf3a, 0x8fb23a, 0x2456b8, 0x2f9fb0, 0x9a978f];
 
 // ---- terraces the map data lacks, outlined on the 2025 aerials ----
 
-const CONCRETE = 0, PAVER = 1, CLAY = 2, STONE = 3;
+const CONCRETE = 0, PAVER = 1, CLAY = 2, STONE = 3, AGGREGATE = 4, BORDER = 5;
+
+// Reynolds, 25/05 and 25/10: tan aggregate up to the glass, a pale stone border and strips of it across the paving
+function reynoldsPatio() {
+  const N = 60, BAYS = 5, WIDE = 0.7, HALF = 0.2, name = 'reynolds';
+  const line = (pts) => new THREE.CatmullRomCurve3(pts.map(([x, y]) => new THREE.Vector3(x, y, 0)), false, 'centripetal');
+  const outer = line(PATIO.edge), wall = new THREE.CurvePath();
+  PATIO.wall.forEach(([x, y], i) => { if (i) wall.add(new THREE.LineCurve3(new THREE.Vector3(...PATIO.wall[i - 1], 0), new THREE.Vector3(x, y, 0))); });
+  const rows = (t) => { // the points across the patio at t: outer edge, inside of the border, glass
+    const a = outer.getPointAt(t), c = wall.getPointAt(t), b = a.clone().lerp(c, Math.min(0.5, WIDE / a.distanceTo(c)));
+    return [a, b, c].map(({ x, y }) => [x, y]);
+  };
+  const part = (look, from, to, i, j) => { // between t = from and to, from line i to line j
+    const n = Math.max(1, Math.round((to - from) * N)), at = Array.from({ length: n + 1 }, (_, k) => rows(from + ((to - from) * k) / n));
+    return { name, look, pts: [...at.map((r) => r[i]), ...at.reverse().map((r) => r[j])] };
+  };
+  const half = HALF / outer.getLength(), out = [];
+  for (let k = 0; k < BAYS; k++) {
+    const from = k / BAYS + (k ? half : 0), to = (k + 1) / BAYS - (k < BAYS - 1 ? half : 0);
+    out.push(part(BORDER, from, to, 0, 1), part(AGGREGATE, from, to, 1, 2));
+    if (k) out.push(part(BORDER, k / BAYS - half, k / BAYS + half, 0, 2));
+  }
+  return out;
+}
 const TERRACES = [
-  // aerial/08: Reynolds, west side. The walk of the map runs through it, so it reaches a little farther out.
-  { name: 'reynolds', look: PAVER, pts: [[176, 167], [170.5, 164.5], [167, 160], [165, 154], [164.4, 148], [165.2, 142], [168.5, 139.5], [173, 141.5], [173.2, 150], [175, 158], [178.5, 165]] },
+  ...reynoldsPatio(),
   { name: 'cruickshank', look: STONE, pts: [[329, 361.4], [331, 359.4], [334.5, 358.2], [339, 360], [341.3, 362.5], [341.5, 365.5], [339.5, 368], [336.6, 368.6], [333.4, 366]] }, // aerial/18
   { name: 'recreation', look: CONCRETE, pts: [[-190.5, 349.6], [-190.5, 343.6], [-187, 343.6], [-184.4, 339.6], [-167.5, 339.6], [-167.5, 352.6], [-173.8, 352.6], [-173.8, 349.6]] }, // aerial/09
   // aerial/04: grey triangles beside the quad walk, each with a bench
@@ -155,12 +178,13 @@ export function terraceMeshes(campus) {
       .replace('#include <project_vertex>', '#include <project_vertex>\nvPad = vec3(position.x, -position.z, aWalk.y);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vPad;\n${FIELD_GLSL}`)
       .replace('#include <map_fragment>', `vec2 map = vPad.xy; float fine = 1.0 - smoothstep(18.0, 60.0, length(vViewPosition));
-        vec3 pad = vPad.z < 0.5 ? ${c(PALETTE.concrete)} : vPad.z < 1.5 ? ${c(0xa39a8b)} : vPad.z < 2.5 ? ${c(0xb08a6c)} : ${c(0xb3aca2)};
+        vec3 pad = vPad.z < 0.5 ? ${c(PALETTE.concrete)} : vPad.z < 1.5 ? ${c(0xa39a8b)} : vPad.z < 2.5 ? ${c(0xb08a6c)} : vPad.z < 3.5 ? ${c(0xb3aca2)} : vPad.z < 4.5 ? ${c(0xb9a27f)} : ${c(0xc4bdb1)};
+        bool seamless = (vPad.z > 1.5 && vPad.z < 2.5) || (vPad.z > 3.5 && vPad.z < 4.5);
         vec2 size = vPad.z < 0.5 ? vec2(1.5) : vec2(0.6, 0.3), q = map / size;
         if (vPad.z > 0.5) q.x += 0.5 * mod(floor(q.y), 2.0);
         vec2 f = abs(fract(q) - 0.5) * size; float joint = step(min(size.x * 0.5 - f.x, size.y * 0.5 - f.y), 0.03);
         pad *= 0.92 + 0.13 * gNoise(map / 3.0) + fine * 0.08 * (gNoise(map * 6.0) - 0.5);
-        if (vPad.z < 1.5 || vPad.z > 2.5) pad *= 1.0 + fine * (0.14 * (gHash(floor(q)) - 0.5) - 0.2 * joint);
+        if (!seamless) pad *= 1.0 + fine * (0.14 * (gHash(floor(q)) - 0.5) - 0.2 * joint);
         diffuseColor.rgb = pad;`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += lampLight(diffuseColor.rgb, gLand(map).b);');
   };
@@ -224,12 +248,15 @@ export function placeSeating(campus, site) {
     if (p) { seat(KIND.chair, p, -c, -s, 0.75, 0.8, 0.9, MIX[(i * 3) % MIX.length]); count.chairs++; }
   }
 
+  // 25/10: lime ones on the lawn below the patio of Reynolds; their exact places are a guess
+  for (const [x, y, fx, fy] of [[163.2, 147.6, 1, -0.4], [164.2, 144.9, 0.5, 1], [166, 147.8, -1, -0.5], [165.7, 145.4, -0.8, 0.8], [160.2, 148.4, 1, 0.1]]) chairs([LIME], x, y, fx, fy, { reach: 3, room: 0.1 });
+
   const tables = (list, kind, color, room) => { for (const [x, y] of list) { // everything within reach of a table is solid, chairs included
     const p = settle(x, y, 0, -1, 2, 2, { reach: 1, on: paved, tilt: 0.35, room });
     if (p) { seat(typeof kind === 'function' ? kind(count.tables) : kind, p, 0.3 * (count.tables % 5), -1, 2, 2, 0.8, color); count.tables++; }
   } };
   tables((campus.survey?.seating ?? []).filter((s) => /round table/.test(s.what)).map((s) => [s.x, s.y]), KIND.table, WHITE, 0.1);
-  // Reynolds, 25/04 and 25/05: in the band outside the walk
-  tables([[169, 162], [167.6, 159], [166.7, 156], [166.2, 153], [165.9, 150], [165.8, 147], [166.2, 144], [168.3, 141.8], [168.6, 158.4], [168.4, 154.6], [168.2, 148.6], [168, 145.4]], (i) => (i % 4 === 3 ? KIND.table : KIND.umbrella), 0x24282a, 0.1);
+  // Reynolds, 25/05: two loose rows along the glass, clear of the door
+  tables([[178.7, 166.5], [173, 160.7], [174.6, 158.2], [170.9, 156.6], [172.9, 154.6], [170.2, 152.4], [172.4, 150.3], [170.3, 148.2], [171.7, 145.7]], KIND.umbrella, 0x24282a, 0.1);
   return count;
 }

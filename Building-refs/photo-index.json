@@ -1,6 +1,6 @@
 {
  "note": "References only, not game textures. Facade directions are outward-facing compass directions of the pictured face; null where not determinable.",
- "count": 280,
+ "count": 282,
  "images": [
   {
    "file": "photos/51/01-aerial-ne-front-tower-hires.jpg",
@@ -2703,6 +2703,34 @@
    "licence": "unknown, reference only",
    "source_page": "https://www.leekennedy.com/projects/babson-college-3/",
    "view": "Interior: servery and curved grand stair"
+  },
+  {
+   "author": "unknown (supplied by the project owner)",
+   "building_id": "7",
+   "building_name": "Trim Dining Hall / Roger’s Pub / Sorenson Visual Arts Center",
+   "confidence": "high",
+   "date": "undated",
+   "facade_direction": null,
+   "file": "photos/7/20-main-hall-doors-day.png",
+   "identity_doubt": null,
+   "image_url": null,
+   "licence": "unknown, reference only",
+   "source_page": null,
+   "view": "BEST of the main doors: straight on, white front, green GORDON M. TRIM DINING HALL letters, double doors, sidelights, transom, hexagon paving"
+  },
+  {
+   "author": "unknown (social media video still, supplied by the project owner)",
+   "building_id": "7",
+   "building_name": "Trim Dining Hall / Roger’s Pub / Sorenson Visual Arts Center",
+   "confidence": "high",
+   "date": "undated",
+   "facade_direction": null,
+   "file": "photos/7/21-main-hall-doors-night.png",
+   "identity_doubt": null,
+   "image_url": null,
+   "licence": "unknown, reference only",
+   "source_page": null,
+   "view": "Main doors at night from the right: cornice downlights, pilasters, gridded window at left"
   },
   {
    "author": "Alan Joslin / Epstein Joslin Architects",
